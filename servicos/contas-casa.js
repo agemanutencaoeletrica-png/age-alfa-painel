@@ -4,7 +4,8 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "";
+  var P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0;
+  var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Casa (dos dois)" }, PES_ORDEM = ["eu", "elaine", "casa"];
   var CATEG = ["Telefone", "Água", "Luz", "Internet", "Moradia", "Cartão", "Escola", "Saúde", "Transporte", "Outros"];
   var ATALHOS = [["Telefone", "Telefone"], ["Água", "Água"], ["Luz", "Luz"], ["Internet", "Internet"], ["Gás", "Moradia"], ["Aluguel", "Moradia"], ["Condomínio", "Moradia"], ["IPTU", "Moradia"], ["Cartão de crédito", "Cartão"], ["Escola", "Escola"], ["Plano de saúde", "Saúde"]];
   var MESES_FUTURO = 12, ANOS_FUTURO = 3;
@@ -52,7 +53,7 @@
       return run(P.sb.from("contas_casa").insert(novos));
     }).catch(function () { /* sem acesso: segue com o que há */ }).then(function () { carregar(depois); });
   }
-  function instancia(m, venc) { return { modelo_id: m.id, nome: m.nome, categoria: m.categoria || null, valor: r2(m.valor), vencimento: venc, avisar_dias: m.avisar_dias }; }
+  function instancia(m, venc) { return { modelo_id: m.id, nome: m.nome, categoria: m.categoria || null, pessoa: m.pessoa || "eu", valor: r2(m.valor), vencimento: venc, avisar_dias: m.avisar_dias }; }
 
   // ---------- tela ----------
   function ver(c, ctx) {
@@ -72,29 +73,76 @@
   function cartao(x) {
     var s = situacao(x), p = x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "";
     return '<div class="cartao" style="border-left:4px solid ' + s.cor + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(x.nome) + esc(p) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
-      '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · vence " + esc(dataBr(x.vencimento)) + '</span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
+      '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>" + esc(PESSOAS[x.pessoa || "eu"]) + "</b> · vence " + esc(dataBr(x.vencimento)) + '</span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
       '<div style="text-align:right"><b>' + din(x.pago_em && x.valor_pago !== null && x.valor_pago !== undefined ? x.valor_pago : x.valor) + "</b></div></div>" +
       '<div class="acoes">' + (x.pago_em ? '<button class="peq" data-des="' + esc(x.id) + '">↩ Desfazer pagamento</button>' : '<button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button>') + '<button class="peq" data-ed="' + esc(x.id) + '">Editar</button><button class="peq perigo" data-ap="' + esc(x.id) + '">Apagar</button></div></div>';
   }
+  function dePessoa(x) { return !pesFiltro || (x.pessoa || "eu") === pesFiltro; }
+  // soma por pessoa do mês (sempre de todas as pessoas, independente da aba escolhida)
+  function tabelaPessoas() {
+    var linhas = PES_ORDEM.map(function (k) {
+      var l = contas.filter(function (x) { return (x.pessoa || "eu") === k; }), at2 = atrasadas.filter(function (x) { return (x.pessoa || "eu") === k; });
+      return { nome: PESSOAS[k], n: l.length, tot: soma(l, "valor"), pago: soma(l.filter(function (x) { return x.pago_em; }), "pago"), aPagar: soma(l.filter(function (x) { return !x.pago_em; }), "valor"), atr: soma(at2, "valor") };
+    });
+    if (linhas.every(function (l) { return !l.n && !l.atr; })) return "";
+    var T = linhas.reduce(function (t, l) { return { tot: t.tot + l.tot, pago: t.pago + l.pago, aPagar: t.aPagar + l.aPagar, atr: t.atr + l.atr }; }, { tot: 0, pago: 0, aPagar: 0, atr: 0 });
+    return '<div class="cartao"><b>Por pessoa — ' + esc(mesBr(mes)) + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:4px"><thead><tr>' + ["", "Total do mês", "Já pago", "A pagar", "Atrasadas"].map(function (h, i) { return '<th class="peq mudo" style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px">' + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      linhas.map(function (l) { return "<tr>" + [esc(l.nome), din(l.tot), din(l.pago), din(l.aPagar), din(l.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:1px solid var(--borda,#e3e3e3)">' + v + "</td>"; }).join("") + "</tr>"; }).join("") +
+      "<tr>" + ["<b>Tudo</b>", din(T.tot), din(T.pago), din(T.aPagar), din(T.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:2px solid var(--borda,#999)"><b>' + v + "</b></td>"; }).join("") + "</tr></tbody></table></div>" +
+      '<p class="peq mudo" style="margin:4px 0 0">“Atrasadas” são as de todos os meses que ainda não foram pagas.</p></div>';
+  }
+  function soma(l, k) { return r2(l.reduce(function (s0, x) { return s0 + (k === "pago" ? (Number(x.valor_pago) || Number(x.valor) || 0) : (Number(x.valor) || 0)); }, 0)); }
+  // 📊 balanço dos 12 meses do ano: o que será pago, o que já foi pago, o que falta e o total de cada pessoa
+  function balanco(c) {
+    var el = $("#cc-bal-corpo", c); if (!el) return;
+    var ano = anoBal || Number(mes.slice(0, 4)); anoBal = ano;
+    el.innerHTML = '<p class="peq mudo">Carregando...</p>';
+    run(P.sb.from("contas_casa").select("*").gte("vencimento", ano + "-01-01").lte("vencimento", ano + "-12-31").limit(5000)).then(function (r) {
+      var L = r.data || [], h = hoje(), meses = [];
+      for (var m = 1; m <= 12; m++) {
+        var pre = ano + "-" + ("0" + m).slice(-2), l = L.filter(function (x) { return String(x.vencimento).slice(0, 7) === pre; }), np = l.filter(function (x) { return !x.pago_em; });
+        meses.push({ pre: pre, n: l.length, tot: soma(l, "valor"), pago: soma(l.filter(function (x) { return x.pago_em; }), "pago"), aPagar: soma(np, "valor"), atr: soma(np.filter(function (x) { return x.vencimento < h; }), "valor"), pes: PES_ORDEM.map(function (k) { return soma(l.filter(function (x) { return (x.pessoa || "eu") === k; }), "valor"); }) });
+      }
+      var T = meses.reduce(function (t, o) { return { n: t.n + o.n, tot: t.tot + o.tot, pago: t.pago + o.pago, aPagar: t.aPagar + o.aPagar, atr: t.atr + o.atr, pes: t.pes.map(function (v, i) { return v + o.pes[i]; }) }; }, { n: 0, tot: 0, pago: 0, aPagar: 0, atr: 0, pes: [0, 0, 0] });
+      var cab = ["Mês", "Contas", "Total", "Já pago", "A pagar", "Atrasadas"].concat(PES_ORDEM.map(function (k) { return PESSOAS[k]; }));
+      function linhaH(nome, o, forte) { var cel = [nome, o.n, din(o.tot), din(o.pago), din(o.aPagar), din(o.atr)].concat(o.pes.map(din)); return "<tr>" + cel.map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ";padding:3px 6px;border-top:" + (forte ? "2px solid var(--borda,#999)" : "1px solid var(--borda,#e3e3e3)") + '">' + (forte ? "<b>" + v + "</b>" : v) + "</td>"; }).join("") + "</tr>"; }
+      el.innerHTML = '<div class="linha" style="gap:8px;align-items:flex-end;margin-top:6px"><label style="width:120px">Ano<input type="number" id="bl-ano" min="2000" max="2100" value="' + ano + '"></label><button class="peq" id="bl-csv">⬇ Planilha (CSV)</button></div>' +
+        '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:6px"><thead><tr>' + cab.map(function (t, i) { return '<th class="peq mudo" style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px">' + esc(t) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+        meses.map(function (o) { return linhaH(esc(mesBr(o.pre).replace(/ de \d+$/, "")), o, false); }).join("") + linhaH("Ano " + ano, T, true) + "</tbody></table></div>" +
+        '<p class="peq mudo" style="margin:4px 0 0">Total = o que está lançado no mês. Já pago = valor realmente pago. A pagar = ainda não pago (inclui as atrasadas). As colunas por pessoa somam o total.</p>';
+      $("#bl-ano", el).onchange = function () { var a = parseInt(this.value, 10); if (a > 1999) { anoBal = a; balanco(c); } };
+      $("#bl-csv", el).onclick = function () {
+        var linhasCsv = [cab.join(";")].concat(meses.map(function (o) { return [o.pre, o.n, f2(o.tot), f2(o.pago), f2(o.aPagar), f2(o.atr)].concat(o.pes.map(f2)).join(";"); }), [["Ano " + ano, T.n, f2(T.tot), f2(T.pago), f2(T.aPagar), f2(T.atr)].concat(T.pes.map(f2)).join(";")]);
+        var blob = new Blob(["\ufeff" + linhasCsv.join("\n")], { type: "text/csv;charset=utf-8" });
+        if (P.baixar) P.baixar(blob, "balanco-contas-" + ano + ".csv"); else { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "balanco-contas-" + ano + ".csv"; document.body.appendChild(a); a.click(); a.remove(); }
+      };
+    }).catch(function (e) { el.innerHTML = '<p class="peq" style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</p>"; });
+  }
   function desenhar(c) {
-    var L = contas.filter(function (x) { return !catFiltro || (x.categoria || "Outros") === catFiltro; });
-    var total = r2(contas.reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0)), pago = r2(contas.filter(function (x) { return x.pago_em; }).reduce(function (s, x) { return s + (Number(x.valor_pago) || Number(x.valor) || 0); }, 0));
-    var aPagar = r2(contas.filter(function (x) { return !x.pago_em; }).reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0)), atrasT = r2(atrasadas.reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0));
-    var porCat = {}; contas.forEach(function (x) { var k = x.categoria || "Outros"; porCat[k] = (porCat[k] || 0) + (Number(x.valor) || 0); });
+    var cm = contas.filter(dePessoa), at = atrasadas.filter(dePessoa);
+    var L = cm.filter(function (x) { return !catFiltro || (x.categoria || "Outros") === catFiltro; });
+    var total = r2(cm.reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0)), pago = r2(cm.filter(function (x) { return x.pago_em; }).reduce(function (s, x) { return s + (Number(x.valor_pago) || Number(x.valor) || 0); }, 0));
+    var aPagar = r2(cm.filter(function (x) { return !x.pago_em; }).reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0)), atrasT = r2(at.reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0));
+    var porCat = {}; cm.forEach(function (x) { var k = x.categoria || "Outros"; porCat[k] = (porCat[k] || 0) + (Number(x.valor) || 0); });
     function kpi(t, v, cor) { return '<div style="min-width:130px"><div class="peq mudo">' + t + '</div><b style="font-size:1.1em;' + (cor ? "color:" + cor : "") + '">' + v + "</b></div>"; }
     c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2><span><button class="prim" id="cc-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta</button></span></div>' +
       (semTab ? '<div class="aviso">Para usar as contas de casa, rode no Supabase o <b>contas-casa.sql</b> (tabelas <b>contas_casa</b> e <b>contas_casa_modelos</b>) e atualize o app.</div>' : "") +
       '<p class="mudo peq" style="margin-top:-4px">Lance telefone, água, luz, internet e outras contas. As <b>contas fixas</b> (todo mês ou todo ano) criam sozinhas os vencimentos dos próximos meses, e o app <b>avisa no Telegram</b> antes de vencer, no dia e se atrasar.</p>' +
-      (atrasadas.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + atrasadas.length + " conta(s) atrasada(s) — " + din(atrasT) + "</b>" + atrasadas.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ') <button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button></div>'; }).join("") + (atrasadas.length > 8 ? '<div class="peq mudo">e mais ' + (atrasadas.length - 8) + "...</div>" : "") + "</div>" : "") +
+      (at.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + at.length + " conta(s) atrasada(s) — " + din(atrasT) + "</b>" + at.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " (" + esc(PESSOAS[x.pessoa || "eu"]) + ") — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ') <button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button></div>'; }).join("") + (at.length > 8 ? '<div class="peq mudo">e mais ' + (at.length - 8) + "...</div>" : "") + "</div>" : "") +
+      '<div class="acoes" style="flex-wrap:wrap">' + [["", "Todas"]].concat(PES_ORDEM.map(function (k) { return [k, k === "eu" ? "👤 Minhas" : k === "elaine" ? "👩 Elaine" : "🏠 Casa"]; })).map(function (a) { return '<button class="peq' + (a[0] === pesFiltro ? " prim" : "") + '" data-pes="' + a[0] + '">' + a[1] + "</button>"; }).join("") + "</div>" +
       '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cc-mes" value="' + esc(mes) + '"></label><label style="width:190px">Tipo de conta<select id="cc-cat"><option value="">Todas</option>' + CATEG.map(function (k) { return '<option' + (k === catFiltro ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="cartao"><b>' + esc(mesBr(mes)) + '</b><div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:6px">' + kpi("Total do mês", din(total)) + kpi("Já pago", din(pago), "#1b7f3b") + kpi("A pagar", din(aPagar), aPagar > 0 ? "#b7791f" : "") + kpi("Atrasadas (todas)", din(atrasT), atrasT > 0 ? "#c0392b" : "") + "</div>" +
       (Object.keys(porCat).length > 1 ? '<div class="peq mudo" style="margin-top:6px">' + Object.keys(porCat).map(function (k) { return esc(k) + ": <b>" + din(porCat[k]) + "</b>"; }).join(" · ") + "</div>" : "") + "</div>" +
+      tabelaPessoas() +
       (L.length ? L.map(cartao).join("") : '<div class="cartao vazio">' + (contas.length ? "Nada com esse filtro." : "Nenhuma conta neste mês. Toque em + Lançar conta.") + "</div>") +
+      '<details class="cartao" id="cc-bal"><summary><b>📊 Balanço por mês</b> <span class="peq mudo">· tudo que será pago, o que já foi pago e o total por pessoa</span></summary><div id="cc-bal-corpo"></div></details>' +
       (modelos.length ? '<details class="cartao"><summary><b>🔁 Contas fixas (' + modelos.filter(function (m) { return m.ativo; }).length + ' ativas)</b></summary>' + modelos.map(function (m) {
         return '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><div style="flex:1;min-width:200px"><b>' + esc(m.nome) + "</b> " + (m.ativo ? "" : '<span class="peq mudo">(parada)</span>') + '<br><span class="peq mudo">' + (m.recorrencia === "anual" ? "todo ano, dia " + m.dia + "/" + m.mes : "todo mês, dia " + m.dia) + " · " + din(m.valor) + " · avisa " + m.avisar_dias + " dia(s) antes</span></div>" +
           '<button class="peq" data-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
       }).join("") + "</details>" : "");
     $("#cc-nova", c).onclick = function () { lancar(null, c); };
+    $$("[data-pes]", c).forEach(function (b) { b.onclick = function () { pesFiltro = b.dataset.pes; desenhar(c); }; });
+    $("#cc-bal", c).ontoggle = function () { if (this.open) balanco(c); };
     $("#cc-mes", c).onchange = function () { if (this.value) { mes = this.value; recarregar(c); } };
     $("#cc-cat", c).onchange = function () { catFiltro = this.value; desenhar(c); };
     function achar(id) { return contas.concat(atrasadas).filter(function (x) { return x.id === id; })[0]; }
@@ -131,38 +179,39 @@
     modelos.forEach(function (y) { nomes[y.nome] = 1; }); contas.forEach(function (y) { nomes[y.nome] = 1; });
     var j = A.janela('<datalist id="cc-nomes">' + Object.keys(nomes).concat(ATALHOS.map(function (a) { return a[0]; })).filter(function (v, i, a) { return a.indexOf(v) === i; }).map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>" +
       (x ? "" : '<div class="peq mudo">Atalhos:</div><div class="acoes" style="margin-top:2px;flex-wrap:wrap">' + ATALHOS.map(function (a, i) { return '<button class="peq" data-at="' + i + '">' + esc(a[0]) + "</button>"; }).join("") + "</div>") +
-      '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px"><label style="flex:2;min-width:200px">Conta<input class="l-nome" list="cc-nomes" maxlength="120" placeholder="Ex.: Luz, Água, Telefone, Internet"></label><label style="width:170px">Tipo<select class="l-cat">' + CATEG.map(function (k) { return "<option>" + esc(k) + "</option>"; }).join("") + "</select></label></div>" +
+      '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px"><label style="flex:2;min-width:200px">Conta<input class="l-nome" list="cc-nomes" maxlength="120" placeholder="Ex.: Luz, Água, Telefone, Internet"></label><label style="width:170px">Tipo<select class="l-cat">' + CATEG.map(function (k) { return "<option>" + esc(k) + "</option>"; }).join("") + '</select></label><label style="width:190px">De quem é<select class="l-pes">' + PES_ORDEM.map(function (k) { return '<option value="' + k + '">' + esc(PESSOAS[k]) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px"><label style="width:150px">Valor (R$)<input class="l-valor" inputmode="decimal"></label><label style="width:170px">Vencimento<input class="l-venc" type="date"></label><label style="width:170px">Avisar antes (dias)<input class="l-av" inputmode="numeric" value="3"></label></div>' +
       (x ? "" : '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px"><label style="width:230px">Repetição<select class="l-rep"><option value="unica">Só esta vez</option><option value="mensal">Todo mês (conta fixa)</option><option value="anual">Todo ano (conta fixa)</option><option value="parcelas">Parcelada em vários meses</option></select></label><label class="l-npw" style="width:150px;display:none">Nº de parcelas<input class="l-np" inputmode="numeric" value="6"></label></div>') +
       (m ? '<label class="marca-linha" style="display:block;margin-top:8px"><input type="checkbox" class="l-todas" checked> Aplicar o novo valor também nas próximas contas desta conta fixa (as ainda não pagas)</label>' : "") +
       '<label style="display:block;margin-top:6px">Observação<input class="l-obs" maxlength="300"></label><div class="acoes"><button class="prim" id="l-ok">Salvar</button><button id="l-x">Cancelar</button></div>', { titulo: x ? "✏️ Conta" : "🏠 Lançar conta", larga: true, semRascunho: true });
     var el = j.el;
+    $(".l-pes", el).value = x ? (x.pessoa || "eu") : (pesFiltro || "eu");
     if (x) { $(".l-nome", el).value = x.nome; $(".l-cat", el).value = x.categoria || "Outros"; $(".l-valor", el).value = f2(x.valor); $(".l-venc", el).value = x.vencimento; $(".l-av", el).value = x.avisar_dias; $(".l-obs", el).value = x.obs || ""; }
     else { $(".l-cat", el).value = "Outros"; $(".l-venc", el).value = hoje().slice(0, 7) === mes ? hoje() : mes + "-10"; }
     $$("[data-at]", el).forEach(function (b) { b.onclick = function () { var a = ATALHOS[Number(b.dataset.at)]; $(".l-nome", el).value = a[0]; $(".l-cat", el).value = a[1]; $(".l-valor", el).focus(); }; });
     if ($(".l-rep", el)) $(".l-rep", el).onchange = function () { $(".l-npw", el).style.display = this.value === "parcelas" ? "block" : "none"; };
     $("#l-x", el).onclick = function () { j.fechar(); };
     $("#l-ok", el).onclick = function () {
-      var nome = $(".l-nome", el).value.trim(), venc = $(".l-venc", el).value, valor = num($(".l-valor", el).value), av = Math.max(0, Math.min(30, parseInt($(".l-av", el).value, 10) || 0)), cat = $(".l-cat", el).value, obs = $(".l-obs", el).value.trim() || null;
+      var nome = $(".l-nome", el).value.trim(), venc = $(".l-venc", el).value, valor = num($(".l-valor", el).value), av = Math.max(0, Math.min(30, parseInt($(".l-av", el).value, 10) || 0)), cat = $(".l-cat", el).value, pes = $(".l-pes", el).value, obs = $(".l-obs", el).value.trim() || null;
       if (!nome) { A.avisar("Informe o nome da conta.", "erro"); return; }
       if (!venc) { A.avisar("Informe a data de vencimento.", "erro"); return; }
       if (x) {
-        var upd = { nome: nome, categoria: cat, valor: valor, vencimento: venc, avisar_dias: av, obs: obs, aviso_antes: null, aviso_hoje: null, aviso_atraso: null };
+        var upd = { nome: nome, categoria: cat, pessoa: pes, valor: valor, vencimento: venc, avisar_dias: av, obs: obs, aviso_antes: null, aviso_hoje: null, aviso_atraso: null };
         run(P.sb.from("contas_casa").update(upd).eq("id", x.id)).then(function () {
           if (m && $(".l-todas", el) && $(".l-todas", el).checked) {
-            return run(P.sb.from("contas_casa_modelos").update({ nome: nome, categoria: cat, valor: valor, avisar_dias: av }).eq("id", m.id)).then(function () { return run(P.sb.from("contas_casa").select("id,pago_em,vencimento").eq("modelo_id", m.id).gt("vencimento", venc)); }).then(function (r) {
+            return run(P.sb.from("contas_casa_modelos").update({ nome: nome, categoria: cat, pessoa: pes, valor: valor, avisar_dias: av }).eq("id", m.id)).then(function () { return run(P.sb.from("contas_casa").select("id,pago_em,vencimento").eq("modelo_id", m.id).gt("vencimento", venc)); }).then(function (r) {
               var ids = (r.data || []).filter(function (y) { return !y.pago_em; }).map(function (y) { return y.id; });
-              return ids.length ? run(P.sb.from("contas_casa").update({ nome: nome, categoria: cat, valor: valor, avisar_dias: av }).in("id", ids)) : null;
+              return ids.length ? run(P.sb.from("contas_casa").update({ nome: nome, categoria: cat, pessoa: pes, valor: valor, avisar_dias: av }).in("id", ids)) : null;
             });
           }
         }).then(function () { j.fechar(); recarregar(c); A.avisar("Conta salva", "ok"); }).catch(erro);
         return;
       }
       var rep = $(".l-rep", el).value, p = venc.split("-").map(Number);
-      var base = { nome: nome, categoria: cat, valor: valor, avisar_dias: av, obs: obs };
+      var base = { nome: nome, categoria: cat, pessoa: pes, valor: valor, avisar_dias: av, obs: obs };
       var pr;
       if (rep === "mensal" || rep === "anual") {
-        pr = run(P.sb.from("contas_casa_modelos").insert({ nome: nome, categoria: cat, valor: valor, dia: p[2], mes: rep === "anual" ? p[1] : null, recorrencia: rep, avisar_dias: av, ativo: true, obs: obs }).select()).then(function (r) {
+        pr = run(P.sb.from("contas_casa_modelos").insert({ nome: nome, categoria: cat, pessoa: pes, valor: valor, dia: p[2], mes: rep === "anual" ? p[1] : null, recorrencia: rep, avisar_dias: av, ativo: true, obs: obs }).select()).then(function (r) {
           var md = (r.data || [])[0]; var lote = [];
           if (rep === "mensal") for (var n = 0; n <= MESES_FUTURO; n++) { var am = somaMeses(p[0], p[1], n); lote.push(Object.assign({ modelo_id: md.id, vencimento: dataDoMes(am[0], am[1], p[2]) }, base)); }
           else for (var k = 0; k <= ANOS_FUTURO; k++) lote.push(Object.assign({ modelo_id: md.id, vencimento: dataDoMes(p[0] + k, p[1], p[2]) }, base));

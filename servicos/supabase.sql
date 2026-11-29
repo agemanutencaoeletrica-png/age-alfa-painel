@@ -1084,6 +1084,7 @@ create table if not exists public.contas_casa_modelos (
   id          uuid primary key default gen_random_uuid(),
   nome        text not null check (length(trim(nome)) between 1 and 120),
   categoria   text check (categoria is null or length(categoria) <= 60),
+  pessoa      text not null default 'eu' check (pessoa in ('eu', 'elaine', 'casa')),   -- de quem é a conta
   valor       numeric(12, 2) not null default 0 check (valor >= 0),
   dia         integer not null check (dia between 1 and 31),
   mes         integer check (mes is null or mes between 1 and 12),
@@ -1098,6 +1099,7 @@ create table if not exists public.contas_casa (
   modelo_id     uuid references public.contas_casa_modelos (id) on delete set null,
   nome          text not null check (length(trim(nome)) between 1 and 120),
   categoria     text check (categoria is null or length(categoria) <= 60),
+  pessoa        text not null default 'eu' check (pessoa in ('eu', 'elaine', 'casa')),   -- de quem é a conta
   valor         numeric(12, 2) not null default 0 check (valor >= 0),
   vencimento    date not null,
   pago_em       date,
@@ -1122,7 +1124,7 @@ begin
   select * into cfg from public.lembrete_config where id;
   if cfg.chave is null or p_chave is distinct from cfg.chave then raise exception 'Chave invalida.'; end if;
   select coalesce(jsonb_agg(x order by (x->>'vencimento'), (x->>'nome')), '[]'::jsonb) into r from (
-    select jsonb_build_object('id', c.id, 'nome', c.nome, 'categoria', c.categoria, 'valor', c.valor, 'vencimento', c.vencimento, 'dias', c.vencimento - hoje,
+    select jsonb_build_object('id', c.id, 'nome', c.nome, 'categoria', c.categoria, 'pessoa', c.pessoa, 'valor', c.valor, 'vencimento', c.vencimento, 'dias', c.vencimento - hoje,
              'tipo', case when c.vencimento < hoje then 'atraso' when c.vencimento = hoje then 'hoje' else 'antes' end,
              'parcela_n', c.parcela_n, 'parcela_total', c.parcela_total) as x
       from public.contas_casa c
