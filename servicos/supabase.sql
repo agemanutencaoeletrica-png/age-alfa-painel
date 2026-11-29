@@ -1158,6 +1158,17 @@ alter table public.contas_casa enable row level security;
 drop policy if exists admin_tudo on public.contas_casa;
 create policy admin_tudo on public.contas_casa for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
 
+-- 🏠 contas de casa: regras de quem é de quem (palavras que aparecem nas contas de cada pessoa)
+create table if not exists public.contas_casa_regras (
+  id        uuid primary key default gen_random_uuid(),
+  palavra   text not null check (length(trim(palavra)) between 2 and 80),
+  pessoa    text not null check (pessoa in ('eu', 'elaine', 'casa')),
+  criado_em timestamptz not null default now()
+);
+alter table public.contas_casa_regras enable row level security;
+drop policy if exists admin_tudo on public.contas_casa_regras;
+create policy admin_tudo on public.contas_casa_regras for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+
 -- 🚛 lava-jato de caminhões: empresas, caminhões, lavadores, serviços, lavagens, despesas e dados do sócio (uma tabela, separada por "tipo")
 create table if not exists public.lavajato (
   id            uuid primary key default gen_random_uuid(),
