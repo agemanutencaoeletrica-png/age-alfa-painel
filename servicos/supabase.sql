@@ -1079,6 +1079,83 @@ create table if not exists public.obras_custos (
   atualizado_em timestamptz not null default now()
 );
 
+-- 🏠 contas de casa: contas fixas (modelos) e os lançamentos de cada mês, com vencimento, pagamento e aviso no Telegram
+create table if not exists public.contas_casa_modelos (
+  id          uuid primary key default gen_random_uuid(),
+  nome        text not null check (length(trim(nome)) between 1 and 120),
+  categoria   text check (categoria is null or length(categoria) <= 60),
+  valor       numeric(12, 2) not null default 0 check (valor >= 0),
+  dia         integer not null check (dia between 1 and 31),
+  mes         integer check (mes is null or mes between 1 and 12),
+  recorrencia text not null default 'mensal' check (recorrencia in ('mensal', 'anual')),
+  avisar_dias integer not null default 3 check (avisar_dias between 0 and 30),
+  ativo       boolean not null default true,
+  obs         text check (obs is null or length(obs) <= 1000),
+  criado_em   timestamptz not null default now()
+);
+create table if not exists public.contas_casa (
+  id            uuid primary key default gen_random_uuid(),
+  modelo_id     uuid references public.contas_casa_modelos (id) on delete set null,
+  nome          text not null check (length(trim(nome)) between 1 and 120),
+  categoria     text check (categoria is null or length(categoria) <= 60),
+  valor         numeric(12, 2) not null default 0 check (valor >= 0),
+  vencimento    date not null,
+  pago_em       date,
+  valor_pago    numeric(12, 2) check (valor_pago is null or valor_pago >= 0),
+  avisar_dias   integer not null default 3 check (avisar_dias between 0 and 30),
+  aviso_antes   date,          -- dia em que o aviso "vence em breve" foi mandado
+  aviso_hoje    date,          -- dia em que o aviso "vence hoje" foi mandado
+  aviso_atraso  date,          -- último dia em que o aviso de atraso foi mandado
+  parcela_n     integer,
+  parcela_total integer,
+  obs           text check (obs is null or length(obs) <= 1000),
+  criado_em     timestamptz not null default now()
+);
+create index if not exists contas_casa_venc_idx on public.contas_casa (vencimento);
+create unique index if not exists contas_casa_modelo_venc_idx on public.contas_casa (modelo_id, vencimento) where modelo_id is not null;
+
+-- 🔔 avisos no Telegram (a rotina diária do GitHub Actions usa a mesma chave dos outros avisos)
+create or replace function public.lembretes_contas(p_chave text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare hoje date := (now() at time zone 'America/Sao_Paulo')::date; cfg public.lembrete_config; r jsonb;
+begin
+  select * into cfg from public.lembrete_config where id;
+  if cfg.chave is null or p_chave is distinct from cfg.chave then raise exception 'Chave invalida.'; end if;
+  select coalesce(jsonb_agg(x order by (x->>'vencimento'), (x->>'nome')), '[]'::jsonb) into r from (
+    select jsonb_build_object('id', c.id, 'nome', c.nome, 'categoria', c.categoria, 'valor', c.valor, 'vencimento', c.vencimento, 'dias', c.vencimento - hoje,
+             'tipo', case when c.vencimento < hoje then 'atraso' when c.vencimento = hoje then 'hoje' else 'antes' end,
+             'parcela_n', c.parcela_n, 'parcela_total', c.parcela_total) as x
+      from public.contas_casa c
+     where c.pago_em is null and (
+           (c.vencimento > hoje and c.vencimento - hoje <= c.avisar_dias and c.aviso_antes is null)
+        or (c.vencimento = hoje and c.aviso_hoje is null)
+        or (c.vencimento < hoje and c.vencimento >= hoje - 60 and (c.aviso_atraso is null or c.aviso_atraso <= hoje - 3)))
+  ) t;
+  return r;
+end $$;
+create or replace function public.contas_avisadas(p_chave text, p_antes uuid[], p_hoje uuid[], p_atraso uuid[]) returns integer
+language plpgsql security definer set search_path = public as $$
+declare hoje date := (now() at time zone 'America/Sao_Paulo')::date; cfg public.lembrete_config; n integer := 0; k integer;
+begin
+  select * into cfg from public.lembrete_config where id;
+  if cfg.chave is null or p_chave is distinct from cfg.chave then raise exception 'Chave invalida.'; end if;
+  update public.contas_casa set aviso_antes = hoje where id = any (coalesce(p_antes, '{}')) and pago_em is null; get diagnostics k = row_count; n := n + k;
+  update public.contas_casa set aviso_hoje = hoje where id = any (coalesce(p_hoje, '{}')) and pago_em is null; get diagnostics k = row_count; n := n + k;
+  update public.contas_casa set aviso_atraso = hoje where id = any (coalesce(p_atraso, '{}')) and pago_em is null; get diagnostics k = row_count; n := n + k;
+  return n;
+end $$;
+revoke execute on function public.lembretes_contas(text) from public;
+revoke execute on function public.contas_avisadas(text, uuid[], uuid[], uuid[]) from public;
+grant execute on function public.lembretes_contas(text) to anon, authenticated;
+grant execute on function public.contas_avisadas(text, uuid[], uuid[], uuid[]) to anon, authenticated;
+
+alter table public.contas_casa_modelos enable row level security;
+drop policy if exists admin_tudo on public.contas_casa_modelos;
+create policy admin_tudo on public.contas_casa_modelos for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+alter table public.contas_casa enable row level security;
+drop policy if exists admin_tudo on public.contas_casa;
+create policy admin_tudo on public.contas_casa for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+
 -- 🚛 lava-jato de caminhões: empresas, caminhões, lavadores, serviços, lavagens, despesas e dados do sócio (uma tabela, separada por "tipo")
 create table if not exists public.lavajato (
   id            uuid primary key default gen_random_uuid(),

@@ -748,3 +748,10 @@ No cartão **📊 Comparar com uma obra já feita** há o campo **Metragem desta
 
 ## 📋 Cronograma da obra na Agenda
 Na **📅 Agenda**, o botão **📋 Cronograma da obra** cria compromissos **🔧 Serviço** a partir de linhas coladas no formato `S1 | o que será feito` (ou `Semana 1: ...`): informe a obra e a **data de início da semana 1**, e cada linha vira um compromisso na data da sua semana (de 7 em 7 dias). Várias linhas da mesma semana viram vários compromissos.
+
+## 🏠 Contas de casa (`contas-casa.js`, tabelas `contas_casa_modelos` e `contas_casa`)
+Aba para telefone, água, luz, internet e outras contas. Rode o `contas-casa.sql` no Supabase.
+- **+ Lançar conta:** nome (com atalhos Telefone, Água, Luz, Internet, Gás, Aluguel, Condomínio, IPTU, Cartão, Escola, Plano de saúde), tipo, valor, vencimento e **avisar X dias antes**. Repetição: **só esta vez**, **todo mês** ou **todo ano** (conta fixa) ou **parcelada** em N meses.
+- **Contas fixas:** criam sozinhas os vencimentos dos próximos 12 meses (3 anos nas anuais) e, toda vez que o painel abre, completam os que faltam, sem repetir e sem criar datas que já passaram. Dia 31 em mês curto vira o último dia do mês. Em **🔁 Contas fixas** dá para **parar** (apaga os lançamentos futuros não pagos) ou retomar. Ao editar uma conta fixa, dá para aplicar o novo valor nas próximas.
+- **✔ Paguei** registra o valor pago e a data (e dá para desfazer). No alto aparecem as **atrasadas** de todos os meses, e o mês mostra total, pago, a pagar e por tipo.
+- **Aviso no Telegram** (workflow **Contas de casa (Telegram)**, todo dia às 07:30, `scripts/avisos-contas.mjs`, mesmos segredos dos outros avisos): uma mensagem com **atrasadas** (repete a cada 3 dias até pagar), **vencem hoje** e **vencem em breve** (X dias antes, uma vez). Só marca como avisada depois que o Telegram aceita.
