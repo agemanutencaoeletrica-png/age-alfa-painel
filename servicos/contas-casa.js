@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0;
+  var P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [];
   var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Casa (dos dois)" }, PES_ORDEM = ["eu", "elaine", "casa"];
   var CATEG = ["Telefone", "Água", "Luz", "Internet", "Moradia", "Cartão", "Escola", "Saúde", "Transporte", "Outros"];
   var ATALHOS = [["Telefone", "Telefone"], ["Água", "Água"], ["Luz", "Luz"], ["Internet", "Internet"], ["Gás", "Moradia"], ["Aluguel", "Moradia"], ["Condomínio", "Moradia"], ["IPTU", "Moradia"], ["Cartão de crédito", "Cartão"], ["Escola", "Escola"], ["Plano de saúde", "Saúde"]];
@@ -33,9 +33,12 @@
     Promise.all([
       run(P.sb.from("contas_casa_modelos").select("*").order("nome").limit(500)),
       run(P.sb.from("contas_casa").select("*").gte("vencimento", ini).lte("vencimento", fim).order("vencimento").limit(1000)),
-      run(P.sb.from("contas_casa").select("*").lt("vencimento", hoje()).order("vencimento").limit(1000))
+      run(P.sb.from("contas_casa").select("*").lt("vencimento", hoje()).order("vencimento").limit(1000)),
+      Promise.resolve(P.sb.from("contas_casa_regras").select("*").order("criado_em").limit(300)).then(function (q) { return q && !q.error ? q : null; }).catch(function () { return null; }),
+      Promise.resolve(P.sb.from("contas_casa").select("nome,categoria,pessoa,valor,avisar_dias,vencimento").order("vencimento", { ascending: false }).limit(400)).then(function (q) { return q && !q.error ? q : { data: [] }; }).catch(function () { return { data: [] }; })
     ]).then(function (r) {
       modelos = r[0].data || []; contas = r[1].data || []; atrasadas = (r[2].data || []).filter(function (x) { return !x.pago_em; }); semTab = false;
+      regrasNuvem = !!r[3]; regras = r[3] ? (r[3].data || []) : lerRegrasLocal(); recentes = r[4].data || [];
     }).catch(function (e) { modelos = []; contas = []; atrasadas = []; semTab = semT(e); if (!semTab) erro(e); }).then(depois);
   }
   // contas fixas: garante os lançamentos dos próximos meses (12 meses nas mensais, 3 anos nas anuais), sem repetir
@@ -54,6 +57,145 @@
     }).catch(function () { /* sem acesso: segue com o que há */ }).then(function () { carregar(depois); });
   }
   function instancia(m, venc) { return { modelo_id: m.id, nome: m.nome, categoria: m.categoria || null, pessoa: m.pessoa || "eu", valor: r2(m.valor), vencimento: venc, avisar_dias: m.avisar_dias }; }
+
+  // ---------- regras: palavra que aparece na conta (nome, CPF...) -> de quem é ----------
+  function semAc(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function lerRegrasLocal() { try { return JSON.parse(localStorage.getItem("age_contas_regras") || "[]") || []; } catch (e) { return []; } }
+  function guardarRegrasLocal(l) { try { localStorage.setItem("age_contas_regras", JSON.stringify(l)); } catch (e) { /* sem armazenamento */ } }
+  function salvarRegra(palavra, pessoa) {
+    palavra = String(palavra || "").trim(); if (!palavra) return Promise.reject(new Error("Escreva a palavra."));
+    if (regras.some(function (r) { return semAc(r.palavra).trim() === semAc(palavra).trim() && r.pessoa === pessoa; })) return Promise.resolve();
+    if (regrasNuvem) return run(P.sb.from("contas_casa_regras").insert({ palavra: palavra, pessoa: pessoa }).select()).then(function (r) { regras.push((r.data || [])[0] || { palavra: palavra, pessoa: pessoa }); });
+    var n = { id: "l" + Date.now() + Math.random().toString(36).slice(2, 5), palavra: palavra, pessoa: pessoa }; regras.push(n); guardarRegrasLocal(regras.filter(function (r) { return String(r.id).charAt(0) === "l"; })); return Promise.resolve();
+  }
+  function apagarRegra(r) {
+    var tira = function () { regras = regras.filter(function (y) { return y !== r; }); guardarRegrasLocal(regras.filter(function (y) { return String(y.id).charAt(0) === "l"; })); };
+    return regrasNuvem && String(r.id).charAt(0) !== "l" ? run(P.sb.from("contas_casa_regras").delete().eq("id", r.id)).then(tira) : Promise.resolve(tira());
+  }
+  // a palavra que aparece primeiro no texto decide (o titular costuma vir no começo da conta); palavra só de números procura nos números do texto (CPF, instalação)
+  function pessoaDoTexto(txt) {
+    var n = semAc(txt), dg = String(txt || "").replace(/\D/g, ""), melhor = null;
+    regras.forEach(function (r) {
+      var pal = semAc(r.palavra).trim(); if (!pal) return;
+      var so = pal.replace(/\D/g, ""), i = /^[\d.\-\/\s]+$/.test(pal) && so.length >= 5 ? dg.indexOf(so) : n.indexOf(pal);
+      if (i >= 0 && (!melhor || i < melhor.i)) melhor = { i: i, pessoa: r.pessoa };
+    });
+    return melhor ? melhor.pessoa : "";
+  }
+
+  // ---------- ler a conta (boleto, fatura de luz/água/telefone...) ----------
+  var EMISSORES = [
+    [/cemig|energisa|enel\b|cpfl|equatorial|neoenergia|celesc|copel|light\s*s|elektro|coelba|celpe|cosern/i, "Luz", "Luz"],
+    [/copasa|sabesp|sanepar|saae|caesb|cedae|embasa|compesa|cagece|sanasa|[aá]gua e esgoto|abastecimento de [aá]gua/i, "Água", "Água"],
+    [/gasmig|comg[aá]s|naturgy|g[aá]s natural|supergasbras|ultragaz/i, "Moradia", "Gás"],
+    [/condom[ií]nio/i, "Moradia", "Condomínio"],
+    [/iptu|imposto predial/i, "Moradia", "IPTU"],
+    [/unimed|amil\b|hapvida|bradesco sa[uú]de|sulam[eé]rica|notredame/i, "Saúde", "Plano de saúde"],
+    [/escola|col[eé]gio|faculdade|universidade|mensalidade escolar/i, "Escola", "Escola"],
+    [/nubank|ita[uú]card|cart[aã]o de cr[eé]dito|fatura do cart|c6 bank|banco inter/i, "Cartão", "Cartão de crédito"],
+    [/\bvivo\b|\bclaro\b|\btim\b|\boi\b|algar|telef[oô]nica|brisanet|desktop|gvt/i, "*telecom", "Telefone"]
+  ];
+  function dataDeTexto(t) { var m = /(\d{2})\/(\d{2})\/(\d{2,4})/.exec(t || ""); if (!m) return ""; var a = Number(m[3]); if (a < 100) a += 2000; return iso(a, Number(m[2]), Number(m[1])); }
+  function dataDoFator(fator) {
+    if (!(fator > 0)) return "";
+    var d = new Date(1997, 9, 7 + fator), limite = new Date(); limite.setFullYear(limite.getFullYear() - 3);
+    if (d < limite) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 9000);   // o fator recomeçou em 22/02/2025
+    return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
+  function lerConta(txt, arquivo) {
+    var t = String(txt || ""), r = { valor: 0, venc: "", nome: "", categoria: "Outros", pessoa: "", notas: [], de: "" };
+    var m47 = /(\d{5})[.\s]?(\d{5})\s+(\d{5})[.\s]?(\d{6})\s+(\d{5})[.\s]?(\d{6})\s+(\d)\s+(\d{14})/.exec(t);
+    var m48 = /(\d{11})-?\d\s+(\d{11})-?\d\s+(\d{11})-?\d\s+(\d{11})-?\d/.exec(t);
+    if (m47) { var s47 = m47.slice(1).join(""); r.valor = r2(Number(s47.slice(37, 47)) / 100); r.venc = dataDoFator(Number(s47.slice(33, 37))); r.de = "boleto (linha digitável)"; }
+    else if (m48) { var d44 = m48[1] + m48[2] + m48[3] + m48[4]; r.valor = r2(Number(d44.slice(4, 15)) / 100); r.de = "conta (código de barras)"; }
+    if (!r.venc) { var mv = /venc[a-z.]*[^0-9\n]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t) || /pagar\s*at[eé][^0-9\n]{0,20}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mv) r.venc = dataDeTexto(mv[1]); }
+    if (!(r.valor > 0)) {
+      var mval = /(?:valor\s*(?:do\s*documento|a\s*pagar|total|cobrado|da\s*fatura)|total\s*a\s*pagar|total\s*da\s*fatura|total\s*geral|valor\s*cobrado)[^0-9\n]{0,30}(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t);
+      if (mval) { r.valor = A.lerNumero(mval[1]); r.de = r.de || "texto da conta"; }
+    }
+    var n = semAc(t), em = null; EMISSORES.some(function (e) { var m = e[0].exec(n); if (m) { em = { m: m[0], cat: e[1], nome: e[2] }; return true; } return false; });
+    if (em) {
+      if (em.cat === "*telecom") { em.cat = /internet|fibra|banda larga|wi-?fi/.test(n) && !/celular|movel|linha movel/.test(n) ? "Internet" : "Telefone"; em.nome = em.cat; }
+      r.categoria = em.cat; r.nome = em.nome + (/^(luz|água|agua|telefone|internet)$/i.test(em.nome) ? " (" + em.m.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + ")" : "");
+    } else {
+      var mb = /benefici[aá]rio[:\s]*\n?\s*([^\n]{3,60})/i.exec(t); r.nome = mb ? mb[1].replace(/[\d.\/-]{8,}.*$/, "").trim() : String(arquivo || "Conta").replace(/\.[a-z0-9]+$/i, "");
+    }
+    r.nome = (r.nome || "Conta").slice(0, 120); r.pessoa = pessoaDoTexto(t);
+    if (!(r.valor > 0)) r.notas.push("não achei o valor: digite"); if (!r.venc) r.notas.push("não achei o vencimento: escolha a data"); if (!r.pessoa) r.notas.push("não identifiquei de quem é: escolha"); if (r.categoria === "Outros" && !em) r.notas.push("confira o tipo");
+    return r;
+  }
+  function textoDe(f) { return window.AGE_PAG && window.AGE_PAG.lerArquivo ? window.AGE_PAG.lerArquivo(f).then(function (r) { return r.texto || ""; }) : Promise.reject(new Error("O leitor de documentos não carregou. Atualize a página (Ctrl+F5).")); }
+  function lerContas(c) {
+    var inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "application/pdf,.pdf,image/*"; inp.style.display = "none"; document.body.appendChild(inp);
+    inp.onchange = function () {
+      var fs = Array.prototype.slice.call(inp.files || []); inp.remove(); if (!fs.length) return;
+      var j = A.janela('<div id="lc-st" class="peq">🔎 Lendo as contas...</div><div id="lc-corpo"></div>', { titulo: "📷 Ler contas", larga: true, semRascunho: true }), itens = [];
+      fs.reduce(function (pr, f, i) {
+        return pr.then(function () { $("#lc-st", j.el).textContent = "🔎 Lendo " + f.name + " (" + (i + 1) + " de " + fs.length + ")... foto pode levar até 1 minuto"; return textoDe(f); })
+          .then(function (t) { var r = lerConta(t, f.name); r.arquivo = f.name; itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
+      }, Promise.resolve()).then(function () {
+        var vs = itens.map(function (x) { return x.venc; }).filter(Boolean).sort();
+        return vs.length ? run(P.sb.from("contas_casa").select("nome,vencimento,valor").gte("vencimento", vs[0]).lte("vencimento", vs[vs.length - 1]).limit(2000)).then(function (r) { return r.data || []; }).catch(function () { return []; }) : [];
+      }).then(function (ex) {
+        itens.forEach(function (x) { x.dup = !!x.venc && ex.some(function (y) { return y.vencimento === x.venc && Math.abs((Number(y.valor) || 0) - x.valor) < 0.01 && (semAc(y.nome).indexOf(semAc(x.nome).split(" ")[0]) >= 0 || semAc(x.nome).indexOf(semAc(y.nome).split(" ")[0]) >= 0); }); });
+        $("#lc-st", j.el).textContent = itens.length + " conta(s) lida(s). Confira e toque em Lançar: o app já preencheu o valor, o vencimento, o tipo e de quem é.";
+        $("#lc-corpo", j.el).innerHTML = itens.map(function (x, i) {
+          return '<div class="cartao lc" data-i="' + i + '"><div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="marca-linha" style="min-width:60px"><input type="checkbox" class="lc-on"' + (x.dup ? "" : " checked") + "> Lançar</label>" +
+            '<label style="flex:2;min-width:180px">Conta<input class="lc-nome" maxlength="120"></label><label style="width:170px">De quem é<select class="lc-pes"><option value="">— escolha —</option>' + PES_ORDEM.map(function (k) { return '<option value="' + k + '">' + esc(PESSOAS[k]) + "</option>"; }).join("") + '</select></label><label style="width:150px">Tipo<select class="lc-cat">' + CATEG.map(function (k) { return "<option>" + esc(k) + "</option>"; }).join("") + '</select></label>' +
+            '<label style="width:130px">Valor (R$)<input class="lc-valor" inputmode="decimal"></label><label style="width:160px">Vencimento<input class="lc-venc" type="date"></label><label class="marca-linha" style="min-width:150px"><input type="checkbox" class="lc-fixa"> Conta fixa (todo mês)</label></div>' +
+            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ parece já lançada (mesma conta, valor e vencimento): deixei desmarcada</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") + "</div>";
+        }).join("") + '<div class="acoes"><button class="prim" id="lc-ok">✔ Lançar as contas marcadas</button><button id="lc-x">Cancelar</button></div>';
+        $$(".lc", j.el).forEach(function (el) { var x = itens[Number(el.dataset.i)]; $(".lc-nome", el).value = x.nome; $(".lc-pes", el).value = x.pessoa; $(".lc-cat", el).value = x.categoria; $(".lc-valor", el).value = x.valor ? f2(x.valor) : ""; $(".lc-venc", el).value = x.venc; });
+        $("#lc-x", j.el).onclick = function () { j.fechar(); };
+        $("#lc-ok", j.el).onclick = function () {
+          var feitas = [], falta = 0;
+          $$(".lc", j.el).forEach(function (el) {
+            if (!$(".lc-on", el).checked) return;
+            var nome = $(".lc-nome", el).value.trim(), venc = $(".lc-venc", el).value, valor = num($(".lc-valor", el).value), pes = $(".lc-pes", el).value;
+            if (!nome || !venc || !(valor > 0) || !pes) { falta++; return; }
+            feitas.push({ base: { nome: nome, categoria: $(".lc-cat", el).value, pessoa: pes, valor: valor, avisar_dias: 3, obs: null }, venc: venc, rep: $(".lc-fixa", el).checked ? "mensal" : "unica" });
+          });
+          if (falta) { A.avisar(falta + " conta(s) marcada(s) sem nome, valor, vencimento ou pessoa. Complete ou desmarque.", "erro"); return; }
+          if (!feitas.length) { A.avisar("Marque pelo menos uma conta.", "erro"); return; }
+          feitas.reduce(function (pr, o) { return pr.then(function () { return gravarNovas(o.base, o.venc, o.rep, 0); }); }, Promise.resolve()).then(function () {
+            // ensina o app: o nome do titular que apareceu fica como regra? (só se ainda não há nenhuma regra para a pessoa)
+            j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)", "ok");
+          }).catch(erro);
+        };
+      }).catch(function (e) { $("#lc-st", j.el).innerHTML = '<span style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
+    };
+    inp.click();
+  }
+  // quem é quem: palavras que aparecem nas contas de cada pessoa
+  function regrasModal(c) {
+    var j = A.janela('<p class="mudo peq" style="margin-top:0">Diga como cada pessoa aparece nas contas. Ao <b>ler uma conta</b> ou <b>digitar o nome</b>, o app procura essas palavras e já escolhe <b>de quem é</b>. Pode ser o nome, parte do nome, o CPF ou o número da instalação.</p><div id="rg-lista"></div>' +
+      '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:8px"><label style="flex:2;min-width:200px">Palavra que aparece na conta<input id="rg-pal" maxlength="80" placeholder="Ex.: Elaine, ou o CPF"></label><label style="width:190px">É de<select id="rg-pes">' + PES_ORDEM.map(function (k) { return '<option value="' + k + '">' + esc(PESSOAS[k]) + "</option>"; }).join("") + '</select></label><button class="prim" id="rg-add">➕ Adicionar</button></div>' +
+      (regrasNuvem ? "" : '<p class="peq mudo">Estas regras ficam só neste computador. Para valer em todos, rode o <b>contas-casa-regras.sql</b> no Supabase.</p>') + '<div class="acoes"><button id="rg-x">Fechar</button></div>', { titulo: "⚙ Quem é de quem", semRascunho: true });
+    function lista() {
+      $("#rg-lista", j.el).innerHTML = regras.length ? regras.map(function (r, i) { return '<div class="linha" style="gap:8px;margin-top:4px;align-items:center"><span style="flex:1">“' + esc(r.palavra) + "” → <b>" + esc(PESSOAS[r.pessoa] || r.pessoa) + '</b></span><button class="peq perigo" data-rg="' + i + '">Tirar</button></div>'; }).join("") : '<p class="peq mudo">Nenhuma regra ainda. Exemplo: “Elaine” → Elaine; seu nome ou CPF → Minhas.</p>';
+      $$("[data-rg]", j.el).forEach(function (b) { b.onclick = function () { apagarRegra(regras[Number(b.dataset.rg)]).then(lista).catch(erro); }; });
+    }
+    lista();
+    $("#rg-add", j.el).onclick = function () { salvarRegra($("#rg-pal", j.el).value, $("#rg-pes", j.el).value).then(function () { $("#rg-pal", j.el).value = ""; lista(); }).catch(erro); };
+    $("#rg-x", j.el).onclick = function () { j.fechar(); };
+  }
+  // grava uma conta nova (única, fixa mensal/anual ou parcelada)
+  function gravarNovas(base, venc, rep, np) {
+    var p = venc.split("-").map(Number);
+    if (rep === "mensal" || rep === "anual") {
+      return run(P.sb.from("contas_casa_modelos").insert({ nome: base.nome, categoria: base.categoria, pessoa: base.pessoa, valor: base.valor, dia: p[2], mes: rep === "anual" ? p[1] : null, recorrencia: rep, avisar_dias: base.avisar_dias, ativo: true, obs: base.obs }).select()).then(function (r) {
+        var md = (r.data || [])[0], lote = [];
+        if (rep === "mensal") for (var n = 0; n <= MESES_FUTURO; n++) { var am = somaMeses(p[0], p[1], n); lote.push(Object.assign({ modelo_id: md.id, vencimento: dataDoMes(am[0], am[1], p[2]) }, base)); }
+        else for (var k = 0; k <= ANOS_FUTURO; k++) lote.push(Object.assign({ modelo_id: md.id, vencimento: dataDoMes(p[0] + k, p[1], p[2]) }, base));
+        return run(P.sb.from("contas_casa").insert(lote));
+      });
+    }
+    if (rep === "parcelas") {
+      var lote2 = []; for (var q = 0; q < np; q++) { var a2 = somaMeses(p[0], p[1], q); lote2.push(Object.assign({ vencimento: dataDoMes(a2[0], a2[1], p[2]), parcela_n: q + 1, parcela_total: np }, base)); }
+      return run(P.sb.from("contas_casa").insert(lote2));
+    }
+    return run(P.sb.from("contas_casa").insert(Object.assign({ vencimento: venc }, base)));
+  }
 
   // ---------- tela ----------
   function ver(c, ctx) {
@@ -125,7 +267,7 @@
     var aPagar = r2(cm.filter(function (x) { return !x.pago_em; }).reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0)), atrasT = r2(at.reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0));
     var porCat = {}; cm.forEach(function (x) { var k = x.categoria || "Outros"; porCat[k] = (porCat[k] || 0) + (Number(x.valor) || 0); });
     function kpi(t, v, cor) { return '<div style="min-width:130px"><div class="peq mudo">' + t + '</div><b style="font-size:1.1em;' + (cor ? "color:" + cor : "") + '">' + v + "</b></div>"; }
-    c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2><span><button class="prim" id="cc-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2><span><button class="prim" id="cc-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta</button> <button id="cc-ler"' + (semTab ? " disabled" : "") + '>📷 Ler conta (boleto ou fatura)</button> <button class="peq" id="cc-regras">⚙ Quem é de quem</button></span></div>' +
       (semTab ? '<div class="aviso">Para usar as contas de casa, rode no Supabase o <b>contas-casa.sql</b> (tabelas <b>contas_casa</b> e <b>contas_casa_modelos</b>) e atualize o app.</div>' : "") +
       '<p class="mudo peq" style="margin-top:-4px">Lance telefone, água, luz, internet e outras contas. As <b>contas fixas</b> (todo mês ou todo ano) criam sozinhas os vencimentos dos próximos meses, e o app <b>avisa no Telegram</b> antes de vencer, no dia e se atrasar.</p>' +
       (at.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + at.length + " conta(s) atrasada(s) — " + din(atrasT) + "</b>" + at.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " (" + esc(PESSOAS[x.pessoa || "eu"]) + ") — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ') <button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button></div>'; }).join("") + (at.length > 8 ? '<div class="peq mudo">e mais ' + (at.length - 8) + "...</div>" : "") + "</div>" : "") +
@@ -141,6 +283,8 @@
           '<button class="peq" data-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
       }).join("") + "</details>" : "");
     $("#cc-nova", c).onclick = function () { lancar(null, c); };
+    $("#cc-ler", c).onclick = function () { lerContas(c); };
+    $("#cc-regras", c).onclick = function () { regrasModal(c); };
     $$("[data-pes]", c).forEach(function (b) { b.onclick = function () { pesFiltro = b.dataset.pes; desenhar(c); }; });
     $("#cc-bal", c).ontoggle = function () { if (this.open) balanco(c); };
     $("#cc-mes", c).onchange = function () { if (this.value) { mes = this.value; recarregar(c); } };
@@ -188,7 +332,16 @@
     $(".l-pes", el).value = x ? (x.pessoa || "eu") : (pesFiltro || "eu");
     if (x) { $(".l-nome", el).value = x.nome; $(".l-cat", el).value = x.categoria || "Outros"; $(".l-valor", el).value = f2(x.valor); $(".l-venc", el).value = x.vencimento; $(".l-av", el).value = x.avisar_dias; $(".l-obs", el).value = x.obs || ""; }
     else { $(".l-cat", el).value = "Outros"; $(".l-venc", el).value = hoje().slice(0, 7) === mes ? hoje() : mes + "-10"; }
-    $$("[data-at]", el).forEach(function (b) { b.onclick = function () { var a = ATALHOS[Number(b.dataset.at)]; $(".l-nome", el).value = a[0]; $(".l-cat", el).value = a[1]; $(".l-valor", el).focus(); }; });
+    // ao escolher/digitar o nome, o app já preenche de quem é, o tipo, o valor e o aviso: pela última conta com esse nome e pelas palavras de "Quem é de quem"
+    function sugerir() {
+      if (x) return;
+      var nm = semAc($(".l-nome", el).value).trim(); if (!nm) return;
+      var h = recentes.concat(modelos.map(function (y) { return { nome: y.nome, categoria: y.categoria, pessoa: y.pessoa, valor: y.valor, avisar_dias: y.avisar_dias, vencimento: "9999" }; })).filter(function (y) { return semAc(y.nome).trim() === nm; }).sort(function (a1, b1) { return String(b1.vencimento).localeCompare(String(a1.vencimento)); })[0];
+      if (h) { $(".l-pes", el).value = h.pessoa || "eu"; if (h.categoria) $(".l-cat", el).value = h.categoria; if (!num($(".l-valor", el).value) && Number(h.valor) > 0) $(".l-valor", el).value = f2(h.valor); if (h.avisar_dias !== undefined && h.avisar_dias !== null) $(".l-av", el).value = h.avisar_dias; }
+      var pr0 = pessoaDoTexto($(".l-nome", el).value); if (pr0) $(".l-pes", el).value = pr0;
+    }
+    $(".l-nome", el).addEventListener("change", sugerir); $(".l-nome", el).addEventListener("blur", sugerir);
+    $$("[data-at]", el).forEach(function (b) { b.onclick = function () { var a = ATALHOS[Number(b.dataset.at)]; $(".l-nome", el).value = a[0]; $(".l-cat", el).value = a[1]; sugerir(); $(".l-valor", el).focus(); }; });
     if ($(".l-rep", el)) $(".l-rep", el).onchange = function () { $(".l-npw", el).style.display = this.value === "parcelas" ? "block" : "none"; };
     $("#l-x", el).onclick = function () { j.fechar(); };
     $("#l-ok", el).onclick = function () {
@@ -207,21 +360,9 @@
         }).then(function () { j.fechar(); recarregar(c); A.avisar("Conta salva", "ok"); }).catch(erro);
         return;
       }
-      var rep = $(".l-rep", el).value, p = venc.split("-").map(Number);
+      var rep = $(".l-rep", el).value, np = Math.max(2, Math.min(60, parseInt(($(".l-np", el) || {}).value, 10) || 2));
       var base = { nome: nome, categoria: cat, pessoa: pes, valor: valor, avisar_dias: av, obs: obs };
-      var pr;
-      if (rep === "mensal" || rep === "anual") {
-        pr = run(P.sb.from("contas_casa_modelos").insert({ nome: nome, categoria: cat, pessoa: pes, valor: valor, dia: p[2], mes: rep === "anual" ? p[1] : null, recorrencia: rep, avisar_dias: av, ativo: true, obs: obs }).select()).then(function (r) {
-          var md = (r.data || [])[0]; var lote = [];
-          if (rep === "mensal") for (var n = 0; n <= MESES_FUTURO; n++) { var am = somaMeses(p[0], p[1], n); lote.push(Object.assign({ modelo_id: md.id, vencimento: dataDoMes(am[0], am[1], p[2]) }, base)); }
-          else for (var k = 0; k <= ANOS_FUTURO; k++) lote.push(Object.assign({ modelo_id: md.id, vencimento: dataDoMes(p[0] + k, p[1], p[2]) }, base));
-          return run(P.sb.from("contas_casa").insert(lote));
-        });
-      } else if (rep === "parcelas") {
-        var np = Math.max(2, Math.min(60, parseInt($(".l-np", el).value, 10) || 2)), lote = [];
-        for (var q = 0; q < np; q++) { var a2 = somaMeses(p[0], p[1], q); lote.push(Object.assign({ vencimento: dataDoMes(a2[0], a2[1], p[2]), parcela_n: q + 1, parcela_total: np }, base)); }
-        pr = run(P.sb.from("contas_casa").insert(lote));
-      } else pr = run(P.sb.from("contas_casa").insert(Object.assign({ vencimento: venc }, base)));
+      var pr = gravarNovas(base, venc, rep, np);
       pr.then(function () { j.fechar(); mes = venc.slice(0, 7); ver(c, P); A.avisar(rep === "unica" ? "Conta lançada" : rep === "parcelas" ? "Parcelas lançadas" : "Conta fixa criada: os próximos vencimentos já estão lançados", "ok"); }).catch(erro);
     };
   }
