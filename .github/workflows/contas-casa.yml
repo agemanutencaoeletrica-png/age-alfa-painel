@@ -1,0 +1,22 @@
+name: Contas de casa (Telegram)
+
+# Todo dia às 07:30 de Brasília (10:30 UTC). Também dá para rodar na hora: Actions > este fluxo > Run workflow.
+on:
+  schedule:
+    - cron: "30 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Avisar no Telegram as contas atrasadas, que vencem hoje e em breve
+        run: node scripts/avisos-contas.mjs
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          LEMBRETE_CHAVE: ${{ secrets.LEMBRETE_CHAVE }}
