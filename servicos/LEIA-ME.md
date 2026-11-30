@@ -765,3 +765,15 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - **⚙ Quem é de quem:** palavras que aparecem nas contas de cada pessoa (nome, parte do nome, CPF, nº da instalação). Ao ler a conta ou **digitar o nome** de uma conta, o app procura essas palavras (a que aparece primeiro no texto decide) e escolhe **Minhas / Elaine / Casa**.
 - Ao digitar o nome de uma conta que já existe, o app também preenche **de quem é, tipo, valor e aviso** pela última conta com esse nome.
 - As regras ficam salvas na nuvem se o `contas-casa-regras.sql` foi rodado; sem ele, ficam só no computador.
+
+## 📁 Documentos da firma (`documentos-firma.js`, tabela `documentos_firma`)
+- Guarda cartão CNPJ, contrato social/MEI, certidões, alvará, NR-10/NR-35, apólice etc. (PDF ou foto, até 5 MB cada). Os arquivos ficam no Storage (bucket `fotos`, pasta `admin/documentos-firma/`).
+- **➕ Adicionar documento** aceita vários arquivos de uma vez; o app sugere a categoria pelo nome e você pode pôr a **validade** (certidões). Perto de vencer (30 dias) ou vencido aparece selo e aviso no topo.
+- **📤 Enviar** (um documento ou vários marcados): **WhatsApp** e **e-mail** vão com links seguros que valem **7 dias**; **Compartilhar** (celular) anexa os arquivos de verdade e deixa escolher o app. Os últimos destinatários ficam na lista.
+- Precisa rodar uma vez o `documentos-firma.sql` (ou o `supabase.sql` atualizado) no Supabase. Sem a tabela, o app avisa.
+
+## 🚗 Prestações do carro e tipos de conta livres (Contas de casa)
+- Atalhos novos ao lançar conta: **Prestação do carro**, Seguro do carro, IPVA, Licenciamento e Financiamento. Para a prestação, escolha **Parcelas** e o número de parcelas (ex.: 48): o app cria todos os vencimentos e avisa no Telegram.
+- O campo **Tipo** agora aceita **qualquer nome**: escolha da lista ou escreva um novo. Os tipos que você criar aparecem no filtro.
+- Painel **🧾 Prestações em andamento**: quantas parcelas faltam e quanto resta pagar de cada parcelamento.
+- Qualquer conta lançada pode ser editada (✏️) ou apagada.
