@@ -777,3 +777,9 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - O campo **Tipo** agora aceita **qualquer nome**: escolha da lista ou escreva um novo. Os tipos que você criar aparecem no filtro.
 - Painel **🧾 Prestações em andamento**: quantas parcelas faltam e quanto resta pagar de cada parcelamento.
 - Qualquer conta lançada pode ser editada (✏️) ou apagada.
+
+## 📊 Referência de diárias em MG (Calculadora › Custo da equipe)
+- Tabela de consulta com ajudante, meio oficial e pintor em BH e região (pesquisa de dez/2026): diária de mercado e custo com encargos por dia (Prefeitura de BH, SINAPI jan/2026).
+- A faixa de mercado do **meio oficial (R$ 190 a R$ 210)** é uma **estimativa** do app (média entre servente e pintor); não há valor publicado.
+- O botão **➕ Usar** coloca a função na equipe com a diária sugerida (ajudante R$ 150, meio oficial R$ 180 — o que a AGE paga —, pintor R$ 250) e lembra o valor para as próximas obras. Depois é só ajustar ao que você paga de fato.
+- Os valores são aproximados: confira com a convenção coletiva da construção civil de MG.
