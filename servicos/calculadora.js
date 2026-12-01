@@ -595,11 +595,28 @@
   }
   // nomes sem repetição (o cadastro pode ter o mesmo funcionário duas vezes)
   function nomesFunc(fs) { var vistos = {}; return (fs || []).filter(function (x) { var k = semAcento(x.nome).trim(); if (!k || vistos[k]) return false; vistos[k] = 1; return true; }); }
+  // ---- referência de diárias de mão de obra em MG (pesquisa de dez/2026; valores aproximados, só para comparar) ----
+  var REF_DIARIAS = [
+    { funcao: "Ajudante de pintura", mercado: "R$ 150", custo: "R$ 169", usar: 150, obs: "Anúncio de vaga em BH: R$ 150/dia. Prefeitura de BH (SINAPI jan/2026): servente R$ 21,10/h. CLT: R$ 1.869 a R$ 2.191 por mês." },
+    { funcao: "Meio oficial de pintura", mercado: "R$ 190 a R$ 210", custo: "R$ 202", usar: 200, obs: "ESTIMATIVA do app: média entre servente e pintor. Não há valor publicado para meio oficial." },
+    { funcao: "Pintor", mercado: "R$ 160 a R$ 250", custo: "R$ 235", usar: 250, obs: "Anúncio de vaga em BH: R$ 250/dia; anúncios avulsos a partir de R$ 160. Prefeitura de BH (SINAPI jan/2026): pintor R$ 29,41/h. CLT: média de R$ 2.504 por mês." }
+  ];
+  var refAberta = false;
+  function refDiariasHtml() {
+    return '<details class="cartao" id="eq-ref" style="margin:8px 0"' + (refAberta ? " open" : "") + '><summary><b>📊 Referência de diárias em MG</b> <span class="peq mudo">· pesquisa de dez/2026 (BH e região)</span></summary>' +
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:6px"><thead><tr><th style="text-align:left">Função</th><th>Diária de mercado</th><th>Custo com encargos*</th><th></th></tr></thead><tbody>' +
+      REF_DIARIAS.map(function (r, i) {
+        return '<tr style="border-top:1px solid var(--borda)"><td><b>' + esc(r.funcao) + '</b><div class="peq mudo">' + esc(r.obs) + "</div></td><td style=\"text-align:center\">" + esc(r.mercado) + "</td><td style=\"text-align:center\">" + esc(r.custo) + '</td><td><button class="peq" data-ref="' + i + '">➕ Usar R$ ' + r.usar + "</button></td></tr>";
+      }).join("") + "</tbody></table></div>" +
+      '<p class="peq mudo" style="margin:6px 0 0">*Custo com encargos e benefícios por dia de 8 horas (tabela da Prefeitura de BH, baseada no SINAPI de janeiro de 2026). Valores aproximados para comparar: confira com a convenção coletiva da construção civil de MG e com o que você paga de fato. ' +
+      'Fontes: Sudecap/PBH, Salário.com.br (CAGED), anúncios de vagas e OLX. “Usar” põe a função na equipe com essa diária; depois você ajusta.</p></details>';
+  }
   function equipeCartao(c) {
     var el = $("#cl-equipe", c); if (!el) return;
     var e = eq(), fs = ((P && P.S.func) || []).filter(function (f) { return f.ativo !== false; }).sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), "pt-BR"); });
     el.innerHTML = '<details class="cartao" id="eq-cx"' + ((e.func.length || e.outros.length) ? " open" : "") + '><summary><b>👷 Custo da equipe (honorários)</b> <span class="selo">só você vê</span> <span class="peq mudo">· quanto a equipe custa nesta obra</span></summary>' +
       '<p class="peq mudo" style="margin:6px 0">Escolha quem vai trabalhar, os dias e a diária (vem do cadastro da equipe, e você pode mudar aqui). O app soma o custo e compara com o que a lista cobra de mão de obra. Nada disso vai para o orçamento do cliente.</p>' +
+      refDiariasHtml() +
       '<div class="linha" style="gap:8px"><label style="width:150px">Dias de obra (padrão)<input class="eq-dias" inputmode="decimal" value="' + esc(fq(e.dias)) + '"></label><label style="width:160px">Encargos e benefícios (%)<input class="eq-enc" inputmode="decimal" value="' + esc(fq(e.enc)) + '"></label><label style="width:170px">Sobra desejada (%)<input class="eq-mg" inputmode="decimal" value="' + esc(fq(e.margem)) + '"></label></div>' +
       '<datalist id="eq-dl-fn">' + listaFuncoes().map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + '</datalist><datalist id="eq-dl-f">' + nomesFunc(fs).map(function (x) { return '<option value="' + esc(x.nome) + '">'; }).join("") + '</datalist>' +
       '<div id="eq-func">' + e.func.map(function (f, i) {
@@ -618,6 +635,15 @@
     $(".eq-enc", el).oninput = function () { e.enc = A.lerNumero(this.value) || 0; salvar(); resumoEquipe(c); };
     $(".eq-mg", el).oninput = function () { e.margem = A.lerNumero(this.value) || 0; salvar(); resumoEquipe(c); };
     $("#eq-add", el).onclick = function () { e.func.push({ id: "", funcao: "", nome: "", pessoas: 1, dias: e.dias || 0, diaria: 0, extra: 0 }); salvar(); equipeCartao(c); };
+    $("#eq-ref", el).ontoggle = function () { refAberta = this.open; };
+    $$("[data-ref]", el).forEach(function (b) {
+      b.onclick = function () {
+        var r = REF_DIARIAS[Number(b.dataset.ref)];
+        e.func.push({ id: "", funcao: r.funcao, nome: "", pessoas: 1, dias: e.dias || 0, diaria: r.usar, extra: 0 });
+        var o = lerFn(); o.diarias[r.funcao] = { diaria: r.usar, extra: (o.diarias[r.funcao] || {}).extra || 0 }; guardarFn(o);
+        salvar(); equipeCartao(c); A.avisar(r.funcao + " entrou na equipe com R$ " + r.usar + " por dia. Ajuste se precisar.", "ok");
+      };
+    });
     $("#eq-nf-ok", el).onclick = function () {
       var n = $(".eq-nf", el).value.trim(); if (!n) return;
       var o = lerFn(); if (listaFuncoes().indexOf(n) < 0) { o.extras.push(n); guardarFn(o); }
