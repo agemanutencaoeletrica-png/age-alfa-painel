@@ -783,3 +783,10 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - A faixa de mercado do **meio oficial (R$ 190 a R$ 210)** é uma **estimativa** do app (média entre servente e pintor); não há valor publicado.
 - O botão **➕ Usar** coloca a função na equipe com a diária sugerida (ajudante R$ 150, meio oficial R$ 180 — o que a AGE paga —, pintor R$ 250) e lembra o valor para as próximas obras. Depois é só ajustar ao que você paga de fato.
 - Os valores são aproximados: confira com a convenção coletiva da construção civil de MG.
+
+## ⚙ Configurações e abas personalizadas (`configuracoes.js`, tabelas `app_config`, `abas_custom`, `abas_custom_registros`)
+- Última aba do menu. **🧩 Abas do menu:** desmarque as abas que não usa para escondê-las (não apaga dados; a aba volta ao marcar). A aba **Hoje** e a de **Configurações** não podem ser escondidas.
+- **➕ Criar aba nova** (sem programar): escolha nome, ícone e campos (texto, número, valor em R$, data, sim/não, lista de opções). Há modelos prontos: Controle de ferramentas, Tarefas, Contatos úteis e Lista em branco.
+- Cada aba personalizada vira uma aba do menu, com **➕ Novo registro**, busca, edição, exclusão, **soma** dos campos de número/valor e **📤 Exportar planilha** (CSV que abre no Excel).
+- ✏️ Campos: dá para acrescentar, renomear ou tirar campos depois. Tirar um campo só esconde a coluna; o que foi digitado continua guardado.
+- Precisa rodar uma vez o `configuracoes.sql` (ou o `supabase.sql` atualizado) no Supabase. Sem as tabelas, a tela avisa.

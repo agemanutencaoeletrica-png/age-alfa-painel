@@ -1185,6 +1185,38 @@ alter table public.documentos_firma enable row level security;
 drop policy if exists admin_tudo on public.documentos_firma;
 create policy admin_tudo on public.documentos_firma for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
 
+-- ⚙ configurações do app: abas escondidas e abas personalizadas (criadas pelo próprio usuário, sem programar)
+create table if not exists public.app_config (
+  chave         text primary key,
+  valor         jsonb not null default '{}'::jsonb,
+  atualizado_em timestamptz not null default now()
+);
+create table if not exists public.abas_custom (
+  id        uuid primary key default gen_random_uuid(),
+  nome      text not null check (length(trim(nome)) between 1 and 40),
+  icone     text,
+  campos    jsonb not null default '[]'::jsonb,
+  ordem     integer not null default 0,
+  criado_em timestamptz not null default now()
+);
+create table if not exists public.abas_custom_registros (
+  id            uuid primary key default gen_random_uuid(),
+  aba_id        uuid not null references public.abas_custom(id) on delete cascade,
+  dados         jsonb not null default '{}'::jsonb,
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists abas_custom_registros_aba on public.abas_custom_registros (aba_id, criado_em desc);
+alter table public.app_config enable row level security;
+alter table public.abas_custom enable row level security;
+alter table public.abas_custom_registros enable row level security;
+drop policy if exists admin_tudo on public.app_config;
+create policy admin_tudo on public.app_config for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+drop policy if exists admin_tudo on public.abas_custom;
+create policy admin_tudo on public.abas_custom for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+drop policy if exists admin_tudo on public.abas_custom_registros;
+create policy admin_tudo on public.abas_custom_registros for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+
 -- 🚛 lava-jato de caminhões: empresas, caminhões, lavadores, serviços, lavagens, despesas e dados do sócio (uma tabela, separada por "tipo")
 create table if not exists public.lavajato (
   id            uuid primary key default gen_random_uuid(),
