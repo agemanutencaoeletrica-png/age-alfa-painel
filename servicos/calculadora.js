@@ -598,7 +598,7 @@
   // ---- referência de diárias de mão de obra em MG (pesquisa de dez/2026; valores aproximados, só para comparar) ----
   var REF_DIARIAS = [
     { funcao: "Ajudante de pintura", mercado: "R$ 150", custo: "R$ 169", usar: 150, obs: "Anúncio de vaga em BH: R$ 150/dia. Prefeitura de BH (SINAPI jan/2026): servente R$ 21,10/h. CLT: R$ 1.869 a R$ 2.191 por mês." },
-    { funcao: "Meio oficial de pintura", mercado: "R$ 190 a R$ 210", custo: "R$ 202", usar: 200, obs: "ESTIMATIVA do app: média entre servente e pintor. Não há valor publicado para meio oficial." },
+    { funcao: "Meio oficial de pintura", mercado: "R$ 190 a R$ 210 (estimativa)", custo: "R$ 202", usar: 180, obs: "AGE paga R$ 180/dia. A faixa de mercado é ESTIMATIVA do app (média entre servente e pintor): não há valor publicado para meio oficial." },
     { funcao: "Pintor", mercado: "R$ 160 a R$ 250", custo: "R$ 235", usar: 250, obs: "Anúncio de vaga em BH: R$ 250/dia; anúncios avulsos a partir de R$ 160. Prefeitura de BH (SINAPI jan/2026): pintor R$ 29,41/h. CLT: média de R$ 2.504 por mês." }
   ];
   var refAberta = false;
