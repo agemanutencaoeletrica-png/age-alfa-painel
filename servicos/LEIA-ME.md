@@ -853,3 +853,8 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - **WhatsApp incompleto:** ao gerar, o app confere cada número (DDD + 8 ou 9 dígitos) e pergunta se continua. O campo aceita 2 números (ex.: "(31) 99356-8637 / (31) 99182-5182"; antes cortava em 30 caracteres).
 - **Prazo x pagamento:** se o prazo de execução do orçamento (ex.: 120 dias) for diferente da duração do pagamento (ex.: 3 meses = 90 dias), o app avisa e oferece **usar o prazo do pagamento** no orçamento. Cancelar volta ao modal.
 - **Assinaturas sozinhas na última página:** o PDF ganha um cabeçalho "Aceite do orçamento nº ... - cliente - Total ...", para a página não ficar quase em branco.
+
+## 📄 Orçamento ainda não fechado: cronograma sem datas, escopo editável e modelos de medição e impostos
+- **Data da aprovação em branco por padrão.** Sem data, o cronograma de pagamento (texto e tabela do PDF) mostra **"na aprovação"** e **"15 dias após a aprovação"**, **"30 dias após a aprovação"**... Preenchendo a data (quando o cliente aprovar), as datas reais aparecem. O app não lembra mais a data de uma vez para outra.
+- **Escopo editável na Calculadora:** o cartão de laudo ganhou o campo **Escopo (apresentação da proposta)**, que vai para o orçamento e para o PDF (antes só dava para mudar no editor, e a atualização do orçamento voltava o texto antigo).
+- **Novos modelos de observação:** *Medição final: valor ajustado pela quantidade medida*; *tolerância de 5% e ajuste só acima disso*; *valor fechado (a medição não altera o valor)*; *Impostos: valor com nota fiscal e impostos incluídos* e *valor sem impostos (acrescidos na nota)*. Escolha o que vale para o orçamento; nada é aplicado sozinho.

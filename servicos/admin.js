@@ -2673,10 +2673,12 @@
       var vEnt = Math.round(total * ent) / 100, resto = Math.round((total - vEnt) * 100) / 100, n = Math.max(1, Math.floor(meses * 30 / dias)), base = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - base * (n - 1)) * 100) / 100;
       var pc = A.numero(ent, 1).replace(/,0$/, ""), pcParc = total > 0 ? A.numero(base / total * 100, 1).replace(/,0$/, "") : "0";
       var txt = "Entrada de " + pc + "% na aprovação (" + R(vEnt) + ") e o restante em " + n + " parcelas, uma a cada " + dias + " dias durante os " + A.numero(meses, 1).replace(/,0$/, "") + " meses de execução: " + (Math.abs(ult - base) < 0.005 ? n + " de " + R(base) : (n - 1) + " de " + R(base) + " e a última de " + R(ult)) + ". Cada parcela corresponde a cerca de " + pcParc + "% do total.";
-      // cronograma com as datas reais (a partir da data da aprovação); o PDF desenha como tabela
-      if (q.ini && /^\d{4}-\d{2}-\d{2}$/.test(q.ini) && total > 0) {
-        var pct = function (v) { return A.numero(v / total * 100, 1).replace(/,0$/, "") + "%"; }, lin = ["Entrada — " + A.dataSimples(q.ini) + " — " + R(vEnt) + " (" + pct(vEnt) + ")"];
-        for (var i = 1; i <= n; i++) { var dt = new Date(q.ini + "T12:00:00"); dt.setDate(dt.getDate() + i * dias); var v = i < n ? base : ult; lin.push("Parcela " + i + " — " + A.dataSimples(A.isoLocal(dt)) + " — " + R(v) + " (" + pct(v) + ")"); }
+      // cronograma: com datas reais se houver data da aprovação; sem data, "na aprovação" e "N dias após a aprovação" (orçamento ainda não fechado). O PDF desenha como tabela
+      if (total > 0) {
+        var comData = q.ini && /^\d{4}-\d{2}-\d{2}$/.test(q.ini);
+        var quandoQ = function (n) { if (comData) { var dt = new Date(q.ini + "T12:00:00"); dt.setDate(dt.getDate() + n); return A.dataSimples(A.isoLocal(dt)); } return n <= 0 ? "na aprovação" : n + " dias após a aprovação"; };
+        var pct = function (v) { return A.numero(v / total * 100, 1).replace(/,0$/, "") + "%"; }, lin = ["Entrada — " + quandoQ(0) + " — " + R(vEnt) + " (" + pct(vEnt) + ")"];
+        for (var i = 1; i <= n; i++) { var v = i < n ? base : ult; lin.push("Parcela " + i + " — " + quandoQ(i * dias) + " — " + R(v) + " (" + pct(v) + ")"); }
         txt += "\n\nCronograma de pagamento:\n" + lin.join("\n");
       }
       return txt;
@@ -2694,10 +2696,12 @@
       var rot = function (r, i) { return String(r.rot || "").trim() || (i === 0 ? "Entrada" : "Etapa " + (i + 1)); };
       var quando = function (r) { var d = Math.round(Number(r.dias) || 0); return d <= 0 ? "na aprovação" : "" + d + " dias após a aprovação"; };
       var txt2 = "Pagamento em " + rs.length + " etapas: " + rs.map(function (r, i) { return pcts(Number(r.pct)) + " (" + R(vals[i]) + ") " + quando(r); }).join("; ") + "." + (fecha ? "" : " Atenção: as porcentagens somam " + pcts(somaP) + ", e não 100%.");
-      if (q.ini && /^\d{4}-\d{2}-\d{2}$/.test(q.ini)) {
-        var lin2 = rs.map(function (r, i) { var dt = new Date(q.ini + "T12:00:00"); dt.setDate(dt.getDate() + Math.round(Number(r.dias) || 0)); return rot(r, i).replace(/ — /g, " - ") + " — " + A.dataSimples(A.isoLocal(dt)) + " — " + R(vals[i]) + " (" + pcts(Number(r.pct)) + ")"; });
-        txt2 += "\n\nCronograma de pagamento:\n" + lin2.join("\n");
-      }
+      var comData2 = q.ini && /^\d{4}-\d{2}-\d{2}$/.test(q.ini);
+      var lin2 = rs.map(function (r, i) {
+        var n2 = Math.round(Number(r.dias) || 0), quando2 = comData2 ? (function () { var dt = new Date(q.ini + "T12:00:00"); dt.setDate(dt.getDate() + n2); return A.dataSimples(A.isoLocal(dt)); })() : (n2 <= 0 ? "na aprovação" : n2 + " dias após a aprovação");
+        return rot(r, i).replace(/ — /g, " - ") + " — " + quando2 + " — " + R(vals[i]) + " (" + pcts(Number(r.pct)) + ")";
+      });
+      txt2 += "\n\nCronograma de pagamento:\n" + lin2.join("\n");
       return txt2;
     }
     if (k === "vista") return "À vista na aprovação (" + R(total) + ").";
@@ -2776,7 +2780,7 @@
         '<option value="quin">💲 Entrada + parcelas a cada 15 dias durante a obra (calcula sozinho)</option>' +
         '<option value="vista">💲 À vista na aprovação (calcula sozinho)</option>' +
         '<option value="combinar">A combinar</option></select></div>' +
-      '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label><label style="width:160px">Data da aprovação (entrada)<input type="date" class="q-ini" value="' + A.isoLocal(new Date()) + '"></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span><div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="eo2-pag-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="eo2-pag-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
+      '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label><label style="width:200px">Data da aprovação <span class="peq mudo">(opcional)</span><input type="date" class="q-ini" value=""></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span><div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="eo2-pag-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="eo2-pag-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
       '<p class="mudo peq" id="eo2-cond-dica" style="margin:2px 0 0">Escolha uma condição pronta e o app escreve os valores sozinho (e refaz se você mudar os itens), ou deixe em Manual e escreva do seu jeito. Pode corrigir o texto à mão quando quiser.</p>' +
       '<div id="eo2-prazo-reg"></div><label for="eo2-obs">Observações <span class="peq mudo">(vão no PDF do cliente)</span></label><div id="eo2-obs-mod" style="margin:2px 0 6px"></div><textarea id="eo2-obs" rows="4"></textarea>' +
       '<label for="eo2-st">Situação</label><select id="eo2-st">' + Object.keys(STATUS_ORC).map(function (k) { return '<option value="' + k + '">' + STATUS_ORC[k] + "</option>"; }).join("") + "</select>" +
@@ -3969,7 +3973,7 @@
         // cronograma de pagamento (linhas "Parcela 1 — 25/12/2026 — R$ 1.000,00 (8,3%)"): desenha como tabela com as datas
         var corte = String(c[1]).indexOf("\n\nCronograma de pagamento:\n"), cron = [];
         if (corte >= 0) {
-          String(c[1]).slice(corte).split("\n").forEach(function (l) { var m = l.match(/^(.+?) — (\d{2}\/\d{2}\/\d{4}) — (R\$\s?[\d.,]+) \(([\d,]+%)\)$/); if (m) cron.push([m[1], m[2], m[3], m[4]]); });
+          String(c[1]).slice(corte).split("\n").forEach(function (l) { var m = l.match(/^(.+?) — (\d{2}\/\d{2}\/\d{4}|na aprovação|\d+ dias após a aprovação) — (R\$\s?[\d.,]+) \(([\d,]+%)\)$/); if (m) cron.push([m[1], m[2], m[3], m[4]]); });
         }
         var texto = cron.length ? String(c[1]).slice(0, corte) : c[1];
         var linhas = doc.splitTextToSize(tx(texto), R - L);
