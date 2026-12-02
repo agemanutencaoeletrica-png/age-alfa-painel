@@ -177,11 +177,13 @@
     if (P.S.semParcServ) { box.innerHTML = '<div class="aviso">Para usar, rode o impostos.sql atualizado no Supabase (tabelas parceiro_servicos e parceiro_pagamentos).</div>'; return; }
     var parcs = (P.S.parceiros || []).filter(function (x) { return x.ativo !== false; });
     var o0 = ctx.orc(), vinc = o0 && o0.id ? (P.S.parcServ || []).filter(function (s) { return s.orcamento_id === o0.id; })[0] : null, ed = null;
-    box.innerHTML = '<label for="op-parc">Parceiro</label><select id="op-parc"><option value="">— nenhum —</option>' + parcs.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((P.nomeProprio ? P.nomeProprio(x.nome, true) : x.nome) + (x.tipo ? " · " + x.tipo : "")) + "</option>"; }).join("") + "</select>" +
-      (window.AGE_PARC ? '<div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="op-novo" title="Cadastra um parceiro ou sócio (ex.: Marcelo) sem sair do orçamento">➕ Novo parceiro ou sócio</button></div>' : "") +
+    var socs = window.AGE_SOC && !P.S.semSocios ? (P.S.socios || []).filter(function (x) { return x.ativo !== false; }) : [];
+    box.innerHTML = '<label for="op-parc">Parceiro ou sócio</label><select id="op-parc"><option value="">— nenhum —</option>' + (socs.length ? '<optgroup label="👔 Sócios" id="op-gs">' + socs.map(function (x) { return '<option value="s:' + esc(x.id) + '">' + esc(x.nome + " · sócio (" + String(Number(x.percentual) || 0).replace(".", ",") + "%)") + "</option>"; }).join("") + "</optgroup>" : "") + '<optgroup label="🤝 Parceiros" id="op-gp">' + parcs.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((P.nomeProprio ? P.nomeProprio(x.nome, true) : x.nome) + (x.tipo ? " · " + x.tipo : "")) + "</option>"; }).join("") + "</optgroup></select>" +
+      (window.AGE_PARC ? '<div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="op-novo" title="Cadastra um parceiro (quem executa por fora) sem sair do orçamento">➕ Novo parceiro</button>' + (window.AGE_SOC && !P.S.semSocios ? ' <button type="button" class="peq" id="op-novos" title="Cadastra um sócio (ex.: Marcelo, 50%) sem sair do orçamento">➕ Novo sócio</button>' : "") + '</div>' : "") +
       '<div id="op-corpo" style="margin-top:8px"></div>';
     function corpo() {
       var pid = $("#op-parc", box).value, c = $("#op-corpo", box);
+      if (/^s:/.test(pid)) { corpoSocio(pid.slice(2), c); return; }
       if (!pid) { c.innerHTML = '<p class="peq mudo">Escolha o parceiro para anotar o serviço e o valor da mão de obra dele. Fica só no app (o cliente não vê) e vai para <b>🤝 Parceiros › 💼 Serviços fechados</b>.</p>'; ed = null; return; }
       c.innerHTML = '<label>Serviços e valor da mão de obra do parceiro (edite linha por linha)</label><div id="op-linhas"></div><div id="op-res" class="peq" style="margin-top:6px"></div>' +
         '<div class="acoes" style="margin-top:6px"><button type="button" class="prim" id="op-salvar">💾 Salvar nos serviços do parceiro</button><button type="button" id="op-abrir">💼 Abrir serviços do parceiro</button></div><div class="peq mudo" id="op-st"></div>';
@@ -190,6 +192,22 @@
       if (vinc && vinc.parceiro_id === pid) $("#op-st", c).textContent = "Já salvo nos serviços deste parceiro. Se mudar, toque em Salvar de novo.";
       $("#op-abrir", c).onclick = function () { abrir(P.porId(P.S.parceiros, pid), null); };
       $("#op-salvar", c).onclick = function () { salvarNoParceiro(pid, this); };
+    }
+    // sócio: lança o orçamento como serviço fechado dele (a parte = % do sócio sobre a base do lucro, que você pode ajustar)
+    function corpoSocio(sid, c) {
+      ed = null; var so = P.porId(P.S.socios, sid), orc = ctx.orc(), din = function (v) { return A.dinheiro(Number(v) || 0); };
+      var ja = orc && orc.id ? window.AGE_SOC.doOrcamento(sid, orc) : null, base = ja ? Number(ja.valor) : (ctx.liquido ? ctx.liquido() : 0), pc = Number(so.percentual) || 0;
+      c.innerHTML = '<label for="os-base">Base da parte do sócio (R$) — valor do orçamento depois de retirar os impostos (você pode ajustar)</label><input id="os-base" inputmode="decimal" value="' + esc(String(Math.round(base * 100) / 100).replace(".", ",")) + '">' +
+        '<div id="os-res" class="peq" style="margin-top:6px"></div><div class="acoes" style="margin-top:6px"><button type="button" class="prim" id="os-salvar">💾 Lançar nos serviços do sócio</button></div><div class="peq mudo" id="os-st"></div>';
+      function res() { var v = A.lerNumero($("#os-base", c).value) || 0; $("#os-res", c).innerHTML = "Parte de " + esc(so.nome) + " (" + String(pc).replace(".", ",") + "%): <b>" + din(Math.round(v * pc) / 100) + "</b>" + (ja ? " · já lançado neste orçamento" : ""); }
+      $("#os-base", c).oninput = res; res();
+      $("#os-salvar", c).onclick = function () {
+        var v = A.lerNumero($("#os-base", c).value) || 0, st = $("#os-st", c), btn = this; if (!(v > 0)) { st.style.color = "var(--critico)"; st.textContent = "Informe a base do lucro."; return; }
+        st.style.color = ""; A.ocupado(btn, true, "Salvando...");
+        ctx.garantirSalvo().then(function (o) { return window.AGE_SOC.lancarOrcamento(P, sid, o, v); }).then(function (r) {
+          A.ocupado(btn, false); ja = r.n; st.textContent = "✓ " + (r.atualizou ? "Atualizado" : "Lançado") + " em 👔 Sócios › serviços fechados. Os repasses a ele você lança lá."; res(); A.avisar("👔 Lançado para " + so.nome, "ok");
+        }).catch(function (e) { A.ocupado(btn, false); st.style.color = "var(--critico)"; st.textContent = "Não salvou: " + A.msgErro(e); });
+      };
     }
     function resumoLinhas() {
       var r = $("#op-res", box); if (!r || !ed) return;
@@ -210,9 +228,16 @@
     }
     if ($("#op-novo", box)) $("#op-novo", box).onclick = function () {
       window.AGE_PARC.novo(P, function (n) {
-        var sel = $("#op-parc", box); sel.insertAdjacentHTML("beforeend", '<option value="' + esc(n.id) + '">' + esc((P.nomeProprio ? P.nomeProprio(n.nome, true) : n.nome) + (n.tipo ? " · " + n.tipo : "")) + "</option>");
+        var sel = $("#op-parc", box); $("#op-gp", box).insertAdjacentHTML("beforeend", '<option value="' + esc(n.id) + '">' + esc((P.nomeProprio ? P.nomeProprio(n.nome, true) : n.nome) + (n.tipo ? " · " + n.tipo : "")) + "</option>");
         sel.value = n.id; corpo();
-      }, { tipo: "Sócio" });
+      });
+    };
+    if ($("#op-novos", box)) $("#op-novos", box).onclick = function () {
+      window.AGE_SOC.novo(P, function (n) {
+        var g = $("#op-gs", box); if (!g) { $("#op-parc", box).insertAdjacentHTML("beforeend", '<optgroup label="👔 Sócios" id="op-gs"></optgroup>'); g = $("#op-gs", box); }
+        g.insertAdjacentHTML("beforeend", '<option value="s:' + esc(n.id) + '">' + esc(n.nome + " · sócio (" + String(Number(n.percentual) || 0).replace(".", ",") + "%)") + "</option>");
+        $("#op-parc", box).value = "s:" + n.id; corpo();
+      }, { percentual: 50 });
     };
     $("#op-parc", box).onchange = function () { corpo(); };
     if (vinc) $("#op-parc", box).value = vinc.parceiro_id;
