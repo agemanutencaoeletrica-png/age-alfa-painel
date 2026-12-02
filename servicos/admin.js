@@ -2657,6 +2657,7 @@
       valores_cliente: "itens", materiais_cliente: false, tipo: "servico"
     }, base || {});
     // orçamento só de materiais: valores dos materiais vão para o cliente, sem mão de obra
+    var acaoPre = M._acao; delete M._acao;   // vindo da Calculadora: já gera o PDF / envia ao abrir
     var notaPre = M._nota; delete M._nota;   // nota de 🧾 Compras para ler logo ao abrir
     var textoPre = M._texto; delete M._texto;   // texto compartilhado com o app: separa nos campos logo ao abrir
     M.laudo = copiaLaudo(M.laudo);
@@ -3301,6 +3302,7 @@
         .catch(function (e) { A.ocupado(b, false); falhou(e); });
     };
     carregarJsPdf().catch(function () { /* tenta de novo ao clicar */ });
+    if (acaoPre) setTimeout(function () { var bt = $("#eo2-" + (acaoPre === "compartilhar" ? "compartilhar" : acaoPre === "zap" ? "zap" : "pdf"), el); if (bt) bt.click(); }, 500);
     function prepararPdf(b) {
       A.ocupado(b, true, "Gerando PDF...");
       return salvar().then(function (n) {

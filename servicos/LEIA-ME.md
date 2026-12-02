@@ -801,3 +801,7 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - Dois campos ligados: **Duração em dias** e **ou em meses** (1 mês = 30 dias corridos). Digitar 3 meses vira 90 dias, e 120 dias aparece como 4 meses.
 - Ao mudar a duração, as funções da equipe que estavam com a duração padrão acompanham e o custo da equipe é recalculado. Quem você editou à mão (por exemplo, um ajudante só 40 dias) não muda.
 - Ao **criar o orçamento**, o campo **Prazo de execução** vem preenchido (ex.: "3 meses (90 dias corridos)"; se você digitou em dias: "120 dias corridos (cerca de 4 meses)"). Só preenche quando há funções na equipe e se o prazo ainda não estiver escrito.
+
+## 📤 Gerar PDF para o cliente direto da Calculadora
+- Botão **📤 Gerar PDF para o cliente** na lista da Calculadora: pede o nome do cliente (obrigatório), WhatsApp, e-mail, endereço da obra e forma de pagamento, e escolhe: **Enviar PDF** (lista do celular), **Baixar PDF** ou **WhatsApp do cliente**.
+- O app salva o orçamento (aba Orçamentos) e gera o PDF já com os serviços, o **prazo** (da duração da obra) e as **observações** desta cotação. O editor do orçamento fica aberto para ajustes; o **📄 Criar orçamento com esta lista** continua existindo para quem quer revisar antes.
