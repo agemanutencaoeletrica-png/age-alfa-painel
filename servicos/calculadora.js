@@ -432,6 +432,8 @@
     var d = Number(e.dias) || 0; if (!d) return "Informe a duração para o app calcular o prazo.";
     return "= " + fq(d) + " dia(s) corridos = " + fq(mesesDe(d)) + " " + umMes(mesesDe(d)) + ". Muda os dias de todas as funções que estavam com a duração padrão e o prazo do orçamento.";
   }
+  // nome sugerido do cliente: o começo do nome da cotação ("Condomínio Orion – repintura..." → "Condomínio Orion")
+  function nomeCliente() { var n = String(estado.nome || "").split(/\s[–—-]\s/)[0].trim(); return n.length <= 70 ? n : ""; }
   function prazoTxt() {
     var e = estado.equipe; if (!e || !(e.func || []).length || !(Number(e.dias) > 0)) return "";
     var d = Math.round(Number(e.dias)), m = mesesDe(d);
@@ -766,13 +768,48 @@
       var b0 = baseOrc(); if (!b0) return;
       var o0 = estado.orc || {};
       var j = A.janela('<p class="mudo peq">Preencha para quem é o orçamento. O app salva o orçamento e gera o PDF com os serviços, o prazo e as observações desta cotação.</p>' +
-        '<label>Cliente (nome ou condomínio)<input id="gp-cli" maxlength="120" value="' + esc(estado.cliente || "") + '"></label>' +
+        '<label>Cliente (nome ou condomínio)<input id="gp-cli" maxlength="120" value="' + esc(estado.cliente || nomeCliente()) + '"></label>' +
         '<label>WhatsApp do cliente<input id="gp-tel" inputmode="tel" maxlength="30" placeholder="(31) 99999-9999"></label>' +
         '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao></label>' +
         '<label>Endereço da obra<input id="gp-end" maxlength="200"></label>' +
-        '<label>Forma de pagamento<input id="gp-pag" maxlength="200" value="' + esc(o0.pagamento || "50% na aprovação e 50% na entrega do serviço") + '"></label>' +
+        '<label>Forma de pagamento <span class="peq mudo">(o app calcula a porcentagem e o valor)</span><select id="gp-cond"></select></label>' +
+        '<div id="gp-quin" class="cartao oculto" style="margin:6px 0"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="width:120px">Entrada (%)<input id="gp-ent" inputmode="decimal" value="30"></label><label style="width:150px">Parcela a cada (dias)<input id="gp-dia" inputmode="decimal" value="15"></label><label style="width:150px">Duração (meses)<input id="gp-mes" inputmode="decimal" value="' + esc(String(mesesDe(eq().dias) || 3).replace(".", ",")) + '"></label></div>' +
+        '<div class="acoes"><button type="button" class="peq" id="gp-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="gp-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
+        '<label>Texto que vai no PDF <span class="peq mudo">(pode editar)</span><textarea id="gp-pag" rows="3" maxlength="300"></textarea></label>' +
         '<div class="acoes" style="flex-direction:column"><button class="prim" id="gp-comp">📤 Enviar PDF (WhatsApp, e-mail...)</button><button id="gp-baixar">📄 Baixar PDF</button><button id="gp-zap" class="zap">📲 Mandar pelo WhatsApp do cliente</button></div>' +
         '<p class="peq mudo">Depois de gerar, o orçamento fica salvo na aba Orçamentos e você pode ajustar qualquer coisa nele.</p>', { titulo: "Gerar PDF para o cliente" });
+      // forma de pagamento: condições calculadas pelo total (e os modelos que você salvou)
+      var tot = P.calcOrc(Object.assign({ desconto: 0 }, b0)), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el);
+      function opcoes(sel) {
+        var ms = window.AGE_PAGMOD ? window.AGE_PAGMOD.lista() : [];
+        cond.innerHTML = '<option value="50">50% na aprovação e 50% na entrega</option><option value="quin">Entrada + parcelas a cada N dias (durante a obra)</option>' +
+          ms.map(function (m) { return '<option value="m:' + esc(m.id) + '">💾 ' + esc(m.titulo) + " (" + m.ent + "% + a cada " + m.dias + " dias)</option>"; }).join("") +
+          '<option value="vista">À vista na aprovação</option><option value="combinar">A combinar</option><option value="">✍️ Manual: eu escrevo</option>';
+        cond.value = sel || cond.value || "50"; if (!cond.value) cond.value = "50";
+      }
+      function qv() { return { ent: A.lerNumero($("#gp-ent", j.el).value) || 0, dias: A.lerNumero($("#gp-dia", j.el).value) || 15, meses: A.lerNumero($("#gp-mes", j.el).value) || 0 }; }
+      function recalc() {
+        var k = cond.value, m = null;
+        if (/^m:/.test(k)) { m = (window.AGE_PAGMOD ? window.AGE_PAGMOD.lista() : []).filter(function (x) { return "m:" + x.id === k; })[0]; if (m) { $("#gp-ent", j.el).value = String(m.ent).replace(".", ","); $("#gp-dia", j.el).value = String(m.dias); } }
+        $("#gp-quin", j.el).classList.toggle("oculto", !(k === "quin" || m));
+        if (k === "") return;   // manual: não mexe no texto
+        ta.value = P.textoCondicao(m ? "quin" : k, tot, qv());
+      }
+      opcoes("50"); recalc();
+      if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(function () { opcoes(cond.value); recalc(); });
+      cond.onchange = recalc;
+      ["gp-ent", "gp-dia", "gp-mes"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", function () { if (cond.value === "quin" || /^m:/.test(cond.value)) { var m0 = /^m:/.test(cond.value); ta.value = P.textoCondicao("quin", tot, qv()); } }); });
+      $("#gp-msalvar", j.el).onclick = function () {
+        var q = qv(), t = window.prompt("Nome do modelo (ex.: Entrada de " + q.ent + "% e parcelas a cada " + q.dias + " dias).\nSe já existir um modelo seu com este nome, ele é atualizado:", "");
+        if (t === null) return;
+        window.AGE_PAGMOD.salvar({ titulo: t, ent: q.ent, dias: q.dias }).then(function (r) { opcoes("m:" + r.modelo.id); recalc(); A.avisar("💾 Modelo “" + r.modelo.titulo + "” " + (r.atualizou ? "atualizado" : "salvo") + ". Vale para os próximos orçamentos.", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
+      };
+      $("#gp-mapagar", j.el).onclick = function () {
+        var id = String(cond.value).replace(/^m:/, "");
+        if (!/^m:/.test(cond.value)) { A.avisar("Escolha na lista um modelo seu (com 💾) para apagar.", "erro"); return; }
+        if (!A.confirmar("Apagar este modelo de pagamento?")) return;
+        window.AGE_PAGMOD.apagar(id).then(function () { opcoes("quin"); recalc(); A.avisar("Modelo apagado", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
+      };
       function ir(acao) {
         var cli = $("#gp-cli", j.el).value.replace(/\s+/g, " ").trim();
         if (!cli) { A.avisar("Escreva o nome do cliente.", "erro"); return; }
