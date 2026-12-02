@@ -2674,12 +2674,14 @@
   }
 
   function editarOrcamento(orc, base) {
+    var cbSalvar = base && base._aoSalvar;   // quem abriu (Calculadora) é avisado quando o orçamento é salvo (para ligar a cotação ao orçamento)
     var M = orc ? JSON.parse(JSON.stringify(orc)) : Object.assign({
       id: null, numero: null, obra_id: null, relatorio_id: null, cliente: "", telefone: "", email: "", endereco: "", categoria: "", itens: [],
       desconto: 0, pagamento: "50% na aprovação e 50% na entrega do serviço", prazo: "", validade_dias: 15, observacoes: "", status: "rascunho",
       valores_cliente: "itens", materiais_cliente: false, tipo: "servico"
     }, base || {});
     // orçamento só de materiais: valores dos materiais vão para o cliente, sem mão de obra
+    delete M._aoSalvar;
     var acaoPre = M._acao; delete M._acao;   // vindo da Calculadora: já gera o PDF / envia ao abrir
     var notaPre = M._nota; delete M._nota;   // nota de 🧾 Compras para ler logo ao abrir
     var textoPre = M._texto; delete M._texto;   // texto compartilhado com o app: separa nos campos logo ao abrir
@@ -3287,6 +3289,7 @@
         if (S.semTipoOrc) n.tipo = M.tipo;
         if (S.semLaudoOrc) n.laudo = temAlgo(M) ? M.laudo : null;
         trocar(S.orc, n);
+        if (cbSalvar) { try { cbSalvar(n); } catch (e) { /* segue */ } }
         S.orc.sort(function (a, b) { return b.numero - a.numero; });
         var titulo = el.closest(".modal").querySelector(".cab h2");
         if (auto) {
@@ -5117,7 +5120,7 @@
     // 📑 Propostas prontas → orçamento do app já preenchido
     calcOrc: function (o) { return calcOrc(o); }, textoCondicao: textoCondicao,
     laudos: { lista: function () { return modelosLaudo(); }, salvar: salvarModeloLaudo, apagar: apagarModeloLaudo },
-    novoOrcamento: function (base) { editarOrcamento(null, base || {}); },
+    novoOrcamento: function (base) { editarOrcamento(null, base || {}); }, editarOrcamento: function (o, base) { editarOrcamento(o, base || {}); },
     areas: function () { return CAT_ORC; }, editarAreas: function (depois) { editarAreas(depois); },
     orcMateriais: function (c) { editarOrcamento(null, { tipo: "materiais", categoria: c.area === "eletrica" || c.area === "pintura" ? c.area : "", _nota: c }); }
   };

@@ -822,3 +822,8 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - O texto da forma de pagamento ganha o **Cronograma de pagamento** (Entrada / Parcela 1... com data, valor e % do total) e o **PDF desenha uma tabela** com as colunas Parcela, Vencimento, Valor e % do total. No WhatsApp e no e-mail, o cronograma vai como lista de linhas.
 - A forma de pagamento do editor virou uma caixa de texto de várias linhas (até 2.000 caracteres).
 - Os vencimentos são em dias corridos e **não** ajustam sábados, domingos e feriados: confira as datas antes de enviar.
+
+## 🔗 Cotação ligada ao orçamento: atualizar mantém o mesmo número
+- Quando uma cotação gera um orçamento (**📤 Gerar PDF** ou **📄 Criar orçamento**), ela fica **ligada** a ele. Da próxima vez, o Gerar PDF abre com os dados **do orçamento salvo** (cliente, WhatsApp, CPF/CNPJ, e-mail e endereço) e com a forma de pagamento que você usou (condição, entrada, intervalo, duração e data da aprovação).
+- Aparece a opção **"Atualizar o orçamento nº 0020 (mantém o mesmo número)"**, já marcada. Atualizar troca os serviços, o prazo, as observações e o pagamento pelos da cotação, e **mantém** o número, a situação (rascunho, enviado...), a data de criação e a obra. Desmarque para criar um orçamento novo. O **Criar orçamento com esta lista** também pergunta.
+- Se a cotação ainda não estava ligada, mas já existe orçamento **do mesmo cliente** (mesmo nome), o app encontra o mais recente e oferece atualizar. Confira o número antes de confirmar.
