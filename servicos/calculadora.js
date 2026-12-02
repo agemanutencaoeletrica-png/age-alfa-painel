@@ -425,6 +425,18 @@
   function lerFn() { try { var o = JSON.parse(localStorage.getItem(CH_FN) || "{}"); return { extras: Array.isArray(o.extras) ? o.extras : [], diarias: o.diarias || {} }; } catch (e) { return { extras: [], diarias: {} }; } }
   function guardarFn(o) { try { localStorage.setItem(CH_FN, JSON.stringify(o)); } catch (e) { /* ignora */ } }
   function listaFuncoes() { return FUNCOES.concat(lerFn().extras.filter(function (x) { return FUNCOES.indexOf(x) < 0; })); }
+  // duração da obra: dias e meses (1 mês = 30 dias corridos); o app escreve o prazo do orçamento a partir dela
+  function mesesDe(d) { d = Number(d) || 0; return d ? Math.round(d / 30 * 10) / 10 : 0; }
+  function umMes(m) { return m === 1 ? "mês" : "meses"; }
+  function durTxt(e) {
+    var d = Number(e.dias) || 0; if (!d) return "Informe a duração para o app calcular o prazo.";
+    return "= " + fq(d) + " dia(s) corridos = " + fq(mesesDe(d)) + " " + umMes(mesesDe(d)) + ". Muda os dias de todas as funções que estavam com a duração padrão e o prazo do orçamento.";
+  }
+  function prazoTxt() {
+    var e = estado.equipe; if (!e || !(e.func || []).length || !(Number(e.dias) > 0)) return "";
+    var d = Math.round(Number(e.dias)), m = mesesDe(d);
+    return e.unid === "meses" ? fq(m) + " " + umMes(m) + " (" + d + " dias corridos)" : d + " dias corridos" + (d >= 45 ? " (cerca de " + fq(m) + " " + umMes(m) + ")" : "");
+  }
   function eq() { if (!estado.equipe) estado.equipe = { dias: 30, enc: 0, margem: 20, func: [], outros: [] }; return estado.equipe; }
   function custoEquipe() {
     var e = estado.equipe || { func: [], outros: [], enc: 0 }, dia = 0, ext = 0, out = 0;
@@ -630,7 +642,7 @@
     el.innerHTML = '<details class="cartao" id="eq-cx"' + ((e.func.length || e.outros.length) ? " open" : "") + '><summary><b>👷 Custo da equipe (honorários)</b> <span class="selo">só você vê</span> <span class="peq mudo">· quanto a equipe custa nesta obra</span></summary>' +
       '<p class="peq mudo" style="margin:6px 0">Escolha quem vai trabalhar, os dias e a diária (vem do cadastro da equipe, e você pode mudar aqui). O app soma o custo e compara com o que a lista cobra de mão de obra. Nada disso vai para o orçamento do cliente.</p>' +
       refDiariasHtml() +
-      '<div class="linha" style="gap:8px"><label style="width:150px">Dias de obra (padrão)<input class="eq-dias" inputmode="decimal" value="' + esc(fq(e.dias)) + '"></label><label style="width:160px">Encargos e benefícios (%)<input class="eq-enc" inputmode="decimal" value="' + esc(fq(e.enc)) + '"></label><label style="width:170px">Sobra desejada (%)<input class="eq-mg" inputmode="decimal" value="' + esc(fq(e.margem)) + '"></label></div>' +
+      '<div class="linha" style="gap:8px"><label style="width:130px">Duração em dias<input class="eq-dias" inputmode="decimal" value="' + esc(fq(e.dias)) + '"></label><label style="width:130px">ou em meses<input class="eq-meses" inputmode="decimal" value="' + esc(fq(mesesDe(e.dias))) + '"></label><label style="width:160px">Encargos e benefícios (%)<input class="eq-enc" inputmode="decimal" value="' + esc(fq(e.enc)) + '"></label><label style="width:170px">Sobra desejada (%)<input class="eq-mg" inputmode="decimal" value="' + esc(fq(e.margem)) + '"></label></div><p class="peq mudo eq-dur-txt" style="margin:2px 0 0">' + esc(durTxt(e)) + '</p>' +
       '<datalist id="eq-dl-fn">' + listaFuncoes().map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + '</datalist><datalist id="eq-dl-f">' + nomesFunc(fs).map(function (x) { return '<option value="' + esc(x.nome) + '">'; }).join("") + '</datalist>' +
       '<div id="eq-func">' + e.func.map(function (f, i) {
         var fnL = listaFuncoes(); if (f.funcao && fnL.indexOf(f.funcao) < 0) fnL.push(f.funcao);
@@ -644,7 +656,14 @@
       }).join("") + "</div>" +
       '<div class="acoes"><button class="peq" id="eq-add">➕ Função / funcionário</button><button class="peq" id="eq-add-o">➕ Outro honorário</button></div><div class="linha" style="gap:6px;margin-top:4px"><input class="eq-nf" maxlength="60" placeholder="Nova função (ex.: Soldador)" style="flex:1;min-width:180px"><button class="peq" id="eq-nf-ok">Adicionar à lista de funções</button></div><div id="eq-media"></div><div id="eq-res" style="margin-top:8px"></div></details>';
     function salvar() { guardar(); }
-    $(".eq-dias", el).oninput = function () { e.dias = A.lerNumero(this.value) || 0; salvar(); };
+    // muda a duração: as funções que seguiam a duração padrão acompanham (as que você mudou à mão ficam como estão)
+    function aplicarDias(novo) {
+      var antigo = Number(e.dias) || 0, ls = $$(".eq-lin", el);
+      e.func.forEach(function (f, i) { if (!(Number(f.dias) > 0) || Number(f.dias) === antigo) { f.dias = novo; var inp = ls[i] && $(".eq-d", ls[i]); if (inp) inp.value = fq(novo); } });
+      e.dias = novo; $(".eq-dur-txt", el).textContent = durTxt(e); salvar(); resumoEquipe(c);
+    }
+    $(".eq-dias", el).oninput = function () { var n = A.lerNumero(this.value) || 0; e.unid = "dias"; aplicarDias(n); $(".eq-meses", el).value = fq(mesesDe(n)); };
+    $(".eq-meses", el).oninput = function () { var m = A.lerNumero(this.value) || 0; e.unid = "meses"; var n = Math.round(m * 30); aplicarDias(n); $(".eq-dias", el).value = fq(n); };
     $(".eq-enc", el).oninput = function () { e.enc = A.lerNumero(this.value) || 0; salvar(); resumoEquipe(c); };
     $(".eq-mg", el).oninput = function () { e.margem = A.lerNumero(this.value) || 0; salvar(); resumoEquipe(c); };
     $("#eq-add", el).onclick = function () { e.func.push({ id: "", funcao: "", nome: "", pessoas: 1, dias: e.dias || 0, diaria: 0, extra: 0 }); salvar(); equipeCartao(c); };
@@ -738,7 +757,7 @@
       if (!ls.length) return;
       if (ls.some(function (l) { return !(l.valor > 0); }) && !A.confirmar("Há item sem preço. Criar o orçamento assim mesmo?")) return;
       var ps = ls.filter(function (l) { return l.tipo !== "material"; });
-      P.novoOrcamento(Object.assign({ categoria: (ps[0] || ls[0]).cat === "eletrica" ? "eletrica" : "pintura" }, estado.orc || {}, { valores_cliente: estado.visao || "t_servicos", materiais_cliente: estado.visao !== "total", itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", descricao: l.desc, qtd: l.qtd, un: l.un, valor: l.valor }; }) }));
+      P.novoOrcamento(Object.assign({ categoria: (ps[0] || ls[0]).cat === "eletrica" ? "eletrica" : "pintura" }, estado.orc || {}, (prazoTxt() && !(estado.orc && estado.orc.prazo) ? { prazo: prazoTxt() } : {}), { valores_cliente: estado.visao || "t_servicos", materiais_cliente: estado.visao !== "total", itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", descricao: l.desc, qtd: l.qtd, un: l.un, valor: l.valor }; }) }));
     };
   }
   function texto() {

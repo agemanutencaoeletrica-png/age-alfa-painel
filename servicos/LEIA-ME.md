@@ -796,3 +796,8 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - **Modelos prontos:** serviço em área externa (clima e prazo), acesso ao local e condições gerais. Ao escolher um modelo com texto já escrito, o app pergunta se acrescenta no final ou substitui.
 - **💾 Salvar como modelo** guarda o texto para usar em outros orçamentos (fica no banco, na tabela `app_config`, chave `modelos_obs`; sem a tabela, fica só no aparelho). **🗑** apaga um modelo seu; os prontos não mudam.
 - O texto da Calculadora acompanha a cotação salva e vai para o campo Observações quando você cria o orçamento; no PDF aparece como **Observações**.
+
+## ⏱ Duração da obra em dias ou meses (Calculadora › Custo da equipe)
+- Dois campos ligados: **Duração em dias** e **ou em meses** (1 mês = 30 dias corridos). Digitar 3 meses vira 90 dias, e 120 dias aparece como 4 meses.
+- Ao mudar a duração, as funções da equipe que estavam com a duração padrão acompanham e o custo da equipe é recalculado. Quem você editou à mão (por exemplo, um ajudante só 40 dias) não muda.
+- Ao **criar o orçamento**, o campo **Prazo de execução** vem preenchido (ex.: "3 meses (90 dias corridos)"; se você digitou em dias: "120 dias corridos (cerca de 4 meses)"). Só preenche quando há funções na equipe e se o prazo ainda não estiver escrito.
