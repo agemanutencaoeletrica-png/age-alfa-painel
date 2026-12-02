@@ -92,5 +92,40 @@
     };
   }
 
+
+  // ---- 💲 modelos de forma de pagamento (ex.: "30% de entrada e o resto a cada 15 dias"): guardam os parâmetros, e o valor é recalculado em cada orçamento ----
+  var pCache = null, pNuvem = true, pExiste = false, CHP = "modelos_pag", LSP = "age_modelos_pag";
+  function pLocal() { try { return JSON.parse(localStorage.getItem(LSP) || "[]"); } catch (e) { return []; } }
+  function pCarregar(ctx) {
+    P = ctx || P;
+    if (pCache) return Promise.resolve(pCache);
+    return Promise.resolve(P.sb.from("app_config").select("*").eq("chave", CHP)).then(function (r) {
+      if (r && r.error) throw r.error;
+      var linha = (r && r.data || [])[0]; pExiste = !!linha; pNuvem = true;
+      pCache = linha && Array.isArray(linha.valor) ? linha.valor : []; return pCache;
+    }).catch(function () { pNuvem = false; pCache = pLocal(); return pCache; });
+  }
+  function pGuardar(l) {
+    if (!pNuvem) { try { localStorage.setItem(LSP, JSON.stringify(l)); } catch (e) { /* sem espaço */ } pCache = l; return Promise.resolve(); }
+    var d = { valor: l, atualizado_em: new Date().toISOString() };
+    var p = pExiste ? run(P.sb.from("app_config").update(d).eq("chave", CHP)) : run(P.sb.from("app_config").insert(Object.assign({ chave: CHP }, d)));
+    return p.then(function () { pExiste = true; pCache = l; }).catch(function () { pNuvem = false; try { localStorage.setItem(LSP, JSON.stringify(l)); } catch (e) { /* sem espaço */ } pCache = l; A.avisar("Modelo guardado só neste aparelho. Para usar em todos, rode o SQL das Configurações no Supabase (tabela app_config).", "erro"); });
+  }
+  // m = { titulo, ent, dias } (entrada em % e parcela a cada N dias)
+  function pSalvar(m) {
+    var titulo = String(m.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!titulo) return Promise.reject(new Error("Dê um nome ao modelo."));
+    var l = (pCache || []).slice(), i = -1; l.forEach(function (x, k) { if (semAc(x.titulo) === semAc(titulo)) i = k; });
+    var n = { id: i >= 0 ? l[i].id : "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titulo: titulo, ent: Math.min(100, Math.max(0, Number(m.ent) || 0)), dias: Math.max(1, Math.round(Number(m.dias) || 15)) };
+    if (i >= 0) l[i] = n; else l.push(n);
+    return pGuardar(l).then(function () { return { modelo: n, atualizou: i >= 0 }; });
+  }
+  function pApagar(id) {
+    var m = (pCache || []).filter(function (x) { return x.id === id; })[0];
+    if (!m) return Promise.reject(new Error("Escolha na lista o modelo que quer apagar."));
+    return pGuardar((pCache || []).filter(function (x) { return x.id !== id; })).then(function () { return m; });
+  }
+  window.AGE_PAGMOD = { carregar: pCarregar, lista: function () { return pCache || []; }, salvar: pSalvar, apagar: pApagar };
+
   window.AGE_OBS = { ligar: ligar, carregar: carregar, lista: lista, salvar: salvar, apagar: apagar, PADROES: PADROES };
 })();

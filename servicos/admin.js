@@ -2650,6 +2650,22 @@
     };
   }
 
+  // 💲 texto da forma de pagamento calculado pelo total do orçamento (também usado pela Calculadora ao gerar o PDF)
+  // t = { total, mat, mc }; q = { ent (% de entrada), meses (duração), dias (parcela a cada N dias) }
+  function textoCondicao(k, t, q) {
+    var R = function (v) { return A.dinheiro(Math.round(v * 100) / 100); }, total = t.total, matC = t.mc ? Math.min(t.mat, total) : 0, mo = Math.max(0, total - matC);
+    if (k === "matmo" && matC > 0) { var ap = matC + Math.round(mo / 2 * 100) / 100; return "Na aprovação: " + R(ap) + " (100% dos materiais + 50% da mão de obra). Na entrega do serviço: " + R(total - ap) + " (50% da mão de obra)."; }
+    if (k === "matmo" || k === "50") { var m1 = Math.round(total / 2 * 100) / 100; return "50% na aprovação (" + R(m1) + ") e 50% na entrega do serviço (" + R(total - m1) + ")."; }
+    if (k === "quin") {
+      var ent = Math.min(100, Math.max(0, Number(q.ent) || 0)), meses = Number(q.meses) || 0, dias = Math.max(1, Number(q.dias) || 15);
+      var vEnt = Math.round(total * ent) / 100, resto = Math.round((total - vEnt) * 100) / 100, n = Math.max(1, Math.floor(meses * 30 / dias)), base = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - base * (n - 1)) * 100) / 100;
+      var pc = A.numero(ent, 1).replace(/,0$/, ""), pcParc = total > 0 ? A.numero(base / total * 100, 1).replace(/,0$/, "") : "0";
+      return "Entrada de " + pc + "% na aprovação (" + R(vEnt) + ") e o restante em " + n + " parcelas, uma a cada " + dias + " dias durante os " + A.numero(meses, 1).replace(/,0$/, "") + " meses de execução: " + (Math.abs(ult - base) < 0.005 ? n + " de " + R(base) : (n - 1) + " de " + R(base) + " e a última de " + R(ult)) + ". Cada parcela corresponde a cerca de " + pcParc + "% do total.";
+    }
+    if (k === "vista") return "À vista na aprovação (" + R(total) + ").";
+    return "A combinar.";
+  }
+
   function editarOrcamento(orc, base) {
     var M = orc ? JSON.parse(JSON.stringify(orc)) : Object.assign({
       id: null, numero: null, obra_id: null, relatorio_id: null, cliente: "", telefone: "", email: "", endereco: "", categoria: "", itens: [],
@@ -2720,9 +2736,9 @@
         '<option value="quin">💲 Entrada + parcelas a cada 15 dias durante a obra (calcula sozinho)</option>' +
         '<option value="vista">💲 À vista na aprovação (calcula sozinho)</option>' +
         '<option value="combinar">A combinar</option></select></div>' +
-      '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span></div>' +
+      '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span><div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="eo2-pag-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="eo2-pag-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
       '<p class="mudo peq" id="eo2-cond-dica" style="margin:2px 0 0">Escolha uma condição pronta e o app escreve os valores sozinho (e refaz se você mudar os itens), ou deixe em Manual e escreva do seu jeito. Pode corrigir o texto à mão quando quiser.</p>' +
-      '<label for="eo2-obs">Observações <span class="peq mudo">(vão no PDF do cliente)</span></label><div id="eo2-obs-mod" style="margin:2px 0 6px"></div><textarea id="eo2-obs" rows="4"></textarea>' +
+      '<div id="eo2-prazo-reg"></div><label for="eo2-obs">Observações <span class="peq mudo">(vão no PDF do cliente)</span></label><div id="eo2-obs-mod" style="margin:2px 0 6px"></div><textarea id="eo2-obs" rows="4"></textarea>' +
       '<label for="eo2-st">Situação</label><select id="eo2-st">' + Object.keys(STATUS_ORC).map(function (k) { return '<option value="' + k + '">' + STATUS_ORC[k] + "</option>"; }).join("") + "</select>" +
       '<p class="peq" id="eo2-auto" style="position:sticky;bottom:0;z-index:2;margin:8px -16px 0;padding:8px 16px;background:var(--sup2);border-top:1px solid var(--borda);font-weight:600">💾 O orçamento salva sozinho enquanto você digita (com o cliente preenchido).</p>' +
       '<div class="acoes"><button class="prim" id="eo2-salvar">Salvar</button>' +
@@ -2745,7 +2761,16 @@
       $("#eo2-cat", el).value = M.categoria || ""; $("#eo2-desc", el).value = M.desconto ? reais2(M.desconto) : "";
       $("#eo2-val", el).value = M.validade_dias || 15; $("#eo2-pag", el).value = M.pagamento || ""; $("#eo2-prazo", el).value = M.prazo || "";
       $("#eo2-obs", el).value = M.observacoes || ""; $("#eo2-st", el).value = M.status;
+      if (window.AGE_CLI && window.AGE_CLI.ligarBusca) window.AGE_CLI.ligarBusca(P, { nome: $("#eo2-cli", el), tel: $("#eo2-tel", el), email: $("#eo2-email", el), end: $("#eo2-end", el), doc: $("#eo2-doc", el) });
       if (window.AGE_OBS && $("#eo2-obs-mod", el)) window.AGE_OBS.ligar($("#eo2-obs-mod", el), $("#eo2-obs", el), P);
+      if (window.AGE_PRAZO && $("#eo2-prazo-reg", el)) window.AGE_PRAZO.ligar($("#eo2-prazo-reg", el), P, {
+        obter: function () { lerCampos(); return M.id ? Promise.resolve(M.id) : salvar().then(function (n) { return n.id; }); },
+        idAtual: function () { return M.id || null; }, prazoAtual: function () { return val(el, "#eo2-prazo"); },
+        aoColocar: function (t) {
+          var ta = $("#eo2-obs", el), atual = ta.value.replace(/(^|\n\n)Prazo da obra:[^\n]*/g, "").trim();
+          ta.value = (atual ? atual + "\n\n" : "") + t; ta.dispatchEvent(new Event("input", { bubbles: true })); A.avisar("📝 Prazo e prorrogações colocados nas observações.", "ok");
+        }
+      });
       var imp0 = M.impostos || {}; $("#eo2-imp-modo", el).value = imp0.modo || ""; $("#eo2-imp-mun", el).value = imp0.municipio || ""; $("#eo2-imp-iss", el).value = imp0.iss ? reais2(imp0.iss) : ""; $("#eo2-imp-out", el).value = imp0.outros ? reais2(imp0.outros) : "";
       if (imp0.modo) $("#eo2-imp", el).open = true;
       $("#eo2-vitens", el).checked = visSel ? visSel === "t_mao" : M.valores_cliente !== "total"; $("#eo2-mcli", el).checked = !!M.materiais_cliente; marcarModoValores();
@@ -3046,17 +3071,7 @@
     // 💲 forma de pagamento pronta: o app calcula pelos materiais e pela mão de obra do orçamento; "Manual" não mexe no que você escreve
     var condAuto = "", prazoAuto = "";
     function textoCond(k, t) {
-      var R = function (v) { return A.dinheiro(Math.round(v * 100) / 100); }, total = t.total, matC = t.mc ? Math.min(t.mat, total) : 0, mo = Math.max(0, total - matC);
-      if (k === "matmo" && matC > 0) { var ap = matC + Math.round(mo / 2 * 100) / 100; return "Na aprovação: " + R(ap) + " (100% dos materiais + 50% da mão de obra). Na entrega do serviço: " + R(total - ap) + " (50% da mão de obra)."; }
-      if (k === "matmo" || k === "50") { var m1 = Math.round(total / 2 * 100) / 100; return "50% na aprovação (" + R(m1) + ") e 50% na entrega do serviço (" + R(total - m1) + ")."; }
-      if (k === "quin") {
-        var ent = Math.min(100, Math.max(0, A.lerNumero($(".q-ent", el).value) || 0)), meses = A.lerNumero($(".q-mes", el).value) || 0, dias = Math.max(1, A.lerNumero($(".q-dia", el).value) || 15);
-        var vEnt = Math.round(total * ent) / 100, resto = Math.round((total - vEnt) * 100) / 100, n = Math.max(1, Math.floor(meses * 30 / dias)), base = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - base * (n - 1)) * 100) / 100;
-        var pc = A.numero(ent, 1).replace(/,0$/, "");
-        return "Entrada de " + pc + "% na aprovação (" + R(vEnt) + ") e o restante em " + n + " parcelas, uma a cada " + dias + " dias durante os " + A.numero(meses, 1).replace(/,0$/, "") + " meses de execução: " + (Math.abs(ult - base) < 0.005 ? n + " de " + R(base) : (n - 1) + " de " + R(base) + " e a última de " + R(ult)) + ".";
-      }
-      if (k === "vista") return "À vista na aprovação (" + R(total) + ").";
-      return "A combinar.";
+      return textoCondicao(k, t, { ent: A.lerNumero($(".q-ent", el).value) || 0, meses: A.lerNumero($(".q-mes", el).value) || 0, dias: A.lerNumero($(".q-dia", el).value) || 15 });
     }
     function aplicarCond() {
       if (!condAuto) return;
@@ -3068,7 +3083,31 @@
         if (!pz || pz === prazoAuto) { var novoPz = mm + (mm === "1" ? " mês" : " meses"); $("#eo2-prazo", el).value = novoPz; M.prazo = novoPz; prazoAuto = novoPz; }
       }
     }
-    $("#eo2-cond", el).addEventListener("change", function () { condAuto = this.value; $("#eo2-quin", el).classList.toggle("oculto", condAuto !== "quin"); if (condAuto) { aplicarCond(); totais(); } });
+    // modelos de pagamento salvos (ex.: 30% de entrada e o resto a cada 15 dias): entram na lista e recalculam pelo total deste orçamento
+    function listaPagMod() {
+      if (!window.AGE_PAGMOD) return;
+      var sel = $("#eo2-cond", el), v = sel.value;
+      $$("option[data-pm]", sel).forEach(function (o) { o.remove(); });
+      window.AGE_PAGMOD.lista().forEach(function (m) { var o = document.createElement("option"); o.value = "m:" + m.id; o.dataset.pm = "1"; o.textContent = "💾 " + m.titulo + " (" + m.ent + "% + a cada " + m.dias + " dias)"; sel.insertBefore(o, sel.querySelector('option[value="vista"]')); });
+      sel.value = v;
+    }
+    if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(listaPagMod);
+    $("#eo2-cond", el).addEventListener("change", function () {
+      if (!/^m:/.test(this.value)) return;
+      var m = window.AGE_PAGMOD.lista().filter(function (x) { return "m:" + x.id === this.value; }, this)[0]; if (!m) return;
+      $(".q-ent", el).value = String(m.ent).replace(".", ","); $(".q-dia", el).value = String(m.dias);
+      var d = window.AGE_PRAZO ? window.AGE_PRAZO.diasDoTexto(val(el, "#eo2-prazo")) : 0; if (d) $(".q-mes", el).value = String(Math.round(d / 30 * 10) / 10).replace(".", ",");
+    });
+    $("#eo2-pag-msalvar", el).onclick = function () {
+      var t = window.prompt("Nome do modelo (ex.: Entrada de 30% e parcelas a cada 15 dias).\nSe já existir um modelo seu com este nome, ele é atualizado:", ""); if (t === null) return;
+      window.AGE_PAGMOD.salvar({ titulo: t, ent: A.lerNumero($(".q-ent", el).value) || 0, dias: A.lerNumero($(".q-dia", el).value) || 15 }).then(function (r) { listaPagMod(); $("#eo2-cond", el).value = "m:" + r.modelo.id; A.avisar("💾 Modelo “" + r.modelo.titulo + "” " + (r.atualizou ? "atualizado" : "salvo") + ".", "ok"); }).catch(falhou);
+    };
+    $("#eo2-pag-mapagar", el).onclick = function () {
+      var v = $("#eo2-cond", el).value; if (!/^m:/.test(v)) { A.avisar("Escolha na lista um modelo seu (com 💾) para apagar.", "erro"); return; }
+      if (!A.confirmar("Apagar este modelo de pagamento?")) return;
+      window.AGE_PAGMOD.apagar(v.slice(2)).then(function () { $("#eo2-cond", el).value = ""; listaPagMod(); A.avisar("Modelo apagado", "ok"); }).catch(falhou);
+    };
+    $("#eo2-cond", el).addEventListener("change", function () { condAuto = /^m:/.test(this.value) ? "quin" : this.value; $("#eo2-quin", el).classList.toggle("oculto", condAuto !== "quin"); if (condAuto) { aplicarCond(); totais(); } });
     $$("#eo2-quin input", el).forEach(function (i) { i.addEventListener("input", function () { if (condAuto === "quin") { aplicarCond(); totais(); } }); });
     $("#eo2-pag", el).addEventListener("input", function (ev) { if (ev.isTrusted && condAuto) { condAuto = ""; $("#eo2-cond", el).value = ""; $("#eo2-quin", el).classList.add("oculto"); } });   // digitou à mão: volta para Manual
     function totais() {
@@ -5052,7 +5091,7 @@
     rota: rota, recarregar: function () { return carregarBase().then(function () { rota(); }); }, atualizarAbas: function () { desenharAbas(location.hash.slice(1) || "hoje"); }, resumoServ: resumoServ, importarChamado: importarChamado, carregarJsPdf: carregarJsPdf, baixar: baixar, podeCompartilharArquivo: podeCompartilharArquivo, UNIDADES: UNIDADES, carregarLeaflet: carregarLeaflet,
     // 🧾 Compras → orçamento de materiais com os itens de uma nota
     // 📑 Propostas prontas → orçamento do app já preenchido
-    calcOrc: function (o) { return calcOrc(o); },
+    calcOrc: function (o) { return calcOrc(o); }, textoCondicao: textoCondicao,
     laudos: { lista: function () { return modelosLaudo(); }, salvar: salvarModeloLaudo, apagar: apagarModeloLaudo },
     novoOrcamento: function (base) { editarOrcamento(null, base || {}); },
     areas: function () { return CAT_ORC; }, editarAreas: function (depois) { editarAreas(depois); },

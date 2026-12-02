@@ -805,3 +805,14 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 ## 📤 Gerar PDF para o cliente direto da Calculadora
 - Botão **📤 Gerar PDF para o cliente** na lista da Calculadora: pede o nome do cliente (obrigatório), WhatsApp, e-mail, endereço da obra e forma de pagamento, e escolhe: **Enviar PDF** (lista do celular), **Baixar PDF** ou **WhatsApp do cliente**.
 - O app salva o orçamento (aba Orçamentos) e gera o PDF já com os serviços, o **prazo** (da duração da obra) e as **observações** desta cotação. O editor do orçamento fica aberto para ajustes; o **📄 Criar orçamento com esta lista** continua existindo para quem quer revisar antes.
+
+## 💲 Forma de pagamento com cálculo e modelos salvos; ⏱ prazo e prorrogações
+- **Gerar PDF para o cliente** (Calculadora): a forma de pagamento agora é calculada pelo total (50/50, à vista, a combinar ou **entrada + parcelas a cada N dias**). Na condição quinzenal você escolhe a entrada (%), a cada quantos dias e a duração em meses (vem da Calculadora); o texto mostra a **entrada em % e em R$, o número de parcelas, o valor de cada uma e a porcentagem de cada parcela** (ex.: "Cada parcela corresponde a cerca de 11,7% do total"). O texto pode ser editado.
+- **💾 Salvar esta condição como modelo:** guarda a entrada e o intervalo (ex.: "Acerto quinzenal 30%"); em outro orçamento, escolha o modelo e o valor é recalculado pelo total daquele orçamento. Aparece também no editor de orçamento, na lista de condições. Fica no banco (`app_config`, chave `modelos_pag`).
+- O nome do cliente vem sugerido do nome da cotação ("Condomínio Orion – repintura..." → "Condomínio Orion").
+- **⏱ Prazo e prorrogações** (editor do orçamento): data de início, duração (vem do Prazo de execução), **término previsto** (conta o dia de início) e histórico de prorrogações com dias, data, motivo e data/hora do registro. O **término atual** soma as prorrogações. **📝 Colocar no PDF** escreve o prazo e as prorrogações nas Observações (aparece no PDF; clicar de novo atualiza, sem duplicar). Fica no banco (`app_config`, chave `prazo_<id do orçamento>`).
+- Sem SQL novo: usa a tabela `app_config` da aba Configurações.
+
+## 🔎 Buscar o cliente da aba Clientes ao preencher orçamentos
+- No **Gerar PDF para o cliente** (Calculadora) e no **editor de orçamento**, ao escrever ou escolher o nome na lista, o app traz **telefone, e-mail, endereço e CPF/CNPJ** do cliente (de obras, serviços, orçamentos e fichas da aba Clientes).
+- Só preenche os campos que estiverem **vazios**: nunca troca o que você já escreveu. Clientes escondidos na aba Clientes não aparecem. O Gerar PDF ganhou o campo **CPF ou CNPJ** (opcional), que vai para o orçamento.

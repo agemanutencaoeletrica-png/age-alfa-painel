@@ -40,7 +40,7 @@
       var c = cli(o.cliente); if (!c) return;
       obraChave[o.id] = c.k;
       desde(c, dia(o.criado_em)); c.cadastro = true;
-      c.tel = c.tel || o.telefone || ""; c.end = c.end || o.endereco || "";
+      c.tel = c.tel || o.telefone || ""; c.end = c.end || o.endereco || ""; c.email = c.email || o.email || "";
     });
     (S.serv || []).forEach(function (s) {
       var k = obraChave[s.obra_id], c = k && mapa[k]; if (!c) return;
@@ -53,7 +53,7 @@
       if (o.obra_id && fora[o.obra_id]) return;
       var k = o.obra_id && obraChave[o.obra_id], c = k ? mapa[k] : cli(o.cliente); if (!c) return;
       var d = dia(o.criado_em); desde(c, d);
-      c.tel = c.tel || o.telefone || ""; c.doc = c.doc || o.documento || ""; c.end = c.end || o.endereco || "";
+      c.tel = c.tel || o.telefone || ""; c.doc = c.doc || o.documento || ""; c.end = c.end || o.endereco || ""; c.email = c.email || o.email || "";
       tiposDe(o.categoria).forEach(function (t, i) {
         c.itens.push({ oid: o.id, origem: "Orçamento nº " + String(o.numero || "").padStart(4, "0"), data: d, tipo: t, texto: o.status ? STATUS_ORC[o.status] || o.status : "",
           status: i === 0 && o.status === "aprovado" ? A.dinheiro(o.total || 0) : "", aprovado: i === 0 && o.status === "aprovado" ? Number(o.total) || 0 : 0 });
@@ -270,5 +270,26 @@
     $("#cl-fechar", el).onclick = function () { j.fechar(); };
   }
 
-  window.AGE_CLI = { ver: ver, _montar: function (ctx) { P = ctx; return montar(); } };
+
+  // 🔎 usado por outras telas (Gerar PDF da Calculadora e editor de orçamento): ao escolher/escrever o nome de um cliente da lista,
+  // traz telefone, e-mail, endereço e CPF/CNPJ dele para os campos que estiverem VAZIOS (nunca troca o que você já escreveu).
+  // campos = { nome, tel, email, end, doc } (elementos de formulário; só nome é obrigatório)
+  function ligarBusca(ctx, campos) {
+    P = ctx;
+    if (!campos || !campos.nome) return;
+    var lista = montar().filter(function (c) { return !c.oculto && String(c.nome || "").trim(); }).sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
+    var id = "dl-cli-" + Math.random().toString(36).slice(2, 7), dl = document.createElement("datalist");
+    dl.id = id; dl.innerHTML = lista.map(function (c) { return '<option value="' + esc(nm(c.nome)) + '">'; }).join("");
+    campos.nome.parentNode.appendChild(dl); campos.nome.setAttribute("list", id); campos.nome.setAttribute("autocomplete", "off");
+    function achar(v) { var k = chave(v); return k ? lista.filter(function (c) { return c.k === k; })[0] : null; }
+    function preencher(el, v) { if (el && v && !String(el.value || "").trim()) { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); return true; } return false; }
+    function aplicar() {
+      var c = achar(campos.nome.value); if (!c) return;
+      var n = [preencher(campos.tel, c.tel), preencher(campos.email, c.email), preencher(campos.end, c.end), preencher(campos.doc, c.doc)].filter(Boolean).length;
+      if (n) A.avisar("👥 Dados de " + nm(c.nome) + " trazidos da aba Clientes (" + n + " campo(s)).", "ok");
+    }
+    campos.nome.addEventListener("change", aplicar);
+    campos.nome.addEventListener("input", function (ev) { if (ev.inputType === "insertReplacementText" || !ev.inputType) aplicar(); });   // escolher da lista
+  }
+  window.AGE_CLI = { ligarBusca: ligarBusca, ver: ver, _montar: function (ctx) { P = ctx; return montar(); } };
 })();
