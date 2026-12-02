@@ -2721,7 +2721,7 @@
         '<option value="combinar">A combinar</option></select></div>' +
       '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span></div>' +
       '<p class="mudo peq" id="eo2-cond-dica" style="margin:2px 0 0">Escolha uma condição pronta e o app escreve os valores sozinho (e refaz se você mudar os itens), ou deixe em Manual e escreva do seu jeito. Pode corrigir o texto à mão quando quiser.</p>' +
-      '<label for="eo2-obs">Observações</label><textarea id="eo2-obs" rows="3"></textarea>' +
+      '<label for="eo2-obs">Observações <span class="peq mudo">(vão no PDF do cliente)</span></label><div id="eo2-obs-mod" style="margin:2px 0 6px"></div><textarea id="eo2-obs" rows="4"></textarea>' +
       '<label for="eo2-st">Situação</label><select id="eo2-st">' + Object.keys(STATUS_ORC).map(function (k) { return '<option value="' + k + '">' + STATUS_ORC[k] + "</option>"; }).join("") + "</select>" +
       '<p class="peq" id="eo2-auto" style="position:sticky;bottom:0;z-index:2;margin:8px -16px 0;padding:8px 16px;background:var(--sup2);border-top:1px solid var(--borda);font-weight:600">💾 O orçamento salva sozinho enquanto você digita (com o cliente preenchido).</p>' +
       '<div class="acoes"><button class="prim" id="eo2-salvar">Salvar</button>' +
@@ -2744,6 +2744,7 @@
       $("#eo2-cat", el).value = M.categoria || ""; $("#eo2-desc", el).value = M.desconto ? reais2(M.desconto) : "";
       $("#eo2-val", el).value = M.validade_dias || 15; $("#eo2-pag", el).value = M.pagamento || ""; $("#eo2-prazo", el).value = M.prazo || "";
       $("#eo2-obs", el).value = M.observacoes || ""; $("#eo2-st", el).value = M.status;
+      if (window.AGE_OBS && $("#eo2-obs-mod", el)) window.AGE_OBS.ligar($("#eo2-obs-mod", el), $("#eo2-obs", el), P);
       var imp0 = M.impostos || {}; $("#eo2-imp-modo", el).value = imp0.modo || ""; $("#eo2-imp-mun", el).value = imp0.municipio || ""; $("#eo2-imp-iss", el).value = imp0.iss ? reais2(imp0.iss) : ""; $("#eo2-imp-out", el).value = imp0.outros ? reais2(imp0.outros) : "";
       if (imp0.modo) $("#eo2-imp", el).open = true;
       $("#eo2-vitens", el).checked = visSel ? visSel === "t_mao" : M.valores_cliente !== "total"; $("#eo2-mcli", el).checked = !!M.materiais_cliente; marcarModoValores();

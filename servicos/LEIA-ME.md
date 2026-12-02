@@ -790,3 +790,9 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - Cada aba personalizada vira uma aba do menu, com **➕ Novo registro**, busca, edição, exclusão, **soma** dos campos de número/valor e **📤 Exportar planilha** (CSV que abre no Excel).
 - ✏️ Campos: dá para acrescentar, renomear ou tirar campos depois. Tirar um campo só esconde a coluna; o que foi digitado continua guardado.
 - Precisa rodar uma vez o `configuracoes.sql` (ou o `supabase.sql` atualizado) no Supabase. Sem as tabelas, a tela avisa.
+
+## 📝 Observações do orçamento com modelos salvos (`modelos-obs.js`)
+- Na **Calculadora** há o cartão **📝 Observações do orçamento** (vão no PDF do cliente). O mesmo seletor de modelos aparece acima do campo **Observações** no editor de qualquer orçamento.
+- **Modelos prontos:** serviço em área externa (clima e prazo), acesso ao local e condições gerais. Ao escolher um modelo com texto já escrito, o app pergunta se acrescenta no final ou substitui.
+- **💾 Salvar como modelo** guarda o texto para usar em outros orçamentos (fica no banco, na tabela `app_config`, chave `modelos_obs`; sem a tabela, fica só no aparelho). **🗑** apaga um modelo seu; os prontos não mudam.
+- O texto da Calculadora acompanha a cotação salva e vai para o campo Observações quando você cria o orçamento; no PDF aparece como **Observações**.
