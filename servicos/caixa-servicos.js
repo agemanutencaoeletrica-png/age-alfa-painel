@@ -1,4 +1,4 @@
-// Painel do dono — 📊 CAIXA POR SERVIÇO: o caixa da empresa separado por linha de serviço (Elétrica, Pintura, Outros e as que você criar),
+// Painel do dono — 📊 CAIXA DA EMPRESA: o caixa separado por linha de serviço (Elétrica, Pintura, Outros e as que você criar),
 // com relatório e gráficos: quanto entrou (notas recebidas), quanto saiu (material, equipe e despesas) e quanto sobrou.
 // Serve para o mês, o ano, qualquer período ou uma OBRA inteira (relatório de fim de obra, com PDF).
 // Dados: notas (💼), compras e despesas (🧾), pagamentos da equipe (💰) e repasses a sócios (👔). Nada é digitado de novo.
@@ -173,7 +173,7 @@
     var obras = opcoesObra(), obraNome = filtro.obra ? ((obras.filter(function (o) { return o.k === filtro.obra; })[0] || {}).nome || "") : "";
     var th = function (t, n) { return "<th" + (n ? ' class="num"' : "") + ">" + t + "</th>"; }, pct = function (v) { return v === null ? "—" : (Math.round(v * 10) / 10).toString().replace(".", ",") + "%"; };
     var cs = function (v) { return '<td class="num"' + (v < 0 ? ' style="color:var(--critico)"' : "") + ">" + din(v) + "</td>"; };
-    c.innerHTML = '<div class="cab-secao"><h2>📊 Caixa por serviço</h2><span><button id="cx-serv" title="Acrescentar, renomear ou tirar linhas de serviço">⚙ Serviços</button> <button class="prim" id="cx-pdf">📄 PDF do relatório</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>📊 Caixa da empresa</h2><span><button id="cx-serv" title="Acrescentar, renomear ou tirar linhas de serviço">⚙ Serviços</button> <button class="prim" id="cx-pdf">📄 PDF do relatório</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">O caixa da empresa separado por linha de serviço: o que <b>entrou</b> (notas recebidas), o que <b>saiu</b> (material, equipe e despesas) e o que <b>sobrou</b>. Escolha uma <b>obra</b> para o relatório de fim de obra.</p>' +
       '<div class="cartao peq" style="padding:10px"><b>De onde vêm os números:</b> tudo é lido das notas e comprovantes que você já coloca no app, sem digitar de novo. <b>Entrou</b>: foto, PDF ou XML da nota de serviço. <b>Material e despesas</b>: foto ou PDF da nota de compra. <b>Equipe</b>: comprovante do Pix. O serviço de cada obra sai do que está escrito nas notas (serviço descrito e itens).<div class="acoes" style="margin-top:6px"><button type="button" class="peq" data-ir="faturamento">📷 Nota de serviço (entrada)</button> <button type="button" class="peq" data-ir="compras">🧾 Nota de compra (saída)</button> <button type="button" class="peq" data-ir="pagamentos">💰 Comprovante da equipe</button></div></div>' +
       '<div class="filtros"><select id="cx-obra" aria-label="Obra"><option value="">Todas as obras</option>' + obras.map(function (o) { return '<option value="' + esc(o.k) + '"' + (o.k === filtro.obra ? " selected" : "") + ">" + esc(o.nome) + "</option>"; }).join("") + "</select>" +
@@ -247,7 +247,7 @@
       var d = new JsPDF({ unit: "mm", format: "a4" }), E = (A.CFG && A.CFG.EMPRESA) || {}, y = 16, W = 210, ML = 14, T = m.T;
       var tx = function (t, x, yy, o) { d.text(String(t), x, yy, o || {}); }, brl = function (v) { return din(v).replace(/ /g, " "); };
       d.setFont("helvetica", "bold"); d.setFontSize(15); tx((E.nome || "AGE Elétrica e Pintura") + " - Relatório de caixa", ML, y); y += 7;
-      d.setFont("helvetica", "normal"); d.setFontSize(10); tx((obraNome ? "Obra: " + obraNome : "Empresa") + " · " + m.j.txt + " · gerado em " + A.dataSimples(A.isoLocal(new Date())), ML, y); y += 8;
+      d.setFont("helvetica", "normal"); d.setFontSize(10); tx((obraNome ? "Obra: " + obraNome : "Caixa da empresa") + " · " + m.j.txt + " · gerado em " + A.dataSimples(A.isoLocal(new Date())), ML, y); y += 8;
       d.setFont("helvetica", "bold"); d.setFontSize(11); tx("Resumo", ML, y); y += 6; d.setFont("helvetica", "normal"); d.setFontSize(10);
       [["Entrou (notas recebidas)", T.e], ["Material", T.mat], ["Equipe", T.eq], ["Despesas", T.desp], ["Sobrou", T.sobra]].concat(obraNome ? [] : [["Repassado a sócios", T.rep], ["Saldo do caixa (depois dos sócios)", T.saldo]]).forEach(function (l) { tx(l[0], ML, y); tx(brl(l[1]), 120, y, { align: "right" }); y += 5.2; });
       y += 4; d.setFont("helvetica", "bold"); tx("Por linha de serviço", ML, y); y += 6;
