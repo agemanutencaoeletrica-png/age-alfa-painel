@@ -847,3 +847,9 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 ## 🧾 Dados para nota fiscal do cliente
 - Na ficha do cliente (aba Clientes › ✏️), seção **Dados para nota fiscal**: razão social, CEP, logradouro, número, complemento, bairro, cidade/UF, e-mail e fone. Precisa rodar o SQL da coluna `nota_fiscal` da tabela `clientes_ficha` (está no `supabase.sql`).
 - O **assistente de nota fiscal** do orçamento usa esses dados (razão social, CNPJ, endereço completo e município) em vez do que está digitado no orçamento. No **Gerar PDF**, o botão **👥 Usar o cadastro do cliente** troca os campos pelos do cadastro.
+
+## ✅ Conferências do Gerar PDF (dados do cliente, telefone, prazo)
+- **Cadastro x campos:** se o cadastro do cliente (aba Clientes) tem endereço, WhatsApp, CPF/CNPJ ou e-mail **diferente** do que está nos campos, aparece um aviso no topo com o botão **👥 Usar os do cadastro** (troca tudo de uma vez).
+- **WhatsApp incompleto:** ao gerar, o app confere cada número (DDD + 8 ou 9 dígitos) e pergunta se continua. O campo aceita 2 números (ex.: "(31) 99356-8637 / (31) 99182-5182"; antes cortava em 30 caracteres).
+- **Prazo x pagamento:** se o prazo de execução do orçamento (ex.: 120 dias) for diferente da duração do pagamento (ex.: 3 meses = 90 dias), o app avisa e oferece **usar o prazo do pagamento** no orçamento. Cancelar volta ao modal.
+- **Assinaturas sozinhas na última página:** o PDF ganha um cabeçalho "Aceite do orçamento nº ... - cliente - Total ...", para a página não ficar quase em branco.
