@@ -2586,6 +2586,8 @@
     try { var o = JSON.parse(localStorage.getItem(CHAVE_ISS) || "{}") || {}; o[k] = v; localStorage.setItem(CHAVE_ISS, JSON.stringify(o)); } catch (e) { /* sem armazenamento */ }
   }
   function pcBr(v) { return String(Math.round((Number(v) || 0) * 100) / 100).replace(".", ",") + "%"; }
+  // valor em reais digitado: "13.500" = 13500 (ponto de milhar), "13.500,50" e "13500" também valem
+  function numDinheiro(t) { t = String(t || "").replace(/R\$|\s/g, ""); if (/,/.test(t)) return A.lerNumero(t); if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, "")); return A.lerNumero(t); }
   function pctImp(im) { return im ? Math.max(0, (Number(im.iss) || 0) + (Number(im.outros) || 0)) : 0; }
   // valor final digitado (impostos.final): o valor de cada item é ajustado na mesma proporção para fechar nesse total; senão, o fator do imposto embutido
   function fatorImp(o) {
@@ -3127,7 +3129,7 @@
       if (visSel && !soMateriais(M)) { M.valores_cliente = visSel; M.materiais_cliente = visSel !== "t_sep"; }
       if (soMateriais(M)) { var rm = $('input[name="eo2-mmodo"]:checked', el); M.valores_cliente = rm ? rm.value : "itens"; M.materiais_cliente = true; }
       var mImp = $("#eo2-imp-modo", el).value;
-      var finV = A.lerNumero($("#eo2-final", el).value) || 0;
+      var finV = numDinheiro($("#eo2-final", el).value) || 0;
       M.impostos = (mImp || finV > 0) ? { modo: mImp, final: finV > 0 ? Math.round(finV * 100) / 100 : 0, mostrar: $("#eo2-imp-mostrar", el).checked, municipio: val(el, "#eo2-imp-mun"), iss: A.lerNumero($("#eo2-imp-iss", el).value) || 0, outros: A.lerNumero($("#eo2-imp-out", el).value) || 0 } : null;
       if ($("#eo2-vist", el)) M.laudo = Object.assign(copiaLaudo(M.laudo), { vistoria: $("#eo2-vist", el).value.trim(), solucao: $("#eo2-sol", el).value.trim() });
       if ($("#eo2-escopo", el)) M.laudo = Object.assign(copiaLaudo(M.laudo), { escopo: $("#eo2-escopo", el).value.trim() });
@@ -3196,7 +3198,7 @@
     }
     $("#eo2-desc", el).oninput = totais;
     ["#eo2-imp-modo", "#eo2-imp-iss", "#eo2-imp-out", "#eo2-imp-mostrar", "#eo2-final"].forEach(function (k) { $(k, el).addEventListener("input", totais); $(k, el).addEventListener("change", totais); });
-    $("#eo2-final", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v > 0 ? reais2(v) : ""; });
+    $("#eo2-final", el).addEventListener("blur", function () { var v = numDinheiro(this.value); this.value = v > 0 ? reais2(v) : ""; });
     $("#eo2-final-x", el).onclick = function () { $("#eo2-final", el).value = ""; totais(); };
     $("#eo2-imp-mun", el).addEventListener("blur", function () { ligarIss(); });
     $("#eo2-imp-iss", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v ? reais2(v) : ""; guardarIss(val(el, "#eo2-imp-mun"), v); });
