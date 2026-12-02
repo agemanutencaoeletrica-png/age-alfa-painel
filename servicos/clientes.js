@@ -68,6 +68,7 @@
       if (!c.desde) c.desde = dia(f.criado_em);
       c.tel = f.telefone || c.tel; c.obs = f.obs || ""; c.end = f.endereco || c.end;
       c.email = f.email || c.email || ""; c.doc = f.documento || c.doc || "";
+      c.nf = f.nota_fiscal && typeof f.nota_fiscal === "object" ? f.nota_fiscal : null;
       if (Array.isArray(f.tipos)) c.tiposEdit = f.tipos;
       c.oculto = !!f.oculto;
     });
@@ -198,9 +199,9 @@
       return enviar(d).catch(function (e) {
         // banco ainda sem as colunas de e-mail e CPF/CNPJ (rode o supabase.sql): grava o resto e avisa uma vez
         var m = A.msgErro(e) + " " + (e && e.message);
-        if (/email|documento/.test(m) && ("email" in d || "documento" in d)) {
-          var d2 = Object.assign({}, d); delete d2.email; delete d2.documento;
-          if (!P.S.avisouFichaExtra) { P.S.avisouFichaExtra = true; A.avisar("Para guardar e-mail e CPF/CNPJ na aba Clientes, rode no Supabase o SQL novo (colunas email e documento da tabela clientes_ficha).", "erro"); }
+        if (/email|documento|nota_fiscal/.test(m) && ("email" in d || "documento" in d || "nota_fiscal" in d)) {
+          var d2 = Object.assign({}, d); delete d2.email; delete d2.documento; delete d2.nota_fiscal;
+          if (!P.S.avisouFichaExtra) { P.S.avisouFichaExtra = true; A.avisar("Para guardar e-mail, CPF/CNPJ e dados de nota fiscal na aba Clientes, rode no Supabase o SQL novo (colunas email, documento e nota_fiscal da tabela clientes_ficha).", "erro"); }
           return enviar(d2);
         }
         throw e;
@@ -221,7 +222,14 @@
       '<label for="cl-email">E-mail</label><input id="cl-email" type="email" maxlength="200" data-sem-correcao>' +
       '<label for="cl-end">Endereço do cliente</label><input id="cl-end" maxlength="300" placeholder="Rua, número, bairro, cidade" autocomplete="off">' +
       '<div class="linha" style="margin:4px 0 0"><button type="button" class="peq" id="cl-mapa">📍 Abrir no Google Maps</button><button type="button" class="peq" id="cl-copiar">📋 Copiar link do mapa</button><button type="button" class="peq" id="cl-comp">📤 Compartilhar</button></div>' +
-      '<label>Tipos de serviço</label><div id="cl-tipos"></div>' +
+            '<details id="cl-nf" class="cartao" style="margin:8px 0"><summary><b>🧾 Dados para nota fiscal</b> <span class="peq mudo">· o assistente de nota usa estes dados</span></summary>' +
+      '<label for="cf-razao">Razão social</label><input id="cf-razao" maxlength="200" data-sem-correcao>' +
+      '<div class="duas"><div><label for="cf-cep">CEP</label><input id="cf-cep" inputmode="numeric" maxlength="9" data-sem-correcao></div><div><label for="cf-fone">Fone</label><input id="cf-fone" type="tel" maxlength="40" data-sem-correcao></div></div>' +
+      '<label for="cf-log">Logradouro</label><input id="cf-log" maxlength="200">' +
+      '<div class="duas"><div><label for="cf-num">Número</label><input id="cf-num" maxlength="20" data-sem-correcao></div><div><label for="cf-comp">Complemento</label><input id="cf-comp" maxlength="120"></div></div>' +
+      '<div class="duas"><div><label for="cf-bairro">Bairro</label><input id="cf-bairro" maxlength="120"></div><div><label for="cf-cid">Cidade / UF</label><input id="cf-cid" maxlength="80" placeholder="Contagem - MG"></div></div>' +
+      '<label for="cf-mail">E-mail(s) para a nota</label><input id="cf-mail" maxlength="300" data-sem-correcao></details>' +
+'<label>Tipos de serviço</label><div id="cl-tipos"></div>' +
       '<div class="linha" style="margin-top:6px"><input id="cl-outro" maxlength="60" placeholder="Outro tipo (ex.: Ar-condicionado)" style="flex:1"><button class="peq" id="cl-add">+ Acrescentar</button></div>' +
       '<label for="cl-obs">Observações</label><textarea id="cl-obs" rows="3" maxlength="3000"></textarea>' +
       '<p class="peq mudo" id="cl-st" style="margin:8px 0 0">' + (c.novo ? "Escreva o nome para começar a salvar." : "Salva sozinho a cada mudança. Se preferir, toque em Salvar.") + "</p>" +
@@ -243,15 +251,21 @@
       if (!c.k) c.k = k;   // cliente novo: o primeiro nome escrito vira a chave; depois só muda o nome mostrado
       c.nome = nm;
       st("Salvando...");
-      return gravar(c, { nome: nm, telefone: $("#cl-tel", el).value.trim() || null, email: $("#cl-email", el).value.trim() || null, documento: A.soDigitos($("#cl-doc", el).value) || null, endereco: $("#cl-end", el).value.trim() || null, cadastrado_em: $("#cl-desde", el).value || null, tipos: marcados, obs: $("#cl-obs", el).value.trim() || null })
+      return gravar(c, { nome: nm, telefone: $("#cl-tel", el).value.trim() || null, nota_fiscal: lerNF(), email: $("#cl-email", el).value.trim() || null, documento: A.soDigitos($("#cl-doc", el).value) || null, endereco: $("#cl-end", el).value.trim() || null, cadastrado_em: $("#cl-desde", el).value || null, tipos: marcados, obs: $("#cl-obs", el).value.trim() || null })
         .then(function () { c.tiposEdit = marcados; st("✓ Salvo às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })); return true; })
         .catch(function (e) { st("Não salvou: " + A.msgErro(e) + ". Toque em Salvar para tentar de novo.", true); return false; });
+    }
+    function lerNF() {
+      var v = { razao: $("#cf-razao", el).value.trim(), cep: A.soDigitos($("#cf-cep", el).value), fone: A.soDigitos($("#cf-fone", el).value), logradouro: $("#cf-log", el).value.trim(), numero: $("#cf-num", el).value.trim(), complemento: $("#cf-comp", el).value.trim(), bairro: $("#cf-bairro", el).value.trim(), cidade: $("#cf-cid", el).value.trim(), email: $("#cf-mail", el).value.trim() };
+      return Object.keys(v).some(function (k) { return v[k]; }) ? v : null;
     }
     function agendar() { pend = true; clearTimeout(timer); timer = setTimeout(salvar, 600); }
     if (P.ligarNome) { P.ligarNome($("#cl-nome", el)); P.ligarMaiuscula($("#cl-outro", el)); P.ligarMaiuscula($("#cl-obs", el), true); }
     $("#cl-nome", el).value = nm(c.nome); $("#cl-desde", el).value = c.desde || ""; $("#cl-tel", el).value = c.tel || ""; $("#cl-end", el).value = c.end || ""; $("#cl-doc", el).value = c.doc || ""; $("#cl-email", el).value = c.email || ""; $("#cl-obs", el).value = ob(c.obs);
+    var nf0 = c.nf || {}; $("#cf-razao", el).value = nf0.razao || ""; $("#cf-cep", el).value = nf0.cep || ""; $("#cf-fone", el).value = nf0.fone || ""; $("#cf-log", el).value = nf0.logradouro || ""; $("#cf-num", el).value = nf0.numero || ""; $("#cf-comp", el).value = nf0.complemento || ""; $("#cf-bairro", el).value = nf0.bairro || ""; $("#cf-cid", el).value = nf0.cidade ? nf0.cidade + (nf0.uf ? " - " + nf0.uf : "") : ""; $("#cf-mail", el).value = nf0.email || "";
+    if (c.nf) $("#cl-nf", el).open = true;
     desenharTipos();
-    ["#cl-desde", "#cl-tel", "#cl-end", "#cl-doc", "#cl-email", "#cl-obs", "#cl-nome"].forEach(function (s) { if ($(s, el)) { $(s, el).oninput = agendar; $(s, el).onchange = agendar; } });
+    ["#cl-desde", "#cl-tel", "#cl-end", "#cl-doc", "#cl-email", "#cl-obs", "#cl-nome", "#cf-razao", "#cf-cep", "#cf-fone", "#cf-log", "#cf-num", "#cf-comp", "#cf-bairro", "#cf-cid", "#cf-mail"].forEach(function (s) { if ($(s, el)) { $(s, el).oninput = agendar; $(s, el).onchange = agendar; } });
     $("#cl-add", el).onclick = function () {
       var n = $("#cl-outro", el).value.trim(); if (!n) return;
       n = n.charAt(0).toUpperCase() + n.slice(1); nomes[n] = 1; if (marcados.indexOf(n) < 0) marcados.push(n);
@@ -331,5 +345,23 @@
     var primeiro = !f && !c.cadastro && !(c.itens || []).length;
     return gravar(c, dados).then(function () { return { primeiro: primeiro, completou: completou, voltou: voltou }; });
   }
-  window.AGE_CLI = { salvarDoOrcamento: salvarDoOrcamento, ligarBusca: ligarBusca, ver: ver, _montar: function (ctx) { P = ctx; return montar(); } };
+
+  function fmtCep(t) { var d = String(t || "").replace(/\D/g, ""); return d.length === 8 ? d.slice(0, 5) + "-" + d.slice(5) : d; }
+  function partesCid(cid) { var m = String(cid || "").match(/^(.*?)\s*[-\/]\s*([A-Za-z]{2})$/); return m ? { cidade: m[1].trim(), uf: m[2].toUpperCase() } : { cidade: String(cid || "").trim(), uf: "" }; }
+  // 🧾 dados para nota fiscal do cliente (ficha da aba Clientes): { razao, cnpj, email, fone, enderecoCompleto, municipio } ou null
+  function notaFiscalDe(ctx, nome) {
+    P = ctx; var k = chave(nome); if (!k) return null;
+    var c = montar().filter(function (x) { return x.k === k; })[0]; if (!c || !c.nf) return null;
+    var nf = c.nf, pc = partesCid(nf.cidade), uf = nf.uf || pc.uf, cidade = pc.cidade;
+    var rua = [nf.logradouro, nf.numero].filter(Boolean).join(", "), compl = nf.complemento ? " - " + nf.complemento : "";
+    var end = [rua + compl, nf.bairro, cidade ? cidade + (uf ? "/" + uf : "") : "", nf.cep ? "CEP " + fmtCep(nf.cep) : ""].filter(function (x) { return String(x).trim(); }).join(" - ");
+    return { razao: nf.razao || "", cnpj: c.doc || "", email: nf.email || c.email || "", fone: nf.fone || c.tel || "", enderecoCompleto: end, municipio: cidade ? cidade + (uf ? "/" + uf : "") : "" };
+  }
+  // todos os dados do cadastro do cliente para preencher um orçamento: { nome, tel, email, end, doc } ou null se não houver cadastro
+  function dadosDe(ctx, nome) {
+    P = ctx; var k = chave(nome); if (!k) return null;
+    var c = montar().filter(function (x) { return x.k === k; })[0]; if (!c) return null;
+    return { nome: nm(c.nome), tel: c.tel || (c.nf && c.nf.fone) || "", email: c.email || (c.nf && c.nf.email) || "", end: c.end || "", doc: c.doc || "" };
+  }
+  window.AGE_CLI = { notaFiscalDe: notaFiscalDe, dadosDe: dadosDe, salvarDoOrcamento: salvarDoOrcamento, ligarBusca: ligarBusca, ver: ver, _montar: function (ctx) { P = ctx; return montar(); } };
 })();

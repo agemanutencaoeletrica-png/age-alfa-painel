@@ -114,7 +114,7 @@
       '<div id="cl-ref" class="peq mudo" style="margin-top:6px"></div><input type="range" id="cl-slide" style="width:100%;display:none" aria-label="Ajustar o preço entre o mínimo e o máximo da tabela">' +
       '<div class="acoes"><button class="peq" id="cl-min">Mínimo</button><button class="peq" id="cl-med">Média</button><button class="peq" id="cl-max">Máximo</button>' +
       '<span id="cl-prev" style="margin-left:auto;font-weight:700"></span><button class="prim" id="cl-add">➕ Adicionar à lista</button></div>' +
-      '<div class="acoes"><button class="peq" id="cl-colar" title="Cole várias metragens de uma vez: o app acha o serviço na tabela de cada linha">📝 Colar lista de metragens</button><button class="peq" id="cl-livre" title="Serviço que não está na tabela (ex.: limpeza do piso)">➕ Item fora da tabela</button><button class="peq" id="cl-fach" title="Calcula a área das fachadas de torres/prédios, a tinta e já coloca o serviço na lista">🏢 Fachadas (torres / prédios)</button>' +
+      '<div class="acoes"><button class="peq" id="cl-colar" title="Cole várias metragens de uma vez: o app acha o serviço na tabela de cada linha">📝 Colar lista de metragens</button><button class="peq" id="cl-livre" title="Serviço que não está na tabela (ex.: limpeza do piso)">➕ Item fora da tabela</button><button class="peq" id="cl-fach" title="Calcula a área das fachadas de torres/prédios, a tinta e já coloca o serviço na lista">🏢 Fachadas (torres / prédios)</button><button class="peq" id="cl-fachc" title="Modelo completo de orçamento de pintura de fachada de condomínio: lavagem, raspagem, trincas, selador, massa, pintura, proteção e acesso, com laudo e observações prontos">🏢 Modelo completo: fachada de condomínio</button>' +
       '<button class="peq" id="cl-loja" title="Lê o orçamento ou a nota da loja (PDF, foto ou XML) e traz os materiais com o custo de cada um">📂 Materiais da loja (PDF, foto ou XML)</button><input type="file" id="cl-arq-loja" class="oculto" accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml"></div></div>' +
       '<div id="cl-lista"></div><div id="cl-equipe"></div><div id="cl-comp"></div><div id="cl-laudo"></div><div id="cl-obs"></div><div id="cl-salvas"></div>';
     $$("[data-cat]", c).forEach(function (b) { b.onclick = function () { estado.cat = b.dataset.cat; estado.grupo = ""; estado.busca = ""; estado.sel = ""; guardar(); desenhar(c); }; });
@@ -134,6 +134,7 @@
     $("#cl-colar", c).onclick = function () { colar(c); };
     $("#cl-livre", c).onclick = function () { livre(c); };
     $("#cl-fach", c).onclick = function () { fachadas(c); };
+    $("#cl-fachc", c).onclick = function () { fachadas(c, true); };
     $("#cl-loja", c).onclick = function () { $("#cl-arq-loja", c).value = ""; $("#cl-arq-loja", c).click(); };
     $("#cl-arq-loja", c).onchange = function () { if (this.files[0]) lerLoja(c, this.files[0]); };
     opcoes(c); lista(c); equipeCartao(c); compCartao(c); laudoCartao(c); obsCartao(c); pintarSalvas();
@@ -238,10 +239,19 @@
   }
 
   // ---- 🏢 fachadas de torres / prédios: área, tinta e serviço na lista ----
-  var CH_FACH = "age_calc_fachadas_v1", FACH_PAD = { n: 34, perim: 72, alt: 12, aber: 20, demaos: 2, rend: 10, perda: 10, lata: 18 };
+  var CH_FACH = "age_calc_fachadas_v1", FACH_PAD = { n: 34, perim: 72, alt: 12, aber: 20, demaos: 2, rend: 10, perda: 10, lata: 18, rasp: 30, selRend: 10, nome: "blocos" };
   function lerFach() { var o; try { o = Object.assign({}, FACH_PAD, JSON.parse(localStorage.getItem(CH_FACH) || "{}")); } catch (e) { o = Object.assign({}, FACH_PAD); } o.lata = Number(o.lata) > 0 && Number(o.lata) < 10 ? 3.6 : 18; return o; }
   function guardarFach(o) { try { localStorage.setItem(CH_FACH, JSON.stringify(o)); } catch (e) { /* ignora */ } }
-  function fachadas(c) {
+  // etapas do modelo completo de fachada de condomínio (preço de referência da tabela quando existe; m² = área líquida, vb = verba)
+  var ETAPAS = [
+    { id: "lav", rot: "Lavagem com lavadora de alta pressão", rx: /^lavagem de parede.*acima de 3 m/i, un: "m²", qtd: "area", desc: "Lavagem das fachadas com lavadora de alta pressão", pos: 0 },
+    { id: "rasp", rot: "Raspagem e remoção da tinta solta", rx: /^descascar \/ remover tinta e textura antiga/i, un: "m²", qtd: "rasp", desc: "Raspagem e remoção da tinta solta, craquelada e de partes soltas do reboco", pos: 0 },
+    { id: "trinca", rot: "Tratamento de trincas e fissuras", un: "vb", qtd: 1, desc: "Tratamento de trincas e fissuras (selante, tela e massa) nos pontos necessários", pos: 0 },
+    { id: "sel", rot: "Fundo selador acrílico", rx: /^fundo selador acrílico/i, un: "m²", qtd: "area", desc: "Aplicação de fundo selador acrílico", pos: 0 },
+    { id: "massa", rot: "Pequenos reparos com massa acrílica", un: "vb", qtd: 1, desc: "Correção de pequenos reparos com massa acrílica e lixamento", pos: 0 },
+    { id: "prot", rot: "Proteção de esquadrias, vidros, pisos e jardins", un: "vb", qtd: 1, desc: "Proteção e isolamento de esquadrias, vidros, pisos e jardins (fita, lona e plástico) e limpeza final", pos: 1 }
+  ];
+  function fachadas(c, completo) {
     var o = lerFach();
     var serv = servicos("pintura").filter(function (s) { return /acima de 3 m/.test(s.descricao) && /(látex|fachada|chapisco)/i.test(s.descricao) && s.valor !== null; });
     var padrao = serv.filter(function (s) { return /standard fosco 2 dem/i.test(s.descricao); })[0] || serv[0];
@@ -251,11 +261,16 @@
       '<label>Serviço da tabela para o preço<select class="fa-s">' + (serv.length ? serv.map(function (s) { return '<option value="' + esc(s.descricao) + '"' + (padrao && s.descricao === padrao.descricao ? " selected" : "") + ">" + esc(s.descricao) + " · " + din(s.valor) + "/m²</option>"; }).join("") : '<option value="">(tabela de pintura não carregada: o serviço entra sem preço)</option>') + "</select></label>" +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" class="fa-tinta" checked> Colocar também a <b>tinta</b> na lista (você preenche o preço)</label>' +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" class="fa-acesso" checked> Colocar um item de <b>acesso em altura</b> (andaime, balancim ou corda), com preço a definir</label>' +
+      '<div id="fa-etapas" class="cartao' + (completo ? "" : " oculto") + '" style="margin-top:8px"><b>Etapas do modelo completo</b><p class="peq mudo" style="margin:2px 0 6px">Desmarque o que não vai fazer. Os preços vêm da tabela quando existem (alguns são “até 3 m”: confira a altura) e você ajusta na lista.</p>' +
+        ETAPAS.map(function (e) { return '<label class="marca-linha" style="font-weight:400"><input type="checkbox" data-e="' + e.id + '"' + (completo ? " checked" : "") + "> " + esc(e.rot) + "</label>"; }).join("") +
+        '<div class="linha" style="gap:8px;margin-top:6px"><label style="width:190px">Tinta solta a raspar (% da área)<input class="fa-rasp" inputmode="decimal"></label><label style="width:210px">Rendimento do selador (m² por litro)<input class="fa-sr" inputmode="decimal"></label><label style="width:140px">Chamar de<select class="fa-nm"><option value="blocos">blocos</option><option value="torres">torres</option><option value="prédios">prédios</option></select></label></div>' +
+        '<label class="marca-linha" style="font-weight:400"><input type="checkbox" class="fa-laudo"' + (completo ? " checked" : "") + '> Preencher o <b>laudo técnico</b> e as <b>observações</b> com o modelo de fachada</label></div>' +
       '<div id="fa-res" class="cartao" style="margin-top:8px"></div><p class="peq mudo" style="margin:4px 0 0">Altura e janelas são estimativas: confirme com as elevações do projeto ou medindo uma torre no local. Fora da conta: selador, massa, textura, preparo e lavagem.</p>' +
-      '<div class="acoes"><button class="prim" id="fa-ok">➕ Adicionar à lista</button><button id="fa-x">Cancelar</button></div>', { titulo: "🏢 Fachadas (torres / prédios)", larga: true, semRascunho: true });
+      '<div class="acoes"><button class="prim" id="fa-ok">➕ Adicionar à lista</button><button id="fa-x">Cancelar</button></div>', { titulo: completo ? "🏢 Modelo completo: pintura de fachada" : "🏢 Fachadas (torres / prédios)", larga: true, semRascunho: true });
     var K = { n: ".fa-n", perim: ".fa-p", alt: ".fa-a", aber: ".fa-ab", demaos: ".fa-d", rend: ".fa-r", perda: ".fa-pe", lata: ".fa-l" };
     Object.keys(K).forEach(function (k) { $(K[k], j.el).value = fq(o[k]); });
-    function ler() { var v = {}; Object.keys(K).forEach(function (k) { v[k] = A.lerNumero($(K[k], j.el).value) || 0; }); return v; }
+    $(".fa-rasp", j.el).value = fq(o.rasp); $(".fa-sr", j.el).value = fq(o.selRend); $(".fa-nm", j.el).value = o.nome || "blocos";
+    function ler() { var v = {}; Object.keys(K).forEach(function (k) { v[k] = A.lerNumero($(K[k], j.el).value) || 0; }); v.rasp = A.lerNumero($(".fa-rasp", j.el).value) || 0; v.selRend = A.lerNumero($(".fa-sr", j.el).value) || 0; v.nome = $(".fa-nm", j.el).value; return v; }
     function calc(v) {
       var area = v.n * v.perim * v.alt * Math.max(0, 1 - v.aber / 100), litros = v.rend > 0 ? area * v.demaos / v.rend * (1 + v.perda / 100) : 0, lt = v.lata > 0 ? Math.ceil(litros / v.lata - 1e-9) : 0;
       var outra = v.lata > 10 ? 3.6 : 18;
@@ -276,11 +291,36 @@
       var v = ler(), r = calc(v), s = serv.filter(function (x) { return x.descricao === $(".fa-s", j.el).value; })[0];
       if (!(r.area > 0)) { A.avisar("Confira o nº de torres, o perímetro e a altura.", "erro"); return; }
       guardarFach(v);
-      var ds = Math.round(v.demaos);
-      estado.linhas.push({ desc: "Pintura das fachadas externas das " + A.numero(v.n, 0) + " torres (" + ds + " demãos de tinta acrílica)", ref: s ? s.descricao : undefined, un: "m²", qtd: r.area, valor: s ? s.valor : 0, media: s ? s.valor : null, min: s ? s.min : null, max: s ? s.max : null, cat: "pintura" });
+      var ds = Math.round(v.demaos), nome = completo ? v.nome : "torres", art = nome === "torres" ? "das" : "dos";
+      var todos = servicos("pintura");
+      function marcada(id) { return completo && $('[data-e="' + id + '"]', j.el).checked; }
+      function etapa(e) {
+        var t = e.rx ? todos.filter(function (x) { return e.rx.test(x.descricao) && x.valor !== null; })[0] : null;
+        var q = e.qtd === "area" ? r.area : e.qtd === "rasp" ? Math.round(r.area * (v.rasp || 0) / 100 * 10) / 10 : 1;
+        estado.linhas.push({ desc: e.desc, ref: t ? t.descricao : undefined, un: e.un, qtd: q, valor: t ? t.valor : 0, media: t ? t.valor : null, min: t ? t.min : null, max: t ? t.max : null, cat: "pintura" });
+      }
+      ETAPAS.filter(function (e) { return !e.pos && marcada(e.id); }).forEach(etapa);
+      estado.linhas.push({ desc: "Pintura das fachadas externas " + art + " " + A.numero(v.n, 0) + " " + nome + " (" + ds + " demãos de tinta acrílica)", ref: s ? s.descricao : undefined, un: "m²", qtd: r.area, valor: s ? s.valor : 0, media: s ? s.valor : null, min: s ? s.min : null, max: s ? s.max : null, cat: "pintura" });
+      ETAPAS.filter(function (e) { return e.pos && marcada(e.id); }).forEach(etapa);
       if ($(".fa-tinta", j.el).checked) estado.linhas.push({ tipo: "material", custo: 0, desc: "Tinta acrílica para fachada, " + (v.lata > 10 ? "lata de 18" : "galão de 3,6") + " L (" + A.numero(r.litros, 0) + " L para " + ds + " demãos)", un: v.lata > 10 ? "lata" : "galão", qtd: r.latas, valor: 0, media: null, min: null, max: null, cat: "pintura" });
+      if (marcada("sel") && v.selRend > 0) {
+        var ls1 = r.area / v.selRend * (1 + v.perda / 100);
+        estado.linhas.push({ tipo: "material", custo: 0, desc: "Fundo selador acrílico, lata de 18 L (" + A.numero(Math.round(ls1), 0) + " L para 1 demão)", un: "lata", qtd: Math.ceil(ls1 / 18 - 1e-9), valor: 0, media: null, min: null, max: null, cat: "pintura" });
+      }
+      if (marcada("massa") || marcada("trinca")) estado.linhas.push({ tipo: "material", custo: 0, desc: "Massa acrílica, selante, tela, fita, lona e demais materiais de reparo e proteção", un: "vb", qtd: 1, valor: 0, media: null, min: null, max: null, cat: "pintura" });
       if ($(".fa-acesso", j.el).checked) estado.linhas.push({ desc: "Acesso em altura para as fachadas (andaime, balancim ou corda)", un: "vb", qtd: 1, valor: 0, media: null, min: null, max: null, cat: "pintura" });
-      guardar(); j.fechar(); lista(c); A.avisar("Fachadas adicionadas à lista. Preencha os preços que faltam.", "ok");
+      // laudo e observações do modelo de fachada (sem apagar o que você já escreveu sem perguntar)
+      var extra = "";
+      if (completo && $(".fa-laudo", j.el).checked) {
+        estado.orc = estado.orc || {};
+        var mod = (P.laudos && P.laudos.lista() || []).filter(function (m) { return m.id === "padrao-fachada-condominio"; })[0], l0 = estado.orc.laudo || {};
+        if (mod && (!(String(l0.vistoria || "").trim() || String(l0.solucao || "").trim()) || A.confirmar("Já existe um laudo escrito nesta cotação. Trocar pelo modelo de fachada?"))) {
+          estado.orc.laudo = Object.assign({ vistoria: "", solucao: "", escopo: "" }, l0, { vistoria: mod.vistoria, solucao: mod.solucao }); extra += " Laudo técnico preenchido (confirme os pontos entre colchetes na visita).";
+        }
+        var ob = window.AGE_OBS && window.AGE_OBS.PADROES.filter(function (m) { return m.id === "p-fachada"; })[0], o1 = String(estado.orc.observacoes || "");
+        if (ob && o1.indexOf(ob.texto) < 0) { estado.orc.observacoes = (o1.trim() ? o1.trim() + "\n\n" : "") + ob.texto; extra += " Observações preenchidas."; }
+      }
+      guardar(); j.fechar(); lista(c); laudoCartao(c); obsCartao(c); A.avisar("Fachadas adicionadas à lista. Preencha os preços que faltam." + extra, "ok");
     };
   }
 
@@ -795,6 +835,7 @@
       var j = A.janela('<p class="mudo peq">' + (ex ? (sugerido ? "Encontrei o <b>orçamento nº " + numOrc(ex) + "</b> deste cliente: os dados abaixo vieram dele. " : "Esta cotação já gerou o <b>orçamento nº " + numOrc(ex) + "</b>: os dados abaixo vieram dele. ") : "Preencha para quem é o orçamento. ") + 'O app salva o orçamento e gera o PDF com os serviços, o prazo e as observações desta cotação.</p>' +
         (ex ? '<label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="gp-upd" checked style="width:auto"> <span>Atualizar o orçamento nº ' + numOrc(ex) + ' (mantém o mesmo número)</span></label>' : '') +
         '<label>Cliente (nome ou condomínio) <span class="peq mudo">· escreva para buscar na aba Clientes</span><input id="gp-cli" maxlength="120" value="' + esc(ex ? ex.cliente : (estado.cliente || nomeCliente())) + '"></label>' +
+        '<div class="acoes" style="margin:-2px 0 6px"><button type="button" class="peq" id="gp-cad" title="Troca os campos abaixo pelos dados do cadastro do cliente na aba Clientes">👥 Usar o cadastro do cliente</button></div>' +
         '<label>WhatsApp do cliente<input id="gp-tel" inputmode="tel" maxlength="30" placeholder="(31) 99999-9999" value="' + esc(ex ? ex.telefone || "" : "") + '"></label>' +
         '<label>CPF ou CNPJ do cliente <span class="peq mudo">(opcional)</span><input id="gp-doc" inputmode="numeric" maxlength="20" data-sem-correcao value="' + esc(ex ? ex.documento || "" : "") + '"></label>' +
         '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao value="' + esc(ex ? ex.email || "" : "") + '"></label>' +
@@ -802,42 +843,84 @@
         '<label>Forma de pagamento <span class="peq mudo">(o app calcula a porcentagem e o valor)</span><select id="gp-cond"></select></label>' +
         '<div id="gp-quin" class="cartao oculto" style="margin:6px 0"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="width:120px">Entrada (%)<input id="gp-ent" inputmode="decimal" value="30"></label><label style="width:150px">Parcela a cada (dias)<input id="gp-dia" inputmode="decimal" value="15"></label><label style="width:150px">Duração (meses)<input id="gp-mes" inputmode="decimal" value="' + esc(String(mesesDe(eq().dias) || 3).replace(".", ",")) + '"></label><label style="width:170px">Data da aprovação (entrada)<input type="date" id="gp-ini" value="' + A.isoLocal(new Date()) + '"></label></div>' +
         '<div class="acoes"><button type="button" class="peq" id="gp-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="gp-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
+        '<div id="gp-pct" class="cartao oculto" style="margin:6px 0"><b>Etapas de pagamento por porcentagem</b><p class="peq mudo" style="margin:2px 0 6px">Edite os nomes, as porcentagens e os dias após a aprovação. O app calcula o valor de cada etapa pelo total do orçamento e a última fecha o total.</p><div id="gp-pct-rows"></div>' +
+        '<div class="acoes"><button type="button" class="peq" id="gp-pct-add">➕ Etapa</button><button type="button" class="peq" id="gp-pct-fix" title="Põe na última etapa o que falta (ou sobra) para somar 100%">⚖ Fechar 100% na última</button></div><div id="gp-pct-soma" class="peq" style="margin-top:4px"></div></div>' +
         '<label>Texto que vai no PDF <span class="peq mudo">(pode editar)</span><textarea id="gp-pag" rows="6" maxlength="2000"></textarea></label>' +
         '<div class="acoes" style="flex-direction:column"><button class="prim" id="gp-comp">📤 Enviar PDF (WhatsApp, e-mail...)</button><button id="gp-baixar">📄 Baixar PDF</button><button id="gp-zap" class="zap">📲 Mandar pelo WhatsApp do cliente</button></div>' +
         '<p class="peq mudo">Depois de gerar, o orçamento fica salvo na aba Orçamentos e você pode ajustar qualquer coisa nele.</p>', { titulo: "Gerar PDF para o cliente" });
       if (window.AGE_CLI && window.AGE_CLI.ligarBusca) window.AGE_CLI.ligarBusca(P, { nome: $("#gp-cli", j.el), tel: $("#gp-tel", j.el), email: $("#gp-email", j.el), end: $("#gp-end", j.el), doc: $("#gp-doc", j.el) });
+      $("#gp-cad", j.el).onclick = function () {
+        var dd = window.AGE_CLI && window.AGE_CLI.dadosDe ? window.AGE_CLI.dadosDe(P, $("#gp-cli", j.el).value) : null;
+        if (!dd) { A.avisar("Não achei esse cliente na aba Clientes. Escolha o nome na lista.", "erro"); return; }
+        $("#gp-cli", j.el).value = dd.nome; $("#gp-tel", j.el).value = dd.tel; $("#gp-email", j.el).value = dd.email; $("#gp-end", j.el).value = dd.end; $("#gp-doc", j.el).value = dd.doc;
+        A.avisar("👥 Campos preenchidos com o cadastro de " + dd.nome + ".", "ok");
+      };
       // forma de pagamento: condições calculadas pelo total (e os modelos que você salvou)
-      var tot = P.calcOrc(Object.assign({ desconto: 0 }, b0)), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el);
+      var tot = P.calcOrc(Object.assign({ desconto: 0 }, b0)), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el), linhas = [];
+      function padraoLinhas() {
+        var dur = Math.round((mesesDe(eq().dias) || 3) * 30);
+        return [{ rot: "Entrada", pct: 30, dias: 0 }, { rot: "Segunda etapa", pct: 40, dias: Math.round(dur / 2) }, { rot: "Final (na conclusão)", pct: 30, dias: dur }];
+      }
+      linhas = padraoLinhas();
+      function modeloDe(k) { return /^m:/.test(k) ? (window.AGE_PAGMOD ? window.AGE_PAGMOD.lista() : []).filter(function (x) { return "m:" + x.id === k; })[0] || null : null; }
+      function ehPct(k) { var m = modeloDe(k); return k === "pct" || !!(m && m.rows); }
       function opcoes(sel) {
         var ms = window.AGE_PAGMOD ? window.AGE_PAGMOD.lista() : [];
-        cond.innerHTML = '<option value="50">50% na aprovação e 50% na entrega</option><option value="quin">Entrada + parcelas a cada N dias (durante a obra)</option>' +
-          ms.map(function (m) { return '<option value="m:' + esc(m.id) + '">💾 ' + esc(m.titulo) + " (" + m.ent + "% + a cada " + m.dias + " dias)</option>"; }).join("") +
+        cond.innerHTML = '<option value="50">50% na aprovação e 50% na entrega</option><option value="quin">Entrada + parcelas a cada N dias (durante a obra)</option><option value="pct">Etapas por porcentagem (30%, 40%...)</option>' +
+          ms.map(function (m) { return '<option value="m:' + esc(m.id) + '">💾 ' + esc(m.titulo) + (m.rows ? " (" + m.rows.map(function (r) { return String(r.pct).replace(".", ","); }).join("% / ") + "%)" : " (" + m.ent + "% + a cada " + m.dias + " dias)") + "</option>"; }).join("") +
           '<option value="vista">À vista na aprovação</option><option value="combinar">A combinar</option><option value="">✍️ Manual: eu escrevo</option>';
         cond.value = sel || cond.value || "50"; if (!cond.value) cond.value = "50";
       }
-      function qv() { return { ent: A.lerNumero($("#gp-ent", j.el).value) || 0, dias: A.lerNumero($("#gp-dia", j.el).value) || 15, meses: A.lerNumero($("#gp-mes", j.el).value) || 0, ini: $("#gp-ini", j.el).value }; }
+      function qv() { return { ent: A.lerNumero($("#gp-ent", j.el).value) || 0, dias: A.lerNumero($("#gp-dia", j.el).value) || 15, meses: A.lerNumero($("#gp-mes", j.el).value) || 0, ini: $("#gp-ini", j.el).value, rows: linhas }; }
+      function somaPct() { return Math.round(linhas.reduce(function (t, r) { return t + (Number(r.pct) || 0); }, 0) * 100) / 100; }
+      function desenharLinhas() {
+        $("#gp-pct-rows", j.el).innerHTML = linhas.map(function (r, i) {
+          return '<div class="linha" data-i="' + i + '" style="gap:6px;margin:4px 0;align-items:flex-end;flex-wrap:wrap"><label style="flex:2;min-width:140px">Etapa<input class="pr-rot" maxlength="40" value="' + esc(r.rot) + '"></label><label style="width:90px">%<input class="pr-pct" inputmode="decimal" value="' + esc(String(r.pct).replace(".", ",")) + '"></label><label style="width:110px">Dias após a aprovação<input class="pr-dias" inputmode="numeric" value="' + esc(r.dias) + '"></label><button type="button" class="peq perigo" data-pr-x="' + i + '" title="Tirar esta etapa">✕</button></div>';
+        }).join("");
+        $$("[data-pr-x]", j.el).forEach(function (b) { b.onclick = function () { lerLinhas(); linhas.splice(Number(b.dataset.prX), 1); if (!linhas.length) linhas = [{ rot: "Entrada", pct: 100, dias: 0 }]; desenharLinhas(); atualizar(); }; });
+        mostrarSoma();
+      }
+      function lerLinhas() { $$("#gp-pct-rows [data-i]", j.el).forEach(function (d) { var r = linhas[Number(d.dataset.i)]; if (!r) return; r.rot = $(".pr-rot", d).value; r.pct = A.lerNumero($(".pr-pct", d).value) || 0; r.dias = Math.max(0, Math.round(A.lerNumero($(".pr-dias", d).value) || 0)); }); }
+      function mostrarSoma() {
+        var sp = somaPct(), ok = Math.abs(sp - 100) < 0.005, el2 = $("#gp-pct-soma", j.el);
+        el2.innerHTML = ok ? "Soma: <b>100%</b> ✓" : '<span style="color:var(--critico,#b00020)">Soma: <b>' + String(sp).replace(".", ",") + "%</b> — " + (sp < 100 ? "faltam " + String(Math.round((100 - sp) * 100) / 100).replace(".", ",") + "%" : "passou " + String(Math.round((sp - 100) * 100) / 100).replace(".", ",") + "%") + "</span>";
+      }
+      function atualizar() {   // refaz o texto do PDF conforme a condição escolhida (manual não mexe)
+        var k = cond.value, m = modeloDe(k), pct = ehPct(k);
+        if (m && m.rows) { /* o modelo já carregou as etapas */ } 
+        else if (m) { $("#gp-ent", j.el).value = String(m.ent).replace(".", ","); $("#gp-dia", j.el).value = String(m.dias); }
+        $("#gp-quin", j.el).classList.toggle("oculto", !(k === "quin" || m || k === "pct"));
+        ["gp-ent", "gp-dia", "gp-mes"].forEach(function (id) { $("#" + id, j.el).closest("label").classList.toggle("oculto", pct); });
+        $("#gp-pct", j.el).classList.toggle("oculto", !pct);
+        mostrarSoma();
+        if (k === "") return;
+        ta.value = P.textoCondicao(pct ? "pct" : (m ? "quin" : k), tot, qv());
+      }
       function recalc() {
-        var k = cond.value, m = null;
-        if (/^m:/.test(k)) { m = (window.AGE_PAGMOD ? window.AGE_PAGMOD.lista() : []).filter(function (x) { return "m:" + x.id === k; })[0]; if (m) { $("#gp-ent", j.el).value = String(m.ent).replace(".", ","); $("#gp-dia", j.el).value = String(m.dias); } }
-        $("#gp-quin", j.el).classList.toggle("oculto", !(k === "quin" || m));
-        if (k === "") return;   // manual: não mexe no texto
-        ta.value = P.textoCondicao(m ? "quin" : k, tot, qv());
+        var m = modeloDe(cond.value);
+        if (m && m.rows) { linhas = m.rows.map(function (r) { return { rot: r.rot, pct: r.pct, dias: r.dias }; }); desenharLinhas(); }
+        atualizar();
       }
       var pg = o0.pg || null;   // o que você usou da última vez nesta cotação
       function restaurar() {
         if (!pg) return;
         $("#gp-ent", j.el).value = String(pg.e).replace(".", ","); $("#gp-dia", j.el).value = String(pg.d);
         if (pg.m) $("#gp-mes", j.el).value = String(pg.m).replace(".", ","); if (pg.i) $("#gp-ini", j.el).value = pg.i;
-        opcoes(pg.c || "quin"); recalc();
+        if (pg.rows && pg.rows.length) { linhas = pg.rows.map(function (r) { return { rot: r.rot, pct: r.pct, dias: r.dias }; }); desenharLinhas(); }
+        opcoes(pg.c || "quin"); atualizar();
       }
-      opcoes("50"); recalc(); restaurar();
-      if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(function () { if (pg) restaurar(); else { opcoes(cond.value); recalc(); } });
+      desenharLinhas(); opcoes("50"); atualizar(); restaurar();
+      if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(function () { if (pg) { restaurar(); var mm = modeloDe(cond.value); if (mm && mm.rows) { recalc(); } } else { opcoes(cond.value); atualizar(); } });
       cond.onchange = recalc;
-      ["gp-ent", "gp-dia", "gp-mes", "gp-ini"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", function () { if (cond.value === "quin" || /^m:/.test(cond.value)) { var m0 = /^m:/.test(cond.value); ta.value = P.textoCondicao("quin", tot, qv()); } }); });
+      ["gp-ent", "gp-dia", "gp-mes", "gp-ini"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", function () { var k = cond.value; if (k === "quin" || k === "pct" || modeloDe(k)) atualizar(); }); });
+      $("#gp-pct", j.el).addEventListener("input", function () { lerLinhas(); mostrarSoma(); if (ehPct(cond.value)) ta.value = P.textoCondicao("pct", tot, qv()); });
+      $("#gp-pct-add", j.el).onclick = function () { lerLinhas(); var ult = linhas[linhas.length - 1] || { dias: 0 }; linhas.push({ rot: "Etapa " + (linhas.length + 1), pct: 0, dias: (Number(ult.dias) || 0) + 15 }); desenharLinhas(); atualizar(); };
+      $("#gp-pct-fix", j.el).onclick = function () { lerLinhas(); var antes = linhas.slice(0, -1).reduce(function (t, r) { return t + (Number(r.pct) || 0); }, 0); linhas[linhas.length - 1].pct = Math.max(0, Math.round((100 - antes) * 100) / 100); desenharLinhas(); atualizar(); };
       $("#gp-msalvar", j.el).onclick = function () {
-        var q = qv(), t = window.prompt("Nome do modelo (ex.: Entrada de " + q.ent + "% e parcelas a cada " + q.dias + " dias).\nSe já existir um modelo seu com este nome, ele é atualizado:", "");
+        var q = qv(), pct = ehPct(cond.value), t = window.prompt(pct ? "Nome do modelo (ex.: " + linhas.map(function (r) { return String(r.pct).replace(".", ","); }).join("% / ") + "%).\nSe já existir um modelo seu com este nome, ele é atualizado:" : "Nome do modelo (ex.: Entrada de " + q.ent + "% e parcelas a cada " + q.dias + " dias).\nSe já existir um modelo seu com este nome, ele é atualizado:", "");
         if (t === null) return;
-        window.AGE_PAGMOD.salvar({ titulo: t, ent: q.ent, dias: q.dias }).then(function (r) { opcoes("m:" + r.modelo.id); recalc(); A.avisar("💾 Modelo “" + r.modelo.titulo + "” " + (r.atualizou ? "atualizado" : "salvo") + ". Vale para os próximos orçamentos.", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
+        lerLinhas();
+        window.AGE_PAGMOD.salvar(pct ? { titulo: t, rows: linhas } : { titulo: t, ent: q.ent, dias: q.dias }).then(function (r) { opcoes("m:" + r.modelo.id); recalc(); A.avisar("💾 Modelo “" + r.modelo.titulo + "” " + (r.atualizou ? "atualizado" : "salvo") + ". Vale para os próximos orçamentos.", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
       };
       $("#gp-mapagar", j.el).onclick = function () {
         var id = String(cond.value).replace(/^m:/, "");
@@ -848,13 +931,21 @@
       function ir(acao) {
         var cli = $("#gp-cli", j.el).value.replace(/\s+/g, " ").trim();
         if (!cli) { A.avisar("Escreva o nome do cliente.", "erro"); return; }
+        lerLinhas();
+        // conferência: o texto precisa bater com o que está nos campos
+        var kk = cond.value, pctAtivo = ehPct(kk);
+        if (pctAtivo && Math.abs(somaPct() - 100) > 0.005 && !A.confirmar("As porcentagens somam " + String(somaPct()).replace(".", ",") + "%, e não 100%. O orçamento sairia com valor diferente do total.\n\nContinuar mesmo assim?")) return;
+        if (!pctAtivo && (kk === "quin" || modeloDe(kk))) {
+          var mm = ta.value.match(/^Entrada de ([\d.,]+)%/), ee = qv().ent;
+          if (mm && Math.abs((A.lerNumero(mm[1]) || 0) - ee) > 0.01 && A.confirmar("O texto fala em " + mm[1] + "% de entrada, mas o campo Entrada está em " + String(ee).replace(".", ",") + "%.\n\nOK = recalcular o texto com " + String(ee).replace(".", ",") + "%\nCancelar = manter o texto como está")) atualizar();
+        }
         var tel = $("#gp-tel", j.el).value.trim(), email = $("#gp-email", j.el).value.trim(), end = $("#gp-end", j.el).value.trim(), pag = $("#gp-pag", j.el).value.trim(), doc = A.soDigitos($("#gp-doc", j.el).value);
         if (acao === "zap" && A.soDigitos(tel).length < 10) { A.avisar("Informe o WhatsApp do cliente com DDD.", "erro"); return; }
         estado.cliente = cli;
-        var q = qv(), atualizar = ex && $("#gp-upd", j.el) && $("#gp-upd", j.el).checked;
-        estado.orc = estado.orc || {}; estado.orc.pg = { c: cond.value, e: q.ent, d: q.dias, m: q.meses, i: q.ini }; guardar();
+        var q = qv(), atualizarOrc = ex && $("#gp-upd", j.el) && $("#gp-upd", j.el).checked;
+        estado.orc = estado.orc || {}; estado.orc.pg = { c: cond.value, e: q.ent, d: q.dias, m: q.meses, i: q.ini, rows: pctAtivo || (estado.orc.pg && estado.orc.pg.rows) ? linhas : undefined }; guardar();
         j.fechar();
-        abrirOrc(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }), atualizar ? ex : null);
+        abrirOrc(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }), atualizarOrc ? ex : null);
       }
       $("#gp-comp", j.el).onclick = function () { ir("compartilhar"); };
       $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };

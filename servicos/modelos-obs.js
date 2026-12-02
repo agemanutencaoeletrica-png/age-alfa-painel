@@ -8,6 +8,8 @@
   var PADROES = [
     { id: "p-clima", padrao: true, titulo: "Serviço em área externa (clima e prazo)",
       texto: "Os serviços serão executados em áreas externas e dependem de condições climáticas favoráveis. Em caso de chuva, ventos fortes ou umidade excessiva, a execução poderá ser interrompida para garantir a qualidade do acabamento e a segurança da equipe. Por isso, o prazo informado é uma estimativa e poderá ser prorrogado pelos dias em que o trabalho não puder ser realizado, sem alteração do valor contratado. A nova data de conclusão será comunicada ao contratante." },
+    { id: "p-fachada", padrao: true, titulo: "Pintura de fachada de condomínio (escopo e condições)",
+      texto: "As quantidades foram estimadas pela área de fachada informada e serão confirmadas na medição no local, que define as quantidades e o valor definitivo. Os serviços serão executados por bloco, em etapas e em horários combinados com a administração, com isolamento e sinalização das áreas de trabalho. A cor e o padrão de acabamento serão definidos com o condomínio antes do início. Reparos adicionais encontrados após a raspagem (trincas, reboco solto ou infiltrações), não previstos neste orçamento, serão informados e orçados à parte antes de serem executados." },
     { id: "p-acesso", padrao: true, titulo: "Acesso ao local e liberação das áreas",
       texto: "O contratante deve garantir o acesso livre e seguro às áreas de trabalho nos dias combinados, com remoção de veículos, móveis e objetos que possam atrapalhar a execução. Atrasos causados por falta de acesso ou liberação do local poderão alterar o prazo de conclusão." },
     { id: "p-geral", padrao: true, titulo: "Condições gerais (materiais, validade e alterações)",
@@ -111,12 +113,14 @@
     var p = pExiste ? run(P.sb.from("app_config").update(d).eq("chave", CHP)) : run(P.sb.from("app_config").insert(Object.assign({ chave: CHP }, d)));
     return p.then(function () { pExiste = true; pCache = l; }).catch(function () { pNuvem = false; try { localStorage.setItem(LSP, JSON.stringify(l)); } catch (e) { /* sem espaço */ } pCache = l; A.avisar("Modelo guardado só neste aparelho. Para usar em todos, rode o SQL das Configurações no Supabase (tabela app_config).", "erro"); });
   }
-  // m = { titulo, ent, dias } (entrada em % e parcela a cada N dias)
+  // m = { titulo, ent, dias } (entrada em % e parcela a cada N dias) ou { titulo, rows: [{ rot, pct, dias }] } (etapas por porcentagem)
   function pSalvar(m) {
     var titulo = String(m.titulo || "").replace(/\s+/g, " ").trim().slice(0, 80);
     if (!titulo) return Promise.reject(new Error("Dê um nome ao modelo."));
     var l = (pCache || []).slice(), i = -1; l.forEach(function (x, k) { if (semAc(x.titulo) === semAc(titulo)) i = k; });
-    var n = { id: i >= 0 ? l[i].id : "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titulo: titulo, ent: Math.min(100, Math.max(0, Number(m.ent) || 0)), dias: Math.max(1, Math.round(Number(m.dias) || 15)) };
+    var n = { id: i >= 0 ? l[i].id : "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titulo: titulo };
+    if (m.rows && m.rows.length) n.rows = m.rows.map(function (r) { return { rot: String(r.rot || "").trim().slice(0, 40), pct: Math.max(0, Math.min(100, Number(r.pct) || 0)), dias: Math.max(0, Math.round(Number(r.dias) || 0)) }; });
+    else { n.ent = Math.min(100, Math.max(0, Number(m.ent) || 0)); n.dias = Math.max(1, Math.round(Number(m.dias) || 15)); }
     if (i >= 0) l[i] = n; else l.push(n);
     return pGuardar(l).then(function () { return { modelo: n, atualizou: i >= 0 }; });
   }

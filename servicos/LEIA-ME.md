@@ -833,3 +833,17 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - O app avisa: "cadastrado na aba Clientes" ou "Completei os dados de ... na aba Clientes: e-mail".
 - A ficha do cliente (✏️ Editar) ganhou os campos **CPF ou CNPJ** e **E-mail**. Precisa rodar uma vez o SQL das colunas `email` e `documento` da tabela `clientes_ficha` (está no `supabase.sql`); sem ele, o app grava o resto e avisa.
 - Nomes escritos de forma diferente ("Cond. Orion" e "Condomínio Orion") são clientes diferentes: escolha o nome da lista ao preencher.
+
+## 🏢 Modelo completo de orçamento de pintura de fachada de condomínio (Calculadora)
+- Botão **🏢 Modelo completo: fachada de condomínio**. Pergunta o nº de blocos, perímetro, altura e a tinta (como o botão de fachadas) e monta a lista com as **etapas**: lavagem com lavadora de alta pressão, raspagem da tinta solta (% da área), tratamento de trincas, fundo selador, pequenos reparos com massa, **pintura (2 demãos)**, proteção de esquadrias e acesso em altura. Os **materiais** (tinta e selador, em latas) são calculados pela área; massa, selante, tela, fita e lona entram como verba.
+- Os preços vêm da tabela de Preços quando existem (alguns são "até 3 m": confira a altura); trincas, massa, proteção e acesso ficam para você preencher. Você desmarca as etapas que não vai fazer.
+- Preenche também o **laudo técnico** (modelo "Pintura de fachada de condomínio (blocos)", com [DATA] e os pontos para confirmar na visita, e NR-35) e as **observações** (escopo, medição final, etapas por bloco e reparos extras orçados à parte). O botão simples de fachadas continua como era.
+
+## 💲 Etapas de pagamento por porcentagem (30%, 40%...)
+- No **Gerar PDF**, a condição **Etapas por porcentagem** abre um editor: nome da etapa, **%** e **dias após a aprovação**, com **➕ Etapa**, ✕ e **⚖ Fechar 100% na última**. O app calcula o valor de cada etapa pelo total (a última fecha o total, no centavo), mostra a **soma** (e avisa se não for 100%) e monta o texto e a tabela de datas do PDF a partir da data da aprovação.
+- **💾 Salvar como modelo** guarda as etapas (ex.: "30% / 35% / 35%") para outros orçamentos.
+- Antes de gerar, o app **confere**: soma diferente de 100% e, na condição quinzenal, texto com porcentagem de entrada diferente do campo.
+
+## 🧾 Dados para nota fiscal do cliente
+- Na ficha do cliente (aba Clientes › ✏️), seção **Dados para nota fiscal**: razão social, CEP, logradouro, número, complemento, bairro, cidade/UF, e-mail e fone. Precisa rodar o SQL da coluna `nota_fiscal` da tabela `clientes_ficha` (está no `supabase.sql`).
+- O **assistente de nota fiscal** do orçamento usa esses dados (razão social, CNPJ, endereço completo e município) em vez do que está digitado no orçamento. No **Gerar PDF**, o botão **👥 Usar o cadastro do cliente** troca os campos pelos do cadastro.
