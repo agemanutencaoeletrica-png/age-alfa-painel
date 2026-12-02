@@ -178,6 +178,7 @@
     var parcs = (P.S.parceiros || []).filter(function (x) { return x.ativo !== false; });
     var o0 = ctx.orc(), vinc = o0 && o0.id ? (P.S.parcServ || []).filter(function (s) { return s.orcamento_id === o0.id; })[0] : null, ed = null;
     box.innerHTML = '<label for="op-parc">Parceiro</label><select id="op-parc"><option value="">— nenhum —</option>' + parcs.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((P.nomeProprio ? P.nomeProprio(x.nome, true) : x.nome) + (x.tipo ? " · " + x.tipo : "")) + "</option>"; }).join("") + "</select>" +
+      (window.AGE_PARC ? '<div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="op-novo" title="Cadastra um parceiro ou sócio (ex.: Marcelo) sem sair do orçamento">➕ Novo parceiro ou sócio</button></div>' : "") +
       '<div id="op-corpo" style="margin-top:8px"></div>';
     function corpo() {
       var pid = $("#op-parc", box).value, c = $("#op-corpo", box);
@@ -207,6 +208,12 @@
       }).then(function (n) { P.trocar(P.S.parcServ, n); vinc = n; A.ocupado(btn, false); st.textContent = "✓ Salvo nos serviços do parceiro às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + ". Lance entrada, adiantamento e restante em “Abrir serviços do parceiro”."; A.avisar("Salvo nos serviços do parceiro", "ok"); })
         .catch(function (e) { A.ocupado(btn, false); st.style.color = "var(--critico)"; st.textContent = "Não salvou: " + (/itens|orcamento_id|schema cache|column/i.test(A.msgErro(e)) ? "rode de novo o impostos.sql no Supabase. " : "") + A.msgErro(e); });
     }
+    if ($("#op-novo", box)) $("#op-novo", box).onclick = function () {
+      window.AGE_PARC.novo(P, function (n) {
+        var sel = $("#op-parc", box); sel.insertAdjacentHTML("beforeend", '<option value="' + esc(n.id) + '">' + esc((P.nomeProprio ? P.nomeProprio(n.nome, true) : n.nome) + (n.tipo ? " · " + n.tipo : "")) + "</option>");
+        sel.value = n.id; corpo();
+      }, { tipo: "Sócio" });
+    };
     $("#op-parc", box).onchange = function () { corpo(); };
     if (vinc) $("#op-parc", box).value = vinc.parceiro_id;
     corpo();
