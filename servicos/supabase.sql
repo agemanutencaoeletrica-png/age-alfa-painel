@@ -790,6 +790,8 @@ create table if not exists public.clientes_ficha (
 );
 alter table public.clientes_ficha add column if not exists endereco text check (endereco is null or length(endereco) <= 300);   -- endereço do cliente (mapa do Google)
 alter table public.clientes_ficha add column if not exists oculto boolean not null default false;   -- true = apagado da lista de Clientes (os serviços e orçamentos continuam)
+alter table public.clientes_ficha add column if not exists email text check (email is null or length(email) <= 200);   -- e-mail do cliente (vem dos orçamentos)
+alter table public.clientes_ficha add column if not exists documento text check (documento is null or length(documento) <= 20);   -- CPF/CNPJ do cliente (só números)
 
 -- 🧾 impostos e dívidas da firma: cada parcelamento (ou dívida avulsa) com as suas parcelas, o que já foi pago e o que falta
 create table if not exists public.impostos_parcelamentos (

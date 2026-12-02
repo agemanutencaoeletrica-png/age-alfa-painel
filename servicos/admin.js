@@ -3290,6 +3290,15 @@
         if (S.semLaudoOrc) n.laudo = temAlgo(M) ? M.laudo : null;
         trocar(S.orc, n);
         if (cbSalvar) { try { cbSalvar(n); } catch (e) { /* segue */ } }
+        // 👥 salvando pelo botão (não a gravação automática enquanto digita): o cliente entra na aba Clientes, sem duplicar
+        if (!auto && window.AGE_CLI && window.AGE_CLI.salvarDoOrcamento && String(n.cliente || "").trim()) {
+          window.AGE_CLI.salvarDoOrcamento(P, { id: n.id, nome: n.cliente, tel: n.telefone, end: n.endereco, email: n.email, doc: n.documento }).then(function (r) {
+            if (!r) return;
+            if (r.primeiro) A.avisar("👥 " + n.cliente + " cadastrado na aba Clientes.", "ok");
+            else if (r.completou.length) A.avisar("👥 Completei os dados de " + n.cliente + " na aba Clientes: " + r.completou.join(", ") + ".", "ok");
+            else if (r.voltou) A.avisar("👥 " + n.cliente + " voltou para a lista de Clientes.", "ok");
+          }).catch(function () { /* a ficha é um extra: não atrapalha o orçamento */ });
+        }
         S.orc.sort(function (a, b) { return b.numero - a.numero; });
         var titulo = el.closest(".modal").querySelector(".cab h2");
         if (auto) {
