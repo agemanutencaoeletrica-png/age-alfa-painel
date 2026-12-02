@@ -1,0 +1,96 @@
+// Painel do dono — 📝 MODELOS DE OBSERVAÇÕES: textos prontos para o final do orçamento (clima, prazo, acesso, pagamento...).
+// Os modelos que você salva ficam guardados no banco (tabela app_config, chave modelos_obs; se a tabela não existir, ficam neste aparelho)
+// e aparecem na Calculadora e no editor de orçamento. O texto escolhido vai no PDF do cliente (campo "Observações" do orçamento).
+(function () {
+  "use strict";
+  var A = window.AGE, esc = A.esc, $ = A.$;
+  var CH = "modelos_obs", LS = "age_modelos_obs";
+  var PADROES = [
+    { id: "p-clima", padrao: true, titulo: "Serviço em área externa (clima e prazo)",
+      texto: "Os serviços serão executados em áreas externas e dependem de condições climáticas favoráveis. Em caso de chuva, ventos fortes ou umidade excessiva, a execução poderá ser interrompida para garantir a qualidade do acabamento e a segurança da equipe. Por isso, o prazo informado é uma estimativa e poderá ser prorrogado pelos dias em que o trabalho não puder ser realizado, sem alteração do valor contratado. A nova data de conclusão será comunicada ao contratante." },
+    { id: "p-acesso", padrao: true, titulo: "Acesso ao local e liberação das áreas",
+      texto: "O contratante deve garantir o acesso livre e seguro às áreas de trabalho nos dias combinados, com remoção de veículos, móveis e objetos que possam atrapalhar a execução. Atrasos causados por falta de acesso ou liberação do local poderão alterar o prazo de conclusão." },
+    { id: "p-geral", padrao: true, titulo: "Condições gerais (materiais, validade e alterações)",
+      texto: "Os materiais e a mão de obra estão conforme descritos neste orçamento. Serviços não previstos, ou alterações de escopo solicitadas durante a execução, serão orçados à parte e só executados após a aprovação do contratante. Este orçamento tem a validade informada acima." }
+  ];
+  var cache = null, nuvem = true, existe = false, P = null;
+
+  function run(b) { return Promise.resolve(b).then(function (r) { if (r && r.error) throw r.error; return r; }); }
+  function lerLocal() { try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { return []; } }
+  function gravarLocal(l) { try { localStorage.setItem(LS, JSON.stringify(l)); } catch (e) { /* sem espaço */ } }
+  function semAc(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim(); }
+
+  // carrega os modelos salvos (uma vez); sem a tabela, usa o que está neste aparelho
+  function carregar(ctx) {
+    P = ctx || P;
+    if (cache) return Promise.resolve(cache);
+    return Promise.resolve(P.sb.from("app_config").select("*").eq("chave", CH)).then(function (r) {
+      if (r && r.error) throw r.error;
+      var linha = (r && r.data || [])[0]; existe = !!linha; nuvem = true;
+      cache = linha && Array.isArray(linha.valor) ? linha.valor : [];
+      return cache;
+    }).catch(function () { nuvem = false; cache = lerLocal(); return cache; });
+  }
+  function lista() { return PADROES.concat(cache || []); }
+  function guardar(l) {
+    if (!nuvem) { gravarLocal(l); cache = l; return Promise.resolve(); }
+    var d = { valor: l, atualizado_em: new Date().toISOString() };
+    var p = existe ? run(P.sb.from("app_config").update(d).eq("chave", CH)) : run(P.sb.from("app_config").insert(Object.assign({ chave: CH }, d)));
+    return p.then(function () { existe = true; cache = l; }).catch(function () { nuvem = false; gravarLocal(l); cache = l; A.avisar("Modelo guardado só neste aparelho. Para usar em todos, rode o SQL das Configurações no Supabase (tabela app_config).", "erro"); });
+  }
+  function salvar(titulo, texto) {
+    titulo = String(titulo || "").replace(/\s+/g, " ").trim().slice(0, 100); texto = String(texto || "").trim();
+    if (!titulo) return Promise.reject(new Error("Dê um nome ao modelo."));
+    if (!texto) return Promise.reject(new Error("Escreva o texto antes de salvar."));
+    if (PADROES.some(function (m) { return semAc(m.titulo) === semAc(titulo); })) return Promise.reject(new Error("Já existe um modelo pronto com este nome. Escolha outro nome."));
+    var l = (cache || []).slice(), i = -1; l.forEach(function (m, k) { if (semAc(m.titulo) === semAc(titulo)) i = k; });
+    var m = { id: i >= 0 ? l[i].id : "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titulo: titulo, texto: texto };
+    if (i >= 0) l[i] = m; else l.push(m);
+    return guardar(l).then(function () { return { modelo: m, atualizou: i >= 0 }; });
+  }
+  function apagar(id) {
+    var m = (cache || []).filter(function (x) { return x.id === id; })[0];
+    if (!m) return Promise.reject(new Error("Escolha na lista o modelo seu que quer apagar (os modelos prontos não podem ser apagados)."));
+    return guardar((cache || []).filter(function (x) { return x.id !== id; })).then(function () { return m; });
+  }
+
+  // monta "escolher modelo / salvar / apagar" dentro de `el`, ligado ao campo de texto `ta`
+  function ligar(el, ta, ctx, op) {
+    op = op || {};
+    el.innerHTML = '<select class="ob-mod" aria-label="Modelo de observação" style="width:100%"></select>' +
+      '<div class="acoes" style="margin-top:6px"><button type="button" class="peq ob-salvar">💾 Salvar como modelo</button><button type="button" class="peq perigo ob-apagar">🗑 Apagar o modelo escolhido</button></div>';
+    var mod = $(".ob-mod", el);
+    function opcoes(sel) {
+      mod.innerHTML = '<option value="">📝 Usar um modelo de observação...</option>' + lista().map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.titulo) + (m.padrao ? " (modelo pronto)" : "") + "</option>"; }).join("");
+      mod.value = sel || "";
+    }
+    function mudou() { ta.dispatchEvent(new Event("input", { bubbles: true })); if (op.aoMudar) op.aoMudar(ta.value); }
+    opcoes();
+    carregar(ctx).then(function () { var v = mod.value; opcoes(v); });
+    mod.onchange = function () {
+      var m = lista().filter(function (x) { return x.id === mod.value; })[0]; if (!m) return;
+      var atual = ta.value.trim();
+      if (atual && atual !== m.texto) {
+        // já tem texto: acrescenta ao final, ou troca
+        if (A.confirmar("Já existe um texto nas observações.\n\nOK = ACRESCENTAR o modelo “" + m.titulo + "” no final do texto.\nCancelar = outras opções.")) ta.value = atual + "\n\n" + m.texto;
+        else if (A.confirmar("Então SUBSTITUIR o texto que está escrito pelo modelo “" + m.titulo + "”?\n\nOK = substituir\nCancelar = não mexer em nada")) ta.value = m.texto;
+        else { mod.value = ""; return; }
+      } else ta.value = m.texto;
+      mudou(); A.avisar("📝 Modelo “" + m.titulo + "” colocado. Edite o que precisar para este cliente.", "ok");
+    };
+    $(".ob-salvar", el).onclick = function () {
+      if (!ta.value.trim()) { A.avisar("Escreva as observações antes de salvar como modelo.", "erro"); return; }
+      var e0 = (cache || []).filter(function (x) { return x.id === mod.value; })[0];
+      var t = window.prompt("Nome do modelo (para achar na lista).\nSe já existir um modelo seu com este nome, ele é atualizado:", e0 ? e0.titulo : ""); if (t === null) return;
+      salvar(t, ta.value).then(function (r) { opcoes(r.modelo.id); A.avisar("💾 Modelo “" + r.modelo.titulo + "” " + (r.atualizou ? "atualizado" : "salvo"), "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
+    };
+    $(".ob-apagar", el).onclick = function () {
+      var m = (cache || []).filter(function (x) { return x.id === mod.value; })[0];
+      if (!m) { A.avisar("Escolha na lista um modelo seu para apagar (os prontos não podem ser apagados).", "erro"); return; }
+      if (!A.confirmar("Apagar o modelo “" + m.titulo + "”? Os orçamentos que já usaram continuam iguais.")) return;
+      apagar(m.id).then(function () { opcoes(); A.avisar("Modelo apagado", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
+    };
+  }
+
+  window.AGE_OBS = { ligar: ligar, carregar: carregar, lista: lista, salvar: salvar, apagar: apagar, PADROES: PADROES };
+})();

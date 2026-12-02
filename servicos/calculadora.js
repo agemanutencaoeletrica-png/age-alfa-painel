@@ -116,7 +116,7 @@
       '<span id="cl-prev" style="margin-left:auto;font-weight:700"></span><button class="prim" id="cl-add">➕ Adicionar à lista</button></div>' +
       '<div class="acoes"><button class="peq" id="cl-colar" title="Cole várias metragens de uma vez: o app acha o serviço na tabela de cada linha">📝 Colar lista de metragens</button><button class="peq" id="cl-livre" title="Serviço que não está na tabela (ex.: limpeza do piso)">➕ Item fora da tabela</button><button class="peq" id="cl-fach" title="Calcula a área das fachadas de torres/prédios, a tinta e já coloca o serviço na lista">🏢 Fachadas (torres / prédios)</button>' +
       '<button class="peq" id="cl-loja" title="Lê o orçamento ou a nota da loja (PDF, foto ou XML) e traz os materiais com o custo de cada um">📂 Materiais da loja (PDF, foto ou XML)</button><input type="file" id="cl-arq-loja" class="oculto" accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml"></div></div>' +
-      '<div id="cl-lista"></div><div id="cl-equipe"></div><div id="cl-comp"></div><div id="cl-laudo"></div><div id="cl-salvas"></div>';
+      '<div id="cl-lista"></div><div id="cl-equipe"></div><div id="cl-comp"></div><div id="cl-laudo"></div><div id="cl-obs"></div><div id="cl-salvas"></div>';
     $$("[data-cat]", c).forEach(function (b) { b.onclick = function () { estado.cat = b.dataset.cat; estado.grupo = ""; estado.busca = ""; estado.sel = ""; guardar(); desenhar(c); }; });
     $("#cl-busca", c).oninput = function () { estado.busca = this.value; opcoes(c); };
     $("#cl-grupo", c).onchange = function () { estado.grupo = this.value; opcoes(c); };
@@ -136,7 +136,7 @@
     $("#cl-fach", c).onclick = function () { fachadas(c); };
     $("#cl-loja", c).onclick = function () { $("#cl-arq-loja", c).value = ""; $("#cl-arq-loja", c).click(); };
     $("#cl-arq-loja", c).onchange = function () { if (this.files[0]) lerLoja(c, this.files[0]); };
-    opcoes(c); lista(c); equipeCartao(c); compCartao(c); laudoCartao(c); pintarSalvas();
+    opcoes(c); lista(c); equipeCartao(c); compCartao(c); laudoCartao(c); obsCartao(c); pintarSalvas();
   }
   function opcoes(c) {
     var b = semAcento(estado.busca), g = {}, total = 0;
@@ -563,6 +563,19 @@
       P.laudos.apagar(m.id).then(function () { lista(); A.avisar("Modelo apagado", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
     };
     $("#lz-limpar", el).onclick = function () { if (!A.confirmar("Limpar o texto do laudo desta cotação?")) return; vi.value = ""; so.value = ""; gravarLaudo(); mod.value = ""; };
+  }
+
+  // 📝 observações do orçamento (vão no PDF do cliente) com modelos salvos
+  function obsCartao(c) {
+    var el = $("#cl-obs", c); if (!el || !window.AGE_OBS) return;
+    var o0 = (estado.orc && estado.orc.observacoes) || "";
+    el.innerHTML = '<details class="cartao" id="ob-cx"' + (String(o0).trim() ? " open" : "") + '><summary><b>📝 Observações do orçamento</b> <span class="peq mudo">· vão no PDF do cliente</span></summary>' +
+      '<div id="ob-wid" style="margin-top:8px"></div><label>Texto das observações<textarea id="ob-txt" rows="7" maxlength="3000" placeholder="Ex.: prazo, clima, acesso ao local, condições..."></textarea></label>' +
+      '<p class="peq mudo" style="margin:4px 0 0">Escolha um modelo pronto (ou os seus) e edite para este cliente. Use 💾 para guardar o texto como modelo e usar em outros orçamentos. Quando você criar o orçamento, este texto já vai no campo Observações e aparece no PDF.</p></details>';
+    var ta = $("#ob-txt", el); ta.value = o0;
+    function gravarObs() { estado.orc = estado.orc || {}; estado.orc.observacoes = ta.value.trim(); if (!estado.orc.observacoes) delete estado.orc.observacoes; guardar(); }
+    ta.oninput = gravarObs;
+    window.AGE_OBS.ligar($("#ob-wid", el), ta, P, { aoMudar: gravarObs });
   }
 
   // ---- 📈 preço sugerido pela média das obras concluídas (aba Custo de obras) ----
