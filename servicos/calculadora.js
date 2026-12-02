@@ -732,7 +732,7 @@
       (temMat ? '<div class="linha" style="justify-content:space-between"><span>Materiais</span><b id="cl-tmat" style="font-size:16px">' + din(t.mat) + '</b></div><div class="linha peq mudo" style="justify-content:space-between"><span>Custo dos materiais na loja · margem</span><span id="cl-tcusto">' + din(t.matCusto) + " · " + din(r2(t.mat - t.matCusto)) + '</span></div><div class="linha" style="justify-content:space-between"><span>Total geral</span><b id="cl-tgeral" style="font-size:20px">' + din(r2(t.seu + t.mat)) + "</b></div>" : "") +
       '<div class="linha peq mudo" style="justify-content:space-between"><span>Pela média da tabela' + (t.semMedia ? " (sem " + t.semMedia + " item(ns) sem preço)" : "") + '</span><span id="cl-tmed">' + din(t.media) + (t.media ? " (" + (dif >= 0 ? "+" : "") + A.numero(dif, 1) + "%)" : "") + "</span></div></div>" +
       '<label style="display:block;margin-top:10px">Como o cliente vê o orçamento no PDF<select id="cl-visao"><option value="t_servicos">Só os serviços (sem valores) e o valor total — materiais não aparecem</option><option value="itens">Cada serviço com o seu valor</option><option value="total">Só mão de obra e o total (materiais por conta do cliente, lista à parte)</option></select></label><span class="peq mudo">Os materiais você acrescenta no orçamento (+ Material, 📋 Escolher da lista ou 📷 Ler nota da loja).</span>' +
-      '<div class="acoes"><button class="prim" id="cl-orc">📄 Criar orçamento com esta lista</button><button id="cl-copiar">📋 Copiar</button><button class="perigo" id="cl-limpar">🧹 Limpar lista</button></div></div>';
+      '<div class="acoes"><button class="prim" id="cl-pdf" title="Pede o nome do cliente e já gera o PDF para enviar">📤 Gerar PDF para o cliente</button><button id="cl-orc">📄 Criar orçamento com esta lista</button><button id="cl-copiar">📋 Copiar</button><button class="perigo" id="cl-limpar">🧹 Limpar lista</button></div></div>';
     function atualizarTotais() {
       var t2 = totais(), d2 = t2.media ? ((t2.seu - t2.media) / t2.media * 100) : 0;
       resumoEquipe(c); $("#cl-tot", c).textContent = din(t2.seu); if ($("#cl-tmat", c)) { $("#cl-tcusto", c).textContent = din(t2.matCusto) + " · " + din(r2(t2.mat - t2.matCusto)); $("#cl-tmat", c).textContent = din(t2.mat); $("#cl-tgeral", c).textContent = din(r2(t2.seu + t2.mat)); } $("#cl-tmed", c).textContent = din(t2.media) + (t2.media ? " (" + (d2 >= 0 ? "+" : "") + A.numero(d2, 1) + "%)" : "");
@@ -752,12 +752,39 @@
     $("#cl-visao", c).onchange = function () { estado.visao = this.value; guardarLocal(); };
     $("#cl-limpar", c).onclick = function () { if (A.confirmar("Limpar toda a lista da calculadora?")) { estado.linhas = []; guardar(); lista(c); } };
     $("#cl-copiar", c).onclick = function () { copiar(texto()); };
-    $("#cl-orc", c).onclick = function () {
+    // monta o orçamento a partir da lista (extra = campos a mais, como o cliente); devolve null se não houver o que orçar
+    function baseOrc(extra) {
       var ls = estado.linhas.filter(function (l) { return l.qtd > 0; });
-      if (!ls.length) return;
-      if (ls.some(function (l) { return !(l.valor > 0); }) && !A.confirmar("Há item sem preço. Criar o orçamento assim mesmo?")) return;
+      if (!ls.length) return null;
+      if (ls.some(function (l) { return !(l.valor > 0); }) && !A.confirmar("Há item sem preço. Criar o orçamento assim mesmo?")) return null;
       var ps = ls.filter(function (l) { return l.tipo !== "material"; });
-      P.novoOrcamento(Object.assign({ categoria: (ps[0] || ls[0]).cat === "eletrica" ? "eletrica" : "pintura" }, estado.orc || {}, (prazoTxt() && !(estado.orc && estado.orc.prazo) ? { prazo: prazoTxt() } : {}), { valores_cliente: estado.visao || "t_servicos", materiais_cliente: estado.visao !== "total", itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", descricao: l.desc, qtd: l.qtd, un: l.un, valor: l.valor }; }) }));
+      return Object.assign({ categoria: (ps[0] || ls[0]).cat === "eletrica" ? "eletrica" : "pintura" }, estado.orc || {}, (prazoTxt() && !(estado.orc && estado.orc.prazo) ? { prazo: prazoTxt() } : {}), { valores_cliente: estado.visao || "t_servicos", materiais_cliente: estado.visao !== "total", itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", descricao: l.desc, qtd: l.qtd, un: l.un, valor: l.valor }; }) }, extra || {});
+    }
+    $("#cl-orc", c).onclick = function () { var b = baseOrc(); if (b) P.novoOrcamento(b); };
+    // 📤 gerar o PDF sem sair daqui: pede os dados do cliente e já abre o orçamento gerando o PDF
+    $("#cl-pdf", c).onclick = function () {
+      var b0 = baseOrc(); if (!b0) return;
+      var o0 = estado.orc || {};
+      var j = A.janela('<p class="mudo peq">Preencha para quem é o orçamento. O app salva o orçamento e gera o PDF com os serviços, o prazo e as observações desta cotação.</p>' +
+        '<label>Cliente (nome ou condomínio)<input id="gp-cli" maxlength="120" value="' + esc(estado.cliente || "") + '"></label>' +
+        '<label>WhatsApp do cliente<input id="gp-tel" inputmode="tel" maxlength="30" placeholder="(31) 99999-9999"></label>' +
+        '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao></label>' +
+        '<label>Endereço da obra<input id="gp-end" maxlength="200"></label>' +
+        '<label>Forma de pagamento<input id="gp-pag" maxlength="200" value="' + esc(o0.pagamento || "50% na aprovação e 50% na entrega do serviço") + '"></label>' +
+        '<div class="acoes" style="flex-direction:column"><button class="prim" id="gp-comp">📤 Enviar PDF (WhatsApp, e-mail...)</button><button id="gp-baixar">📄 Baixar PDF</button><button id="gp-zap" class="zap">📲 Mandar pelo WhatsApp do cliente</button></div>' +
+        '<p class="peq mudo">Depois de gerar, o orçamento fica salvo na aba Orçamentos e você pode ajustar qualquer coisa nele.</p>', { titulo: "Gerar PDF para o cliente" });
+      function ir(acao) {
+        var cli = $("#gp-cli", j.el).value.replace(/\s+/g, " ").trim();
+        if (!cli) { A.avisar("Escreva o nome do cliente.", "erro"); return; }
+        var tel = $("#gp-tel", j.el).value.trim(), email = $("#gp-email", j.el).value.trim(), end = $("#gp-end", j.el).value.trim(), pag = $("#gp-pag", j.el).value.trim();
+        if (acao === "zap" && A.soDigitos(tel).length < 10) { A.avisar("Informe o WhatsApp do cliente com DDD.", "erro"); return; }
+        estado.cliente = cli;
+        j.fechar();
+        P.novoOrcamento(Object.assign({}, b0, { cliente: cli, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }));
+      }
+      $("#gp-comp", j.el).onclick = function () { ir("compartilhar"); };
+      $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };
+      $("#gp-zap", j.el).onclick = function () { ir("zap"); };
     };
   }
   function texto() {
