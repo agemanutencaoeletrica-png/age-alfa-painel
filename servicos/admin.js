@@ -3894,7 +3894,7 @@
         cabeTabela();
         itens.forEach(function (i) {
           fonte("normal", 9.5); preto();
-          var u = unCliente(i, o), d = doc.splitTextToSize(tx(i.descricao), g.comValor ? 88 : 100), alt = d.length * 4.4 + 2.4;
+          var u = unCliente(i, o), d = doc.splitTextToSize(tx(i.descricao), g.comValor ? 88 : 91), alt = d.length * 4.4 + 2.4;
           if (espaco(alt)) cabeTabela();
           fonte("normal", 9.5); preto();
           doc.text(d, L + 1, y);
