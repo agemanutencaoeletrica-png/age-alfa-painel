@@ -880,3 +880,5 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - Na lista, logo acima de "Como o cliente vê o orçamento no PDF", o bloco **💲 Impostos e valor final** tem: **Impostos** (não incluir / incluir / os valores já têm imposto), **Imposto (%)** e **Valor final (R$)**, e mostra na hora o valor calculado, o valor final com a diferença, o imposto incluído e o líquido da AGE.
 - O que você escolhe aqui fica guardado na cotação e vale para o **📄 Criar orçamento** e para o **📤 Gerar PDF** (que já abre com essas escolhas e calcula o pagamento sobre o valor final). "Não incluir impostos" também vale: não volta ao imposto do orçamento salvo.
 - Nos campos de valor final, **"13.500"** vale 13.500 (ponto de milhar); "13.500,50" e "13500" também.
+
+- O campo **Valor final** (na lista da Calculadora e no Gerar PDF) aparece e fica formatado com ponto de milhar e vírgula (ex.: 115.558,88), ao abrir e ao sair do campo.

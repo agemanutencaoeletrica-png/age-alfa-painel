@@ -945,7 +945,8 @@
       // total do cliente: se vai atualizar um orçamento que já tem desconto ou imposto embutido, o cálculo do pagamento usa o total COM eles
       // impostos e valor final escolhidos aqui (começam pelo que o orçamento salvo já tem)
       var imp0 = (estado.orc && estado.orc.impostos) || (ex && ex.impostos) || null;
-      $("#gp-imp", j.el).value = imp0 && imp0.modo ? imp0.modo : ""; $("#gp-imp-pct", j.el).value = imp0 && (Number(imp0.iss) || 0) + (Number(imp0.outros) || 0) > 0 ? String(r2((Number(imp0.iss) || 0) + (Number(imp0.outros) || 0))).replace(".", ",") : ""; $("#gp-final", j.el).value = imp0 && Number(imp0.final) > 0 ? String(imp0.final).replace(".", ",") : "";
+      $("#gp-imp", j.el).value = imp0 && imp0.modo ? imp0.modo : ""; $("#gp-imp-pct", j.el).value = imp0 && (Number(imp0.iss) || 0) + (Number(imp0.outros) || 0) > 0 ? String(r2((Number(imp0.iss) || 0) + (Number(imp0.outros) || 0))).replace(".", ",") : ""; $("#gp-final", j.el).value = imp0 && Number(imp0.final) > 0 ? fmtDin(imp0.final) : "";
+      $("#gp-final", j.el).addEventListener("blur", function () { var v = numDin(this.value); this.value = v > 0 ? fmtDin(v) : ""; });
       function impNow() {
         var modo = $("#gp-imp", j.el).value, pc = A.lerNumero($("#gp-imp-pct", j.el).value) || 0, fin = numDin($("#gp-final", j.el).value) || 0, base = imp0 || {}, iss = Number(base.iss) || 0, outros = Number(base.outros) || 0;
         if (pc !== r2(iss + outros)) { iss = 0; outros = pc; }   // mudou a porcentagem: vira "outros impostos" (o ISS separado só vale se não mexer)
@@ -1076,6 +1077,7 @@
     var ls = estado.linhas.filter(function (l) { return l.qtd > 0; });
     return { desconto: 0, materiais_cliente: estado.visao !== "total", valores_cliente: estado.visao || "t_servicos", impostos: imp || null, itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", qtd: l.qtd, valor: l.valor }; }) };
   }
+  function fmtDin(v) { return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   // valor em reais digitado: "13.500" = 13500 (ponto de milhar), "13.500,50" e "13500" também valem
   function numDin(t) { t = String(t || "").replace(/R\$|\s/g, ""); if (/,/.test(t)) return A.lerNumero(t); if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, "")); return A.lerNumero(t); }
   // o orçamento desta cotação: o que ela já gerou ou, se ainda não está ligada, o mais recente do mesmo cliente
@@ -1091,7 +1093,7 @@
     var im = impAtual() || {}, pc = (Number(im.iss) || 0) + (Number(im.outros) || 0);
     return '<details class="cartao" id="cl-imp-cx" style="margin-top:10px"' + (im.modo || Number(im.final) > 0 ? " open" : "") + '><summary><b>💲 Impostos e valor final</b> <span class="peq mudo">· opcional · o cliente vê só o total</span></summary>' +
       '<div class="linha" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px"><label style="flex:2;min-width:230px">Impostos<select id="ci-modo"><option value=""' + (!im.modo ? " selected" : "") + '>Não incluir impostos no valor</option><option value="sem"' + (im.modo === "sem" ? " selected" : "") + '>Incluir: somar o imposto ao valor dos itens</option><option value="com"' + (im.modo === "com" ? " selected" : "") + '>Os valores dos itens já têm imposto</option></select></label>' +
-      '<label style="width:120px" id="ci-pct-l">Imposto (%)<input id="ci-pct" inputmode="decimal" value="' + esc(pc > 0 ? String(r2(pc)).replace(".", ",") : "") + '"></label><label style="width:190px">Valor final (R$)<input id="ci-final" inputmode="decimal" placeholder="opcional" value="' + esc(Number(im.final) > 0 ? String(im.final).replace(".", ",") : "") + '"></label></div>' +
+      '<label style="width:120px" id="ci-pct-l">Imposto (%)<input id="ci-pct" inputmode="decimal" value="' + esc(pc > 0 ? String(r2(pc)).replace(".", ",") : "") + '"></label><label style="width:190px">Valor final (R$)<input id="ci-final" inputmode="decimal" placeholder="opcional" value="' + esc(Number(im.final) > 0 ? fmtDin(im.final) : "") + '"></label></div>' +
       '<div id="ci-msg" class="peq" style="margin-top:6px"></div><p class="peq mudo" style="margin:4px 0 0">O valor final ajusta o preço de cada item na mesma proporção para fechar no total que você escrever. Isso vale quando você criar o orçamento ou gerar o PDF.</p></details>';
   }
   function impLer() {
@@ -1110,6 +1112,7 @@
   function impLigar() {
     if (!$("#ci-modo")) return;
     impMsg();
+    $("#ci-final").addEventListener("blur", function () { var v = numDin(this.value); this.value = v > 0 ? fmtDin(v) : ""; });
     ["ci-modo", "ci-pct", "ci-final"].forEach(function (id) {
       var gravar = function () { estado.orc = estado.orc || {}; estado.orc.impostos = impLer() || { modo: "", final: 0 }; guardar(); impMsg(); };
       $("#" + id).addEventListener("input", gravar); $("#" + id).addEventListener("change", gravar);
