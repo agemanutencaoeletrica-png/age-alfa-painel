@@ -903,7 +903,9 @@
       $("#gp-cli", j.el).addEventListener("change", conferirCad);
       conferirCad();
       // forma de pagamento: condições calculadas pelo total (e os modelos que você salvou)
-      var tot = P.calcOrc(Object.assign({ desconto: 0 }, b0)), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el), linhas = [];
+      // total do cliente: se vai atualizar um orçamento que já tem desconto ou imposto embutido, o cálculo do pagamento usa o total COM eles
+      function calcTot() { var upd = ex && (!$("#gp-upd", j.el) || $("#gp-upd", j.el).checked); return P.calcOrc(Object.assign({ desconto: 0 }, upd ? { desconto: ex.desconto || 0, impostos: ex.impostos || null } : {}, b0)); }
+      var tot = calcTot(), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el), linhas = [];
       function padraoLinhas() {
         var dur = Math.round((mesesDe(eq().dias) || 3) * 30);
         return [{ rot: "Entrada", pct: 30, dias: 0 }, { rot: "Segunda etapa", pct: 40, dias: Math.round(dur / 2) }, { rot: "Final (na conclusão)", pct: 30, dias: dur }];
@@ -933,6 +935,7 @@
         el2.innerHTML = ok ? "Soma: <b>100%</b> ✓" : '<span style="color:var(--critico,#b00020)">Soma: <b>' + String(sp).replace(".", ",") + "%</b> — " + (sp < 100 ? "faltam " + String(Math.round((100 - sp) * 100) / 100).replace(".", ",") + "%" : "passou " + String(Math.round((sp - 100) * 100) / 100).replace(".", ",") + "%") + "</span>";
       }
       function atualizar() {   // refaz o texto do PDF conforme a condição escolhida (manual não mexe)
+        tot = calcTot();
         var k = cond.value, m = modeloDe(k), pct = ehPct(k);
         if (m && m.rows) { /* o modelo já carregou as etapas */ } 
         else if (m) { $("#gp-ent", j.el).value = String(m.ent).replace(".", ","); $("#gp-dia", j.el).value = String(m.dias); }
@@ -960,6 +963,7 @@
       if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(function () { if (pg) { restaurar(); var mm = modeloDe(cond.value); if (mm && mm.rows) { recalc(); } } else { opcoes(cond.value); atualizar(); } });
       cond.onchange = recalc;
       ["gp-ent", "gp-dia", "gp-mes", "gp-ini"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", function () { var k = cond.value; if (k === "quin" || k === "pct" || modeloDe(k)) atualizar(); }); });
+      if ($("#gp-upd", j.el)) $("#gp-upd", j.el).addEventListener("change", atualizar);
       $("#gp-pct", j.el).addEventListener("input", function () { lerLinhas(); mostrarSoma(); if (ehPct(cond.value)) ta.value = P.textoCondicao("pct", tot, qv()); });
       $("#gp-pct-add", j.el).onclick = function () { lerLinhas(); var ult = linhas[linhas.length - 1] || { dias: 0 }; linhas.push({ rot: "Etapa " + (linhas.length + 1), pct: 0, dias: (Number(ult.dias) || 0) + 15 }); desenharLinhas(); atualizar(); };
       $("#gp-pct-fix", j.el).onclick = function () { lerLinhas(); var antes = linhas.slice(0, -1).reduce(function (t, r) { return t + (Number(r.pct) || 0); }, 0); linhas[linhas.length - 1].pct = Math.max(0, Math.round((100 - antes) * 100) / 100); desenharLinhas(); atualizar(); };

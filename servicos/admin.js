@@ -2769,6 +2769,7 @@
       '<label for="eo2-imp-modo">Os valores que digitei nos itens...</label><select id="eo2-imp-modo"><option value="">Não embutir imposto</option><option value="sem">estão SEM impostos: o app soma o imposto no valor do cliente</option><option value="com">já estão COM impostos: só mostra quanto é imposto</option></select>' +
       '<div class="duas"><div><label for="eo2-imp-mun">Município do cliente</label><input id="eo2-imp-mun" maxlength="80" placeholder="Ex.: Belo Horizonte/MG"></div><div><label for="eo2-imp-iss">ISS do município (%)</label><input id="eo2-imp-iss" inputmode="decimal" placeholder="Ex.: 2,70"></div></div>' +
       '<div class="duas"><div><label for="eo2-imp-out">Outros impostos (%) — DAS do Simples</label><input id="eo2-imp-out" inputmode="decimal" placeholder="0"></div><div><label>&nbsp;</label><button class="peq" id="eo2-imp-das" type="button">🧮 Usar o DAS do Simples</button></div></div>' +
+      '<label class="marca-linha" style="font-weight:400;margin-top:6px"><input type="checkbox" id="eo2-imp-mostrar"> Mostrar no PDF quanto do total é imposto <span class="peq mudo">(o total não muda: só aparece uma linha informando)</span></label>' +
       '<div id="eo2-imp-msg" class="peq mudo"></div>' +
       '<p class="mudo peq" style="margin:4px 0 0">O município vem do CNPJ do cliente (botão 🔎 Buscar CNPJ). O cliente recebe só o valor total, sem linha de imposto. Percentuais são estimativa: confirme com o contador.</p></details>' +
       (soMateriais(M) ? "" : '<details class="cartao" id="eo2-parc-cx" style="margin-top:10px"><summary><b>🤝 Parceiro que vai executar</b> <span class="selo">só você vê</span></summary><div id="eo2-parc" style="margin-top:8px"></div></details>') +
@@ -2815,7 +2816,7 @@
           ta.value = (atual ? atual + "\n\n" : "") + t; ta.dispatchEvent(new Event("input", { bubbles: true })); A.avisar("📝 Prazo e prorrogações colocados nas observações.", "ok");
         }
       });
-      var imp0 = M.impostos || {}; $("#eo2-imp-modo", el).value = imp0.modo || ""; $("#eo2-imp-mun", el).value = imp0.municipio || ""; $("#eo2-imp-iss", el).value = imp0.iss ? reais2(imp0.iss) : ""; $("#eo2-imp-out", el).value = imp0.outros ? reais2(imp0.outros) : "";
+      var imp0 = M.impostos || {}; $("#eo2-imp-modo", el).value = imp0.modo || ""; $("#eo2-imp-mostrar", el).checked = !!imp0.mostrar; $("#eo2-imp-mun", el).value = imp0.municipio || ""; $("#eo2-imp-iss", el).value = imp0.iss ? reais2(imp0.iss) : ""; $("#eo2-imp-out", el).value = imp0.outros ? reais2(imp0.outros) : "";
       if (imp0.modo) $("#eo2-imp", el).open = true;
       $("#eo2-vitens", el).checked = visSel ? visSel === "t_mao" : M.valores_cliente !== "total"; $("#eo2-mcli", el).checked = !!M.materiais_cliente; marcarModoValores();
       $$('input[name="eo2-mmodo"]', el).forEach(function (r) { r.checked = r.value === modoMat(M); });
@@ -3108,7 +3109,7 @@
       if (visSel && !soMateriais(M)) { M.valores_cliente = visSel; M.materiais_cliente = visSel !== "t_sep"; }
       if (soMateriais(M)) { var rm = $('input[name="eo2-mmodo"]:checked', el); M.valores_cliente = rm ? rm.value : "itens"; M.materiais_cliente = true; }
       var mImp = $("#eo2-imp-modo", el).value;
-      M.impostos = mImp ? { modo: mImp, municipio: val(el, "#eo2-imp-mun"), iss: A.lerNumero($("#eo2-imp-iss", el).value) || 0, outros: A.lerNumero($("#eo2-imp-out", el).value) || 0 } : null;
+      M.impostos = mImp ? { modo: mImp, mostrar: $("#eo2-imp-mostrar", el).checked, municipio: val(el, "#eo2-imp-mun"), iss: A.lerNumero($("#eo2-imp-iss", el).value) || 0, outros: A.lerNumero($("#eo2-imp-out", el).value) || 0 } : null;
       if ($("#eo2-vist", el)) M.laudo = Object.assign(copiaLaudo(M.laudo), { vistoria: $("#eo2-vist", el).value.trim(), solucao: $("#eo2-sol", el).value.trim() });
       if ($("#eo2-escopo", el)) M.laudo = Object.assign(copiaLaudo(M.laudo), { escopo: $("#eo2-escopo", el).value.trim() });
     }
@@ -3170,7 +3171,7 @@
       $("#eo2-imp-res", el).textContent = t.imposto > 0 ? "— imposto " + A.dinheiro(t.imposto) + " · líquido " + A.dinheiro(t.liq) : "";
     }
     $("#eo2-desc", el).oninput = totais;
-    ["#eo2-imp-modo", "#eo2-imp-iss", "#eo2-imp-out"].forEach(function (k) { $(k, el).addEventListener("input", totais); $(k, el).addEventListener("change", totais); });
+    ["#eo2-imp-modo", "#eo2-imp-iss", "#eo2-imp-out", "#eo2-imp-mostrar"].forEach(function (k) { $(k, el).addEventListener("input", totais); $(k, el).addEventListener("change", totais); });
     $("#eo2-imp-mun", el).addEventListener("blur", function () { ligarIss(); });
     $("#eo2-imp-iss", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v ? reais2(v) : ""; guardarIss(val(el, "#eo2-imp-mun"), v); });
     $("#eo2-imp-out", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v ? reais2(v) : ""; });
@@ -3965,6 +3966,10 @@
       });
       doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.6); doc.line(xt, y - 2.5, R, y - 2.5); y += 3;
       fonte("bold", 14); doc.text("TOTAL", xt, y); doc.text(tx(A.dinheiro(t.total)), R, y, { align: "right" }); y += 10;
+      if (o.impostos && o.impostos.mostrar && t.imposto > 0 && t.total > 0) {
+        fonte("normal", 9); doc.setTextColor(90, 90, 90);
+        doc.text(tx("Valor total com impostos incluídos (impostos: " + A.dinheiro(t.imposto) + ", cerca de " + A.numero(t.imposto / t.total * 100, 1) + "% do total)."), R, y - 5, { align: "right" }); preto(); y += 2;
+      }
       }
 
       // condições
@@ -4069,7 +4074,7 @@
       gruposCliente(o).map(bloco).join("") +
       (semValores(o) ? "" : '<div class="tot">' + linhasSub(o, t).map(function (l) { return "<div><span>" + l[0] + "</span><span>" + A.dinheiro(l[1]) + "</span></div>"; }).join("") +
       (Number(o.desconto) ? "<div><span>Desconto</span><span>− " + A.dinheiro(o.desconto) + "</span></div>" : "") +
-      '<div class="g"><span>Total</span><span>' + A.dinheiro(t.total) + "</span></div></div>") +
+      '<div class="g"><span>Total</span><span>' + A.dinheiro(t.total) + "</span></div>" + (o.impostos && o.impostos.mostrar && t.imposto > 0 && t.total > 0 ? '<div class="peq" style="color:#555;font-size:11px;text-align:right">Valor total com impostos incluídos (impostos: ' + A.dinheiro(t.imposto) + ", cerca de " + A.numero(t.imposto / t.total * 100, 1) + "% do total).</div>" : "") + "</div>") +
       '<div class="cond">' + (o.pagamento ? '<p style="white-space:pre-wrap"><b>Forma de pagamento:</b> ' + esc(o.pagamento) + "</p>" : "") + (o.prazo ? "<p><b>Prazo de execução:</b> " + esc(o.prazo) + "</p>" : "") +
       (o.observacoes ? '<p><b>Observações:</b><br><span style="white-space:pre-wrap">' + esc(o.observacoes) + "</span></p>" : "") + "</div>" +
       (E.fraseOrcamento ? '<p style="text-align:center;font-weight:bold;color:#14325c;margin-top:18px">' + esc(E.fraseOrcamento) + (E.telefone ? " · WhatsApp: " + esc(E.telefone) : "") + "</p>" : "") +

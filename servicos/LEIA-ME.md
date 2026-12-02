@@ -862,3 +862,7 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 ## 🔁 Trocar um texto em todos os campos da cotação (Calculadora)
 - No cartão **📝 Observações do orçamento**: se os textos falam em **epóxi**, aparece um aviso com o botão **🔁 Trocar “tinta epóxi” por “tinta de demarcação viária”**, que troca de uma vez no **escopo, na vistoria, na solução e nas observações**.
 - O botão **🔁 Trocar um texto em todos os campos...** faz o mesmo para qualquer palavra ou frase (não diferencia maiúscula de minúscula). O orçamento criado ou atualizado já sai com o texto trocado.
+
+## 🧾 Imposto embutido: pagamento calculado sobre o total com imposto e linha opcional no PDF
+- No **Gerar PDF**, a forma de pagamento (50/50, entrada + parcelas ou etapas por %) agora é calculada sobre o **total que o cliente paga**, já com o **imposto embutido** e o **desconto** do orçamento que vai ser atualizado. Antes usava o valor sem imposto, e a soma das parcelas não batia com o total do PDF.
+- No bloco **Impostos** do orçamento, a opção **Mostrar no PDF quanto do total é imposto** acrescenta, logo abaixo do TOTAL, uma linha informativa: "Valor total com impostos incluídos (impostos: R$ X, cerca de Y% do total)". O total não muda. Sem a opção marcada, o cliente vê só o total, como antes.
