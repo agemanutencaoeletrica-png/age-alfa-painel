@@ -2587,7 +2587,20 @@
   }
   function pcBr(v) { return String(Math.round((Number(v) || 0) * 100) / 100).replace(".", ",") + "%"; }
   function pctImp(im) { return im ? Math.max(0, (Number(im.iss) || 0) + (Number(im.outros) || 0)) : 0; }
-  function fatorImp(o) { var im = o && o.impostos, t = pctImp(im); return im && im.modo === "sem" && t > 0 && t < 100 ? 1 / (1 - t / 100) : 1; }
+  // valor final digitado (impostos.final): o valor de cada item é ajustado na mesma proporção para fechar nesse total; senão, o fator do imposto embutido
+  function fatorImp(o) {
+    var im = o && o.impostos, t = pctImp(im), fin = im && Number(im.final) > 0 ? Number(im.final) : 0;
+    if (fin > 0) {
+      var mc = matCliente(o), net = 0;
+      (o.itens || []).forEach(function (i) {
+        var q = Number(i.qtd) || 0, v = Number(i.valor) || 0, vm = Number(i.valor_mat) || 0;
+        if (i.tipo === "material") { if (mc) net += q * v; } else { net += q * v; if (i.tipo === "ambos" && mc) net += q * vm; }
+      });
+      net -= Number(o.desconto) || 0;
+      if (net > 0) return fin / net;
+    }
+    return im && im.modo === "sem" && t > 0 && t < 100 ? 1 / (1 - t / 100) : 1;
+  }
   function calcOrc(M) {
     var r2 = function (v) { return Math.round(v * 100) / 100; }, f = fatorImp(M), g = function (v) { return f === 1 ? v : r2(v * f); };
     var mat = 0, serv = 0, matN = 0, servN = 0;
@@ -2598,8 +2611,11 @@
     });
     var mc = matCliente(M), desc = Number(M.desconto) || 0, descC = g(desc);
     var cliente = serv + (mc ? mat : 0), total = Math.max(0, cliente - descC), custo = Math.max(0, matN + servN - desc);
-    var im = M.impostos, imp = 0;
-    if (f !== 1) imp = total - Math.max(0, servN + (mc ? matN : 0) - desc);
+    var im = M.impostos, imp = 0, fin = im && Number(im.final) > 0 ? Number(im.final) : 0;
+    // valor final digitado: fecha exatamente no valor (a diferença de centavos do arredondamento vai para a mão de obra)
+    if (fin > 0 && total > 0 && Math.abs(total - fin) < 1) { var dif = fin - total; serv += dif; cliente += dif; total = fin; }
+    if (fin > 0) imp = im.modo ? total * pctImp(im) / 100 : 0;
+    else if (f !== 1) imp = total - Math.max(0, servN + (mc ? matN : 0) - desc);
     else if (im && im.modo === "com") imp = total * pctImp(im) / 100;
     imp = Math.max(0, imp);
     return { mat: r2(mc ? mat : matN), serv: r2(serv), cliente: r2(cliente), mc: mc, total: r2(total), custo: r2(custo), liq: r2(Math.max(0, total - imp)), imposto: r2(imp) };
@@ -2773,6 +2789,8 @@
       '<div id="eo2-imp-msg" class="peq mudo"></div>' +
       '<p class="mudo peq" style="margin:4px 0 0">O município vem do CNPJ do cliente (botão 🔎 Buscar CNPJ). O cliente recebe só o valor total, sem linha de imposto. Percentuais são estimativa: confirme com o contador.</p></details>' +
       (soMateriais(M) ? "" : '<details class="cartao" id="eo2-parc-cx" style="margin-top:10px"><summary><b>🤝 Parceiro que vai executar</b> <span class="selo">só você vê</span></summary><div id="eo2-parc" style="margin-top:8px"></div></details>') +
+      '<div class="cartao" style="margin-top:10px"><b>🎯 Valor final para o cliente</b> <span class="peq mudo">(opcional)</span><p class="peq mudo" style="margin:2px 0 6px">Escreva o valor que quer cobrar (por exemplo, arredondado). O app ajusta o valor de cada item na mesma proporção para fechar nesse total. O imposto acima continua valendo como porcentagem do total.</p>' +
+      '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:210px">Valor final (R$)<input id="eo2-final" inputmode="decimal" placeholder="vazio = valor calculado"></label><button type="button" class="peq" id="eo2-final-x">↺ Voltar ao valor calculado</button></div><div id="eo2-final-msg" class="peq" style="margin-top:4px"></div></div>' +
       '<div class="cartao" style="margin-top:10px" id="eo2-totais"></div>' +
       '<div class="duas"><div><label for="eo2-pag">Forma de pagamento</label><textarea id="eo2-pag" rows="3" maxlength="2000"></textarea></div><div><label for="eo2-prazo">Prazo de execução</label><input id="eo2-prazo" maxlength="200" placeholder="Ex.: 5 dias úteis"></div></div>' +
       '<div class="linha" style="margin-top:4px"><select id="eo2-cond" aria-label="Condição de pagamento pronta" style="flex:1 1 100%"><option value="">✍️ Manual: eu escrevo a forma de pagamento</option>' +
@@ -2816,7 +2834,7 @@
           ta.value = (atual ? atual + "\n\n" : "") + t; ta.dispatchEvent(new Event("input", { bubbles: true })); A.avisar("📝 Prazo e prorrogações colocados nas observações.", "ok");
         }
       });
-      var imp0 = M.impostos || {}; $("#eo2-imp-modo", el).value = imp0.modo || ""; $("#eo2-imp-mostrar", el).checked = !!imp0.mostrar; $("#eo2-imp-mun", el).value = imp0.municipio || ""; $("#eo2-imp-iss", el).value = imp0.iss ? reais2(imp0.iss) : ""; $("#eo2-imp-out", el).value = imp0.outros ? reais2(imp0.outros) : "";
+      var imp0 = M.impostos || {}; $("#eo2-imp-modo", el).value = imp0.modo || ""; $("#eo2-imp-mostrar", el).checked = !!imp0.mostrar; $("#eo2-final", el).value = imp0.final ? reais2(imp0.final) : ""; $("#eo2-imp-mun", el).value = imp0.municipio || ""; $("#eo2-imp-iss", el).value = imp0.iss ? reais2(imp0.iss) : ""; $("#eo2-imp-out", el).value = imp0.outros ? reais2(imp0.outros) : "";
       if (imp0.modo) $("#eo2-imp", el).open = true;
       $("#eo2-vitens", el).checked = visSel ? visSel === "t_mao" : M.valores_cliente !== "total"; $("#eo2-mcli", el).checked = !!M.materiais_cliente; marcarModoValores();
       $$('input[name="eo2-mmodo"]', el).forEach(function (r) { r.checked = r.value === modoMat(M); });
@@ -3109,7 +3127,8 @@
       if (visSel && !soMateriais(M)) { M.valores_cliente = visSel; M.materiais_cliente = visSel !== "t_sep"; }
       if (soMateriais(M)) { var rm = $('input[name="eo2-mmodo"]:checked', el); M.valores_cliente = rm ? rm.value : "itens"; M.materiais_cliente = true; }
       var mImp = $("#eo2-imp-modo", el).value;
-      M.impostos = mImp ? { modo: mImp, mostrar: $("#eo2-imp-mostrar", el).checked, municipio: val(el, "#eo2-imp-mun"), iss: A.lerNumero($("#eo2-imp-iss", el).value) || 0, outros: A.lerNumero($("#eo2-imp-out", el).value) || 0 } : null;
+      var finV = A.lerNumero($("#eo2-final", el).value) || 0;
+      M.impostos = (mImp || finV > 0) ? { modo: mImp, final: finV > 0 ? Math.round(finV * 100) / 100 : 0, mostrar: $("#eo2-imp-mostrar", el).checked, municipio: val(el, "#eo2-imp-mun"), iss: A.lerNumero($("#eo2-imp-iss", el).value) || 0, outros: A.lerNumero($("#eo2-imp-out", el).value) || 0 } : null;
       if ($("#eo2-vist", el)) M.laudo = Object.assign(copiaLaudo(M.laudo), { vistoria: $("#eo2-vist", el).value.trim(), solucao: $("#eo2-sol", el).value.trim() });
       if ($("#eo2-escopo", el)) M.laudo = Object.assign(copiaLaudo(M.laudo), { escopo: $("#eo2-escopo", el).value.trim() });
     }
@@ -3169,9 +3188,16 @@
         (!t.mc && t.mat ? '<div class="linha mudo peq"><span>Custo total com os materiais (só no app)</span><span class="dir">' + A.dinheiro(t.custo) + "</span></div>" : "") +
         (t.imposto > 0 ? '<div class="linha mudo peq" style="margin-top:6px"><span>🏛 Só você vê: imposto embutido (ISS ' + pcBr(M.impostos.iss) + " + outros " + pcBr(M.impostos.outros) + ')</span><span class="dir">' + A.dinheiro(t.imposto) + '</span></div><div class="linha mudo peq"><span>🏛 Líquido para a AGE (sem imposto)</span><span class="dir">' + A.dinheiro(t.liq) + "</span></div>" : "");
       $("#eo2-imp-res", el).textContent = t.imposto > 0 ? "— imposto " + A.dinheiro(t.imposto) + " · líquido " + A.dinheiro(t.liq) : "";
+      var fm = $("#eo2-final-msg", el);
+      if (fm) {
+        var imF = M.impostos && Number(M.impostos.final) > 0, calc = imF ? calcOrc(Object.assign({}, M, { impostos: Object.assign({}, M.impostos, { final: 0 }) })) : t, dif2 = Math.round((t.total - calc.total) * 100) / 100;
+        fm.innerHTML = imF ? "Valor calculado: <b>" + A.dinheiro(calc.total) + "</b> · valor final: <b>" + A.dinheiro(t.total) + "</b> · diferença: <b style=\"color:" + (dif2 < 0 ? "var(--atencao,#b7791f)" : "var(--bom,#1b7f3b)") + "\">" + (dif2 < 0 ? "− " : "+ ") + A.dinheiro(Math.abs(dif2)) + " (" + (calc.total ? (dif2 / calc.total * 100 >= 0 ? "+" : "−") + A.numero(Math.abs(dif2 / calc.total * 100), 2) : "0") + "%)</b>" : "Valor calculado: <b>" + A.dinheiro(t.total) + "</b>";
+      }
     }
     $("#eo2-desc", el).oninput = totais;
-    ["#eo2-imp-modo", "#eo2-imp-iss", "#eo2-imp-out", "#eo2-imp-mostrar"].forEach(function (k) { $(k, el).addEventListener("input", totais); $(k, el).addEventListener("change", totais); });
+    ["#eo2-imp-modo", "#eo2-imp-iss", "#eo2-imp-out", "#eo2-imp-mostrar", "#eo2-final"].forEach(function (k) { $(k, el).addEventListener("input", totais); $(k, el).addEventListener("change", totais); });
+    $("#eo2-final", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v > 0 ? reais2(v) : ""; });
+    $("#eo2-final-x", el).onclick = function () { $("#eo2-final", el).value = ""; totais(); };
     $("#eo2-imp-mun", el).addEventListener("blur", function () { ligarIss(); });
     $("#eo2-imp-iss", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v ? reais2(v) : ""; guardarIss(val(el, "#eo2-imp-mun"), v); });
     $("#eo2-imp-out", el).addEventListener("blur", function () { var v = A.lerNumero(this.value); this.value = v ? reais2(v) : ""; });
@@ -3302,7 +3328,7 @@
         pagamento: nulo(M.pagamento), prazo: nulo(M.prazo), validade_dias: M.validade_dias, observacoes: nulo(M.observacoes), status: M.status };
       if (!S.semOpcOrc) { dados.valores_cliente = M.valores_cliente; dados.materiais_cliente = !!M.materiais_cliente; }
       if (S.semDocOrc) delete dados.documento;
-      if (!S.semImpOrc) dados.impostos = M.impostos && M.impostos.modo ? M.impostos : null;
+      if (!S.semImpOrc) dados.impostos = M.impostos && (M.impostos.modo || Number(M.impostos.final) > 0) ? M.impostos : null;
       if (!S.semTipoOrc) dados.tipo = M.tipo || "servico";
       if (!S.semLaudoOrc) dados.laudo = temAlgo(M) ? copiaLaudo(M.laudo) : null;
       function gravar(d) { return q(M.id ? sb.from("orcamentos").update(d).eq("id", M.id).select().single() : sb.from("orcamentos").insert(d).select().single()); }

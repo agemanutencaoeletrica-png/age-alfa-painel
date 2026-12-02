@@ -509,6 +509,42 @@
           '<div class="linha" style="justify-content:space-between;margin-top:2px"><b>Sobra total</b><b style="color:' + (sobraT >= 0 ? "var(--bom,#1b7f3b)" : "var(--perigo,#c0392b)") + '">' + din(sobraT) + " (" + A.numero(pctT, 1) + "%)</b></div>" +
           '<p class="peq mudo" style="margin:4px 0 0">Sobra = total do orçamento − custo da equipe − custo dos materiais na loja. Não desconta imposto, transporte do material nem outros gastos.</p></div>';
       })() : "");
+    el.insertAdjacentHTML("beforeend", periodosHtml());
+    var sp = $("#eq-ds", el); if (sp) sp.onchange = function () { eq().diasSemana = Number(this.value) || 7; guardar(); resumoEquipe(c); };
+    var cp = $("#eq-per-copiar", el); if (cp) cp.onclick = function () { copiar(periodosTexto()); };
+  }
+  // 📅 valor de cada funcionário por dia, semana, quinzena e mês (diária + transporte/alimentação × pessoas; sem encargos)
+  function nomeFunc(f) {
+    var x = f.nome || (f.id && P && P.S && P.S.func ? (P.S.func.filter(function (y) { return y.id === f.id; })[0] || {}).nome : "") || "";
+    return (x || f.funcao || "Funcionário") + (x && f.funcao ? " (" + f.funcao + ")" : "");
+  }
+  function periodos() {
+    var e = estado.equipe || { func: [] }, n = [5, 6, 7].indexOf(Number(e.diasSemana)) >= 0 ? Number(e.diasSemana) : 7;
+    var dsem = n, dq = Math.round(15 * n / 7), dm = Math.round(30 * n / 7), linhas = [], tot = { dia: 0, sem: 0, qui: 0, mes: 0, obra: 0 };
+    (e.func || []).forEach(function (f) {
+      var pe = f.pessoas === undefined || f.pessoas === "" ? 1 : Number(f.pessoas) || 0, dia = r2(pe * ((Number(f.diaria) || 0) + (Number(f.extra) || 0)));
+      if (!(dia > 0)) return;
+      var l = { nome: nomeFunc(f), pe: pe, dia: dia, sem: r2(dia * dsem), qui: r2(dia * dq), mes: r2(dia * dm), obra: r2(dia * (Number(f.dias) || 0)), dias: Number(f.dias) || 0 };
+      linhas.push(l); Object.keys(tot).forEach(function (k) { tot[k] = r2(tot[k] + l[k]); });
+    });
+    return { n: n, dsem: dsem, dq: dq, dm: dm, linhas: linhas, tot: tot };
+  }
+  function periodosHtml() {
+    var p = periodos(); if (!p.linhas.length) return "";
+    var td = function (v) { return '<td style="text-align:right;white-space:nowrap">' + din(v) + "</td>"; };
+    return '<div style="border-top:1px solid var(--borda);margin-top:10px;padding-top:6px"><b>📅 Valor de cada funcionário por período</b> <span class="peq mudo">· diária + transporte/alimentação, sem encargos · só você vê</span>' +
+      '<div class="linha" style="gap:8px;align-items:center;margin:4px 0"><label class="peq" style="margin:0">Dias pagos por semana <select id="eq-ds" style="width:auto"><option value="7"' + (p.n === 7 ? " selected" : "") + '>7 (todos os dias corridos)</option><option value="6"' + (p.n === 6 ? " selected" : "") + '>6 (segunda a sábado)</option><option value="5"' + (p.n === 5 ? " selected" : "") + ">5 (segunda a sexta)</option></select></label></div>" +
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse" class="peq"><thead><tr><th style="text-align:left">Funcionário</th><th>Dia</th><th>Semana (' + p.dsem + ' d)</th><th>Quinzena (' + p.dq + ' d)</th><th>Mês (' + p.dm + ' d)</th><th>Obra</th></tr></thead><tbody>' +
+      p.linhas.map(function (l) { return '<tr style="border-top:1px solid var(--borda)"><td>' + esc(l.nome) + (l.pe !== 1 ? ' <span class="mudo">× ' + A.numero(l.pe, 0) + "</span>" : "") + "</td>" + td(l.dia) + td(l.sem) + td(l.qui) + td(l.mes) + td(l.obra) + "</tr>"; }).join("") +
+      '<tr style="border-top:2px solid var(--borda);font-weight:700"><td>Equipe</td>' + td(p.tot.dia) + td(p.tot.sem) + td(p.tot.qui) + td(p.tot.mes) + td(p.tot.obra) + "</tr></tbody></table></div>" +
+      '<div class="acoes"><button type="button" class="peq" id="eq-per-copiar">📋 Copiar para pagar a equipe</button></div>' +
+      '<p class="peq mudo" style="margin:4px 0 0">Semana, quinzena e mês consideram ' + p.n + " dia(s) pagos por semana (" + p.dq + " na quinzena e " + p.dm + " no mês). “Obra” = os dias de cada função × o valor do dia. Os encargos e os outros honorários ficam fora desta tabela.</p></div>";
+  }
+  function periodosTexto() {
+    var p = periodos(), f = function (v) { return din(v); };
+    return "PAGAMENTO DA EQUIPE (diária + transporte/alimentação)\n(semana = " + p.dsem + " dias, quinzena = " + p.dq + ", mês = " + p.dm + ")\n\n" +
+      p.linhas.map(function (l) { return l.nome + ": dia " + f(l.dia) + " | semana " + f(l.sem) + " | quinzena " + f(l.qui) + " | mês " + f(l.mes) + " | obra (" + l.dias + " dias) " + f(l.obra); }).join("\n") +
+      "\n\nEQUIPE: dia " + f(p.tot.dia) + " | semana " + f(p.tot.sem) + " | quinzena " + f(p.tot.qui) + " | mês " + f(p.tot.mes) + " | obra " + f(p.tot.obra);
   }
   // ---- 📊 comparar esta cotação com uma obra já feita (aba Custo de obras): metragem, custos, despesas e sobra por m² ----
   var OBRAS, obrasBusy = false, compSel = "";
@@ -872,6 +908,7 @@
         '<label>CPF ou CNPJ do cliente <span class="peq mudo">(opcional)</span><input id="gp-doc" inputmode="numeric" maxlength="20" data-sem-correcao value="' + esc(ex ? ex.documento || "" : "") + '"></label>' +
         '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao value="' + esc(ex ? ex.email || "" : "") + '"></label>' +
         '<label>Endereço da obra<input id="gp-end" maxlength="200" value="' + esc(ex ? ex.endereco || "" : "") + '"></label>' +
+        '<div class="cartao" style="margin:6px 0"><b>💲 Valor para o cliente</b><div class="linha" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:4px"><label style="flex:2;min-width:230px">Impostos<select id="gp-imp"><option value="">Não incluir impostos no valor</option><option value="sem">Incluir: somar o imposto ao valor dos itens</option><option value="com">Os valores dos itens já têm imposto</option></select></label><label style="width:120px" id="gp-imp-l">Imposto (%)<input id="gp-imp-pct" inputmode="decimal"></label><label style="width:180px">Valor final (R$)<input id="gp-final" inputmode="decimal" placeholder="opcional"></label></div><div id="gp-valor-msg" class="peq" style="margin-top:4px"></div></div>' +
         '<label>Forma de pagamento <span class="peq mudo">(o app calcula a porcentagem e o valor)</span><select id="gp-cond"></select></label>' +
         '<div id="gp-quin" class="cartao oculto" style="margin:6px 0"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="width:120px">Entrada (%)<input id="gp-ent" inputmode="decimal" value="30"></label><label style="width:150px">Parcela a cada (dias)<input id="gp-dia" inputmode="decimal" value="15"></label><label style="width:150px">Duração (meses)<input id="gp-mes" inputmode="decimal" value="' + esc(String(mesesDe(eq().dias) || 3).replace(".", ",")) + '"></label><label style="width:260px">Data da aprovação <span class="peq mudo">(deixe em branco: o PDF mostra “N dias após a aprovação”)</span><input type="date" id="gp-ini" value=""></label></div>' +
         '<div class="acoes"><button type="button" class="peq" id="gp-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="gp-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
@@ -904,7 +941,24 @@
       conferirCad();
       // forma de pagamento: condições calculadas pelo total (e os modelos que você salvou)
       // total do cliente: se vai atualizar um orçamento que já tem desconto ou imposto embutido, o cálculo do pagamento usa o total COM eles
-      function calcTot() { var upd = ex && (!$("#gp-upd", j.el) || $("#gp-upd", j.el).checked); return P.calcOrc(Object.assign({ desconto: 0 }, upd ? { desconto: ex.desconto || 0, impostos: ex.impostos || null } : {}, b0)); }
+      // impostos e valor final escolhidos aqui (começam pelo que o orçamento salvo já tem)
+      var imp0 = ex && ex.impostos ? ex.impostos : null;
+      $("#gp-imp", j.el).value = imp0 && imp0.modo ? imp0.modo : ""; $("#gp-imp-pct", j.el).value = imp0 && (Number(imp0.iss) || 0) + (Number(imp0.outros) || 0) > 0 ? String(r2((Number(imp0.iss) || 0) + (Number(imp0.outros) || 0))).replace(".", ",") : ""; $("#gp-final", j.el).value = imp0 && Number(imp0.final) > 0 ? String(imp0.final).replace(".", ",") : "";
+      function impNow() {
+        var modo = $("#gp-imp", j.el).value, pc = A.lerNumero($("#gp-imp-pct", j.el).value) || 0, fin = A.lerNumero($("#gp-final", j.el).value) || 0, base = imp0 || {}, iss = Number(base.iss) || 0, outros = Number(base.outros) || 0;
+        if (pc !== r2(iss + outros)) { iss = 0; outros = pc; }   // mudou a porcentagem: vira "outros impostos" (o ISS separado só vale se não mexer)
+        if (!modo && !(fin > 0)) return null;
+        return { modo: modo, final: fin > 0 ? r2(fin) : 0, mostrar: !!base.mostrar, municipio: base.municipio || "", iss: iss, outros: outros };
+      }
+      function calcTot() { var upd = ex && (!$("#gp-upd", j.el) || $("#gp-upd", j.el).checked); return P.calcOrc(Object.assign({ desconto: 0 }, upd ? { desconto: ex.desconto || 0 } : {}, b0, { impostos: impNow() })); }
+      function mostrarValor() {
+        var i2 = impNow(), upd = ex && (!$("#gp-upd", j.el) || $("#gp-upd", j.el).checked), base = Object.assign({ desconto: 0 }, upd ? { desconto: ex.desconto || 0 } : {}, b0);
+        var sem = P.calcOrc(Object.assign({}, base, { impostos: i2 ? Object.assign({}, i2, { final: 0 }) : null })), com = P.calcOrc(Object.assign({}, base, { impostos: i2 })), el3 = $("#gp-valor-msg", j.el);
+        $("#gp-imp-l", j.el).classList.toggle("oculto", !$("#gp-imp", j.el).value);
+        var d = r2(com.total - sem.total);
+        el3.innerHTML = "Valor " + (i2 && i2.modo ? "calculado com imposto" : "calculado") + ": <b>" + din(sem.total) + "</b>" + (i2 && i2.final > 0 ? " → valor final: <b>" + din(com.total) + '</b> (<span style="color:' + (d < 0 ? "var(--atencao,#b7791f)" : "var(--bom,#1b7f3b)") + '">' + (d < 0 ? "−" : "+") + " " + din(Math.abs(d)) + ")</span>" : "") +
+          (com.imposto > 0 ? '<br><span class="mudo">Imposto incluído: ' + din(com.imposto) + " · líquido da AGE: " + din(com.liq) + "</span>" : "");
+      }
       var tot = calcTot(), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el), linhas = [];
       function padraoLinhas() {
         var dur = Math.round((mesesDe(eq().dias) || 3) * 30);
@@ -935,7 +989,7 @@
         el2.innerHTML = ok ? "Soma: <b>100%</b> ✓" : '<span style="color:var(--critico,#b00020)">Soma: <b>' + String(sp).replace(".", ",") + "%</b> — " + (sp < 100 ? "faltam " + String(Math.round((100 - sp) * 100) / 100).replace(".", ",") + "%" : "passou " + String(Math.round((sp - 100) * 100) / 100).replace(".", ",") + "%") + "</span>";
       }
       function atualizar() {   // refaz o texto do PDF conforme a condição escolhida (manual não mexe)
-        tot = calcTot();
+        tot = calcTot(); mostrarValor();
         var k = cond.value, m = modeloDe(k), pct = ehPct(k);
         if (m && m.rows) { /* o modelo já carregou as etapas */ } 
         else if (m) { $("#gp-ent", j.el).value = String(m.ent).replace(".", ","); $("#gp-dia", j.el).value = String(m.dias); }
@@ -964,6 +1018,7 @@
       cond.onchange = recalc;
       ["gp-ent", "gp-dia", "gp-mes", "gp-ini"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", function () { var k = cond.value; if (k === "quin" || k === "pct" || modeloDe(k)) atualizar(); }); });
       if ($("#gp-upd", j.el)) $("#gp-upd", j.el).addEventListener("change", atualizar);
+      ["gp-imp", "gp-imp-pct", "gp-final"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", atualizar); $("#" + id, j.el).addEventListener("change", atualizar); });
       $("#gp-pct", j.el).addEventListener("input", function () { lerLinhas(); mostrarSoma(); if (ehPct(cond.value)) ta.value = P.textoCondicao("pct", tot, qv()); });
       $("#gp-pct-add", j.el).onclick = function () { lerLinhas(); var ult = linhas[linhas.length - 1] || { dias: 0 }; linhas.push({ rot: "Etapa " + (linhas.length + 1), pct: 0, dias: (Number(ult.dias) || 0) + 15 }); desenharLinhas(); atualizar(); };
       $("#gp-pct-fix", j.el).onclick = function () { lerLinhas(); var antes = linhas.slice(0, -1).reduce(function (t, r) { return t + (Number(r.pct) || 0); }, 0); linhas[linhas.length - 1].pct = Math.max(0, Math.round((100 - antes) * 100) / 100); desenharLinhas(); atualizar(); };
@@ -1006,7 +1061,7 @@
         var q = qv(), atualizarOrc = ex && $("#gp-upd", j.el) && $("#gp-upd", j.el).checked;
         estado.orc = estado.orc || {}; estado.orc.pg = { c: cond.value, e: q.ent, d: q.dias, m: q.meses, i: q.ini, rows: pctAtivo || (estado.orc.pg && estado.orc.pg.rows) ? linhas : undefined }; guardar();
         j.fechar();
-        abrirOrc(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }, prazoNovo ? { prazo: prazoNovo } : {}), atualizarOrc ? ex : null);
+        abrirOrc(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, impostos: impNow(), _acao: acao }, prazoNovo ? { prazo: prazoNovo } : {}), atualizarOrc ? ex : null);
       }
       $("#gp-comp", j.el).onclick = function () { ir("compartilhar"); };
       $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };

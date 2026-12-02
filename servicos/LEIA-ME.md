@@ -866,3 +866,12 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 ## 🧾 Imposto embutido: pagamento calculado sobre o total com imposto e linha opcional no PDF
 - No **Gerar PDF**, a forma de pagamento (50/50, entrada + parcelas ou etapas por %) agora é calculada sobre o **total que o cliente paga**, já com o **imposto embutido** e o **desconto** do orçamento que vai ser atualizado. Antes usava o valor sem imposto, e a soma das parcelas não batia com o total do PDF.
 - No bloco **Impostos** do orçamento, a opção **Mostrar no PDF quanto do total é imposto** acrescenta, logo abaixo do TOTAL, uma linha informativa: "Valor total com impostos incluídos (impostos: R$ X, cerca de Y% do total)". O total não muda. Sem a opção marcada, o cliente vê só o total, como antes.
+
+## 🎯 Incluir ou não os impostos e editar o valor final do orçamento
+- No **Gerar PDF** há o bloco **💲 Valor para o cliente**: **Impostos** (não incluir / incluir: somar o imposto ao valor dos itens / os valores já têm imposto), **Imposto (%)** e **Valor final (R$)**. Ele mostra na hora o valor calculado, o valor final com a diferença, o imposto incluído e o líquido da AGE. A forma de pagamento (50/50, entrada + parcelas, etapas por %) é calculada sobre o valor que o cliente vai pagar.
+- No **editor do orçamento** há o bloco **🎯 Valor final para o cliente** (opcional) e o botão **↺ Voltar ao valor calculado**.
+- **Como o valor final funciona:** o app ajusta o valor de cada item **na mesma proporção** para fechar exatamente no total digitado (a diferença de centavos do arredondamento vai para a mão de obra). O imposto, quando incluído, passa a ser a porcentagem do total final. O valor fica guardado dentro do bloco de impostos do orçamento (sem SQL novo).
+
+## 👷 Valor de cada funcionário por dia, semana, quinzena e mês (Calculadora › Custo da equipe)
+- No final do resumo da equipe, a tabela **📅 Valor de cada funcionário por período** mostra, para cada função/funcionário, o valor do **dia**, da **semana**, da **quinzena**, do **mês** e da **obra** (diária + transporte/alimentação × pessoas, sem encargos), e a soma da equipe. **Dias pagos por semana:** 7 (todos os dias corridos), 6 ou 5; a quinzena e o mês acompanham (ex.: 6 dias → quinzena de 13 dias e mês de 26). A escolha fica guardada na cotação.
+- **📋 Copiar para pagar a equipe** gera o texto pronto. Só você vê; não vai para o PDF do cliente.
