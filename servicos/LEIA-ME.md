@@ -875,3 +875,8 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 ## 👷 Valor de cada funcionário por dia, semana, quinzena e mês (Calculadora › Custo da equipe)
 - No final do resumo da equipe, a tabela **📅 Valor de cada funcionário por período** mostra, para cada função/funcionário, o valor do **dia**, da **semana**, da **quinzena**, do **mês** e da **obra** (diária + transporte/alimentação × pessoas, sem encargos), e a soma da equipe. **Dias pagos por semana:** 7 (todos os dias corridos), 6 ou 5; a quinzena e o mês acompanham (ex.: 6 dias → quinzena de 13 dias e mês de 26). A escolha fica guardada na cotação.
 - **📋 Copiar para pagar a equipe** gera o texto pronto. Só você vê; não vai para o PDF do cliente.
+
+## 💲 Impostos e valor final direto na lista da Calculadora
+- Na lista, logo acima de "Como o cliente vê o orçamento no PDF", o bloco **💲 Impostos e valor final** tem: **Impostos** (não incluir / incluir / os valores já têm imposto), **Imposto (%)** e **Valor final (R$)**, e mostra na hora o valor calculado, o valor final com a diferença, o imposto incluído e o líquido da AGE.
+- O que você escolhe aqui fica guardado na cotação e vale para o **📄 Criar orçamento** e para o **📤 Gerar PDF** (que já abre com essas escolhas e calcula o pagamento sobre o valor final). "Não incluir impostos" também vale: não volta ao imposto do orçamento salvo.
+- Nos campos de valor final, **"13.500"** vale 13.500 (ponto de milhar); "13.500,50" e "13500" também.

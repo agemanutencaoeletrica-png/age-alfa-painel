@@ -840,6 +840,7 @@
     }).join("") + '<div style="border-top:2px solid var(--borda);margin-top:8px;padding-top:8px"><div class="linha" style="justify-content:space-between"><span>' + (temMat ? "Mão de obra" : "Total pelo seu preço") + '</span><b id="cl-tot" style="font-size:' + (temMat ? "16" : "20") + 'px">' + din(t.seu) + "</b></div>" +
       (temMat ? '<div class="linha" style="justify-content:space-between"><span>Materiais</span><b id="cl-tmat" style="font-size:16px">' + din(t.mat) + '</b></div><div class="linha peq mudo" style="justify-content:space-between"><span>Custo dos materiais na loja · margem</span><span id="cl-tcusto">' + din(t.matCusto) + " · " + din(r2(t.mat - t.matCusto)) + '</span></div><div class="linha" style="justify-content:space-between"><span>Total geral</span><b id="cl-tgeral" style="font-size:20px">' + din(r2(t.seu + t.mat)) + "</b></div>" : "") +
       '<div class="linha peq mudo" style="justify-content:space-between"><span>Pela média da tabela' + (t.semMedia ? " (sem " + t.semMedia + " item(ns) sem preço)" : "") + '</span><span id="cl-tmed">' + din(t.media) + (t.media ? " (" + (dif >= 0 ? "+" : "") + A.numero(dif, 1) + "%)" : "") + "</span></div></div>" +
+      impHtml() +
       '<label style="display:block;margin-top:10px">Como o cliente vê o orçamento no PDF<select id="cl-visao"><option value="t_servicos">Só os serviços (sem valores) e o valor total — materiais não aparecem</option><option value="itens">Cada serviço com o seu valor</option><option value="total">Só mão de obra e o total (materiais por conta do cliente, lista à parte)</option></select></label><span class="peq mudo">Os materiais você acrescenta no orçamento (+ Material, 📋 Escolher da lista ou 📷 Ler nota da loja).</span>' +
       '<div class="acoes"><button class="prim" id="cl-pdf" title="Pede o nome do cliente e já gera o PDF para enviar">📤 Gerar PDF para o cliente</button><button id="cl-orc">📄 Criar orçamento com esta lista</button><button id="cl-copiar">📋 Copiar</button><button class="perigo" id="cl-limpar">🧹 Limpar lista</button></div></div>';
     function atualizarTotais() {
@@ -858,6 +859,7 @@
     if ($("#cl-margem", c)) $("#cl-margem", c).onclick = function () { margem(c); };
     if ($("#cl-custo", c)) $("#cl-custo", c).onclick = function () { estado.linhas.forEach(function (l) { if (l.tipo === "material" && Number(l.custo) > 0) l.valor = Number(l.custo); }); guardar(); lista(c); };
     $("#cl-visao", c).value = estado.visao || "t_servicos";
+    impLigar();
     $("#cl-visao", c).onchange = function () { estado.visao = this.value; guardarLocal(); };
     $("#cl-limpar", c).onclick = function () { if (A.confirmar("Limpar toda a lista da calculadora?")) { estado.linhas = []; guardar(); lista(c); } };
     $("#cl-copiar", c).onclick = function () { copiar(texto()); };
@@ -942,10 +944,10 @@
       // forma de pagamento: condições calculadas pelo total (e os modelos que você salvou)
       // total do cliente: se vai atualizar um orçamento que já tem desconto ou imposto embutido, o cálculo do pagamento usa o total COM eles
       // impostos e valor final escolhidos aqui (começam pelo que o orçamento salvo já tem)
-      var imp0 = ex && ex.impostos ? ex.impostos : null;
+      var imp0 = (estado.orc && estado.orc.impostos) || (ex && ex.impostos) || null;
       $("#gp-imp", j.el).value = imp0 && imp0.modo ? imp0.modo : ""; $("#gp-imp-pct", j.el).value = imp0 && (Number(imp0.iss) || 0) + (Number(imp0.outros) || 0) > 0 ? String(r2((Number(imp0.iss) || 0) + (Number(imp0.outros) || 0))).replace(".", ",") : ""; $("#gp-final", j.el).value = imp0 && Number(imp0.final) > 0 ? String(imp0.final).replace(".", ",") : "";
       function impNow() {
-        var modo = $("#gp-imp", j.el).value, pc = A.lerNumero($("#gp-imp-pct", j.el).value) || 0, fin = A.lerNumero($("#gp-final", j.el).value) || 0, base = imp0 || {}, iss = Number(base.iss) || 0, outros = Number(base.outros) || 0;
+        var modo = $("#gp-imp", j.el).value, pc = A.lerNumero($("#gp-imp-pct", j.el).value) || 0, fin = numDin($("#gp-final", j.el).value) || 0, base = imp0 || {}, iss = Number(base.iss) || 0, outros = Number(base.outros) || 0;
         if (pc !== r2(iss + outros)) { iss = 0; outros = pc; }   // mudou a porcentagem: vira "outros impostos" (o ISS separado só vale se não mexer)
         if (!modo && !(fin > 0)) return null;
         return { modo: modo, final: fin > 0 ? r2(fin) : 0, mostrar: !!base.mostrar, municipio: base.municipio || "", iss: iss, outros: outros };
@@ -1059,7 +1061,8 @@
         }
         estado.cliente = cli;
         var q = qv(), atualizarOrc = ex && $("#gp-upd", j.el) && $("#gp-upd", j.el).checked;
-        estado.orc = estado.orc || {}; estado.orc.pg = { c: cond.value, e: q.ent, d: q.dias, m: q.meses, i: q.ini, rows: pctAtivo || (estado.orc.pg && estado.orc.pg.rows) ? linhas : undefined }; guardar();
+        estado.orc = estado.orc || {}; estado.orc.impostos = impNow() || { modo: "", final: 0 };
+        estado.orc.pg = { c: cond.value, e: q.ent, d: q.dias, m: q.meses, i: q.ini, rows: pctAtivo || (estado.orc.pg && estado.orc.pg.rows) ? linhas : undefined }; guardar();
         j.fechar();
         abrirOrc(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, impostos: impNow(), _acao: acao }, prazoNovo ? { prazo: prazoNovo } : {}), atualizarOrc ? ex : null);
       }
@@ -1067,6 +1070,50 @@
       $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };
       $("#gp-zap", j.el).onclick = function () { ir("zap"); };
     };
+  }
+  // 💲 impostos e valor final na própria lista da Calculadora (vale para o orçamento e para o Gerar PDF)
+  function orcParaCalculo(imp) {
+    var ls = estado.linhas.filter(function (l) { return l.qtd > 0; });
+    return { desconto: 0, materiais_cliente: estado.visao !== "total", valores_cliente: estado.visao || "t_servicos", impostos: imp || null, itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", qtd: l.qtd, valor: l.valor }; }) };
+  }
+  // valor em reais digitado: "13.500" = 13500 (ponto de milhar), "13.500,50" e "13500" também valem
+  function numDin(t) { t = String(t || "").replace(/R\$|\s/g, ""); if (/,/.test(t)) return A.lerNumero(t); if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, "")); return A.lerNumero(t); }
+  // o orçamento desta cotação: o que ela já gerou ou, se ainda não está ligada, o mais recente do mesmo cliente
+  function exOrc() {
+    var lista = (P && P.S && P.S.orc) || [], id = estado.orc && estado.orc.orcId, ex = id ? lista.filter(function (o) { return o.id === id; })[0] : null;
+    if (ex) return ex;
+    var k = semAcento(estado.cliente || nomeCliente()).replace(/[^a-z0-9]/g, ""); if (!k) return null;
+    return lista.filter(function (o) { return semAcento(o.cliente).replace(/[^a-z0-9]/g, "") === k; }).sort(function (a, b) { return (b.numero || 0) - (a.numero || 0); })[0] || null;
+  }
+  function impAtual() { var ex = exOrc(); return (estado.orc && estado.orc.impostos) || (ex && ex.impostos) || null; }
+  function impHtml() {
+    if (!estado.linhas.length || !P || !P.calcOrc) return "";
+    var im = impAtual() || {}, pc = (Number(im.iss) || 0) + (Number(im.outros) || 0);
+    return '<details class="cartao" id="cl-imp-cx" style="margin-top:10px"' + (im.modo || Number(im.final) > 0 ? " open" : "") + '><summary><b>💲 Impostos e valor final</b> <span class="peq mudo">· opcional · o cliente vê só o total</span></summary>' +
+      '<div class="linha" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px"><label style="flex:2;min-width:230px">Impostos<select id="ci-modo"><option value=""' + (!im.modo ? " selected" : "") + '>Não incluir impostos no valor</option><option value="sem"' + (im.modo === "sem" ? " selected" : "") + '>Incluir: somar o imposto ao valor dos itens</option><option value="com"' + (im.modo === "com" ? " selected" : "") + '>Os valores dos itens já têm imposto</option></select></label>' +
+      '<label style="width:120px" id="ci-pct-l">Imposto (%)<input id="ci-pct" inputmode="decimal" value="' + esc(pc > 0 ? String(r2(pc)).replace(".", ",") : "") + '"></label><label style="width:190px">Valor final (R$)<input id="ci-final" inputmode="decimal" placeholder="opcional" value="' + esc(Number(im.final) > 0 ? String(im.final).replace(".", ",") : "") + '"></label></div>' +
+      '<div id="ci-msg" class="peq" style="margin-top:6px"></div><p class="peq mudo" style="margin:4px 0 0">O valor final ajusta o preço de cada item na mesma proporção para fechar no total que você escrever. Isso vale quando você criar o orçamento ou gerar o PDF.</p></details>';
+  }
+  function impLer() {
+    var modo = $("#ci-modo").value, pc = A.lerNumero($("#ci-pct").value) || 0, fin = numDin($("#ci-final").value) || 0, base = impAtual() || {}, iss = Number(base.iss) || 0, outros = Number(base.outros) || 0;
+    if (pc !== r2(iss + outros)) { iss = 0; outros = pc; }
+    if (!modo && !(fin > 0)) return null;
+    return { modo: modo, final: fin > 0 ? r2(fin) : 0, mostrar: !!base.mostrar, municipio: base.municipio || "", iss: iss, outros: outros };
+  }
+  function impMsg() {
+    var el = $("#ci-msg"); if (!el) return;
+    var i2 = impLer(), sem = P.calcOrc(orcParaCalculo(i2 ? Object.assign({}, i2, { final: 0 }) : null)), com = P.calcOrc(orcParaCalculo(i2)), d = r2(com.total - sem.total);
+    $("#ci-pct-l").classList.toggle("oculto", !$("#ci-modo").value);
+    el.innerHTML = "Valor " + (i2 && i2.modo ? "calculado com imposto" : "calculado") + ": <b>" + din(sem.total) + "</b>" + (i2 && i2.final > 0 ? " → valor final: <b>" + din(com.total) + "</b> (" + (d < 0 ? "−" : "+") + " " + din(Math.abs(d)) + ")" : "") +
+      (com.imposto > 0 ? '<br><span class="mudo">Imposto incluído: ' + din(com.imposto) + " · líquido da AGE: " + din(com.liq) + "</span>" : "");
+  }
+  function impLigar() {
+    if (!$("#ci-modo")) return;
+    impMsg();
+    ["ci-modo", "ci-pct", "ci-final"].forEach(function (id) {
+      var gravar = function () { estado.orc = estado.orc || {}; estado.orc.impostos = impLer() || { modo: "", final: 0 }; guardar(); impMsg(); };
+      $("#" + id).addEventListener("input", gravar); $("#" + id).addEventListener("change", gravar);
+    });
   }
   function texto() {
     var t = totais();
