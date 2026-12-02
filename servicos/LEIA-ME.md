@@ -860,6 +860,8 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - **Novos modelos de observação:** *Medição final: valor ajustado pela quantidade medida*; *tolerância de 5% e ajuste só acima disso*; *valor fechado (a medição não altera o valor)*; *Impostos: valor com nota fiscal e impostos incluídos* e *valor sem impostos (acrescidos na nota)*. Escolha o que vale para o orçamento; nada é aplicado sozinho.
 
 ## 🔁 Trocar um texto em todos os campos da cotação (Calculadora)
+- **Modelos de medição trocam o texto antigo:** ao escolher um modelo de *Medição* (ou *Valor fechado*), o app **retira** do texto a frase antiga “A medição final no local define as quantidades e o valor definitivo”, a frase de quantidades da planta e qualquer outro bloco de medição, e coloca a nova regra. Assim nunca ficam duas regras. Os outros modelos (clima, impostos, acesso) continuam sendo acrescentados.
+- **Aviso “Esta caixa está vazia, mas o orçamento já tem observações”:** quando a caixa da Calculadora está vazia e o orçamento do cliente já tem observações, o PDF usa as do orçamento. O botão **📥 Trazer para cá para editar** copia esse texto para a caixa, e o que você editar ali vai no PDF.
 - No cartão **📝 Observações do orçamento**: se os textos falam em **epóxi**, aparece um aviso com o botão **🔁 Trocar “tinta epóxi” por “tinta de demarcação viária”**, que troca de uma vez no **escopo, na vistoria, na solução e nas observações**.
 - O botão **🔁 Trocar um texto em todos os campos...** faz o mesmo para qualquer palavra ou frase (não diferencia maiúscula de minúscula). O orçamento criado ou atualizado já sai com o texto trocado.
 

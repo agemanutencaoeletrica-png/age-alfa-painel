@@ -66,6 +66,15 @@
     return guardar((cache || []).filter(function (x) { return x.id !== id; })).then(function () { return m; });
   }
 
+  // ao colocar um modelo de MEDIÇÃO, tira do texto as frases antigas sobre medição (a frase solta "A medição final no local define as
+  // quantidades e o valor definitivo", a de quantidades da planta e os outros blocos "Medição e valor:" / "Valor fechado:"), para não ficar duas regras
+  function limparMedicao(t) {
+    var ps = String(t || "").split(/\n{2,}/).filter(function (p) { return !/^\s*(Medição e valor:|Valor fechado:)/i.test(p); });
+    return ps.map(function (p) {
+      return p.replace(/\s*A medição final no local define as quantidades e o valor definitivo\.?/gi, "").replace(/\s*Quantidades levantadas na planta de implantação do condomínio\.?/gi, "").replace(/[ \t]{2,}/g, " ").trim();
+    }).filter(Boolean).join("\n\n");
+  }
+
   // monta "escolher modelo / salvar / apagar" dentro de `el`, ligado ao campo de texto `ta`
   function ligar(el, ta, ctx, op) {
     op = op || {};
@@ -82,6 +91,11 @@
     mod.onchange = function () {
       var m = lista().filter(function (x) { return x.id === mod.value; })[0]; if (!m) return;
       var atual = ta.value.trim();
+      if (/^p-med/.test(m.id) && atual) {
+        var lim = limparMedicao(atual), tem = lim.indexOf(m.texto) >= 0;
+        ta.value = tem ? lim : (lim ? lim + "\n\n" : "") + m.texto;
+        mudou(); A.avisar("📝 Modelo de medição colocado e as frases antigas de medição foram retiradas. Confira o texto.", "ok"); return;
+      }
       if (atual && atual !== m.texto) {
         // já tem texto: acrescenta ao final, ou troca
         if (A.confirmar("Já existe um texto nas observações.\n\nOK = ACRESCENTAR o modelo “" + m.titulo + "” no final do texto.\nCancelar = outras opções.")) ta.value = atual + "\n\n" + m.texto;

@@ -673,10 +673,23 @@
     var el = $("#cl-obs", c); if (!el || !window.AGE_OBS) return;
     var o0 = (estado.orc && estado.orc.observacoes) || "";
     el.innerHTML = '<details class="cartao" id="ob-cx"' + (String(o0).trim() ? " open" : "") + '><summary><b>📝 Observações do orçamento</b> <span class="peq mudo">· vão no PDF do cliente</span></summary>' +
-      '<div id="ob-aviso" style="margin-top:8px"></div><div id="ob-wid" style="margin-top:8px"></div><label>Texto das observações<textarea id="ob-txt" rows="7" maxlength="3000" placeholder="Ex.: prazo, clima, acesso ao local, condições..."></textarea></label>' +
+      '<div id="ob-aviso" style="margin-top:8px"></div><div id="ob-orc" style="margin-top:8px"></div><div id="ob-wid" style="margin-top:8px"></div><label>Texto das observações<textarea id="ob-txt" rows="7" maxlength="3000" placeholder="Ex.: prazo, clima, acesso ao local, condições..."></textarea></label>' +
       '<div class="acoes"><button type="button" class="peq" id="ob-troca">🔁 Trocar um texto em todos os campos...</button></div>' +
       '<p class="peq mudo" style="margin:4px 0 0">Escolha um modelo pronto (ou os seus) e edite para este cliente. Use 💾 para guardar o texto como modelo e usar em outros orçamentos. Quando você criar o orçamento, este texto já vai no campo Observações e aparece no PDF.</p></details>';
     function refazer() { laudoCartao(c); obsCartao(c); }
+    // se a cotação não tem observações mas o orçamento ligado a ela tem, o PDF usa as do orçamento: oferece trazê-las para esta caixa
+    function orcLigado() {
+      var l = (P.S && P.S.orc) || [], id = estado.orc && estado.orc.orcId, ex = id ? l.filter(function (o) { return o.id === id; })[0] : null;
+      if (ex) return ex;
+      var k = semAcento(estado.cliente || nomeCliente()).replace(/[^a-z0-9]/g, ""); if (!k) return null;
+      return l.filter(function (o) { return semAcento(o.cliente).replace(/[^a-z0-9]/g, "") === k; }).sort(function (a, b) { return (b.numero || 0) - (a.numero || 0); })[0] || null;
+    }
+    function avisoOrc() {
+      var box = $("#ob-orc", el), ex = !ta.value.trim() ? orcLigado() : null;
+      if (!ex || !String(ex.observacoes || "").trim()) { box.innerHTML = ""; return; }
+      box.innerHTML = '<div class="aviso">ℹ Esta caixa está vazia, mas o <b>orçamento nº ' + esc(String(ex.numero || "").padStart(4, "0")) + '</b> já tem observações salvas, e são elas que saem no PDF. <button type="button" class="peq prim" id="ob-trazer">📥 Trazer para cá para editar</button></div>';
+      $("#ob-trazer", el).onclick = function () { ta.value = ex.observacoes; gravarObs(); aviso(); avisoOrc(); A.avisar("📥 Observações do orçamento nº " + String(ex.numero || "").padStart(4, "0") + " trazidas. Edite aqui e gere o PDF.", "ok"); };
+    }
     function aviso() {
       var tem = textosDaCotacao().some(function (t) { return /ep[óo]xi/i.test(String(t || "")); }), av = $("#ob-aviso", el);
       av.innerHTML = tem ? '<div class="aviso">⚠ Os textos desta cotação falam em <b>epóxi</b>. Se a tinta é de <b>demarcação viária</b>, troque em todos os campos de uma vez (escopo, laudo e observações). <button type="button" class="peq prim" id="ob-epoxi">🔁 Trocar “tinta epóxi” por “tinta de demarcação viária”</button></div>' : "";
@@ -685,8 +698,8 @@
         A.avisar(n ? "🔁 " + n + " troca(s) feita(s): “tinta de demarcação viária”." : "Não achei “tinta epóxi” escrito assim. Use “Trocar outro texto”.", n ? "ok" : "erro");
       };
     }
-    aviso();
     var ta = $("#ob-txt", el); ta.value = o0;
+    aviso();
     function gravarObs() { estado.orc = estado.orc || {}; estado.orc.observacoes = ta.value.trim(); if (!estado.orc.observacoes) delete estado.orc.observacoes; guardar(); }
     ta.oninput = gravarObs;
     window.AGE_OBS.ligar($("#ob-wid", el), ta, P, { aoMudar: gravarObs });
@@ -696,7 +709,8 @@
       var n = trocarNosTextos(de, por); guardar(); refazer();
       A.avisar(n ? "🔁 " + n + " troca(s) feita(s)." : "Não achei “" + de + "” nos textos.", n ? "ok" : "erro");
     };
-    ta.addEventListener("input", function () { aviso(); });
+    ta.addEventListener("input", function () { aviso(); avisoOrc(); });
+    avisoOrc();
   }
 
   // ---- 📈 preço sugerido pela média das obras concluídas (aba Custo de obras) ----
