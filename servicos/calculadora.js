@@ -623,17 +623,44 @@
     $("#lz-limpar", el).onclick = function () { if (!A.confirmar("Limpar o texto do laudo desta cotação?")) return; vi.value = ""; so.value = ""; esq.value = ""; gravarLaudo(); mod.value = ""; };
   }
 
+  // 🔁 trocar uma palavra ou frase em todos os textos da cotação (escopo, vistoria, solução e observações)
+  function textosDaCotacao() { var o = estado.orc || {}, l = o.laudo || {}; return [l.escopo, l.vistoria, l.solucao, o.observacoes]; }
+  function trocarNosTextos(de, por) {
+    estado.orc = estado.orc || {}; var n = 0, rx = new RegExp(String(de).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    function tr(t) { return String(t || "").replace(rx, function () { n++; return por; }); }
+    var l = estado.orc.laudo; if (l) ["escopo", "vistoria", "solucao"].forEach(function (k) { if (l[k]) l[k] = tr(l[k]); });
+    if (estado.orc.observacoes) estado.orc.observacoes = tr(estado.orc.observacoes);
+    return n;
+  }
   // 📝 observações do orçamento (vão no PDF do cliente) com modelos salvos
   function obsCartao(c) {
     var el = $("#cl-obs", c); if (!el || !window.AGE_OBS) return;
     var o0 = (estado.orc && estado.orc.observacoes) || "";
     el.innerHTML = '<details class="cartao" id="ob-cx"' + (String(o0).trim() ? " open" : "") + '><summary><b>📝 Observações do orçamento</b> <span class="peq mudo">· vão no PDF do cliente</span></summary>' +
-      '<div id="ob-wid" style="margin-top:8px"></div><label>Texto das observações<textarea id="ob-txt" rows="7" maxlength="3000" placeholder="Ex.: prazo, clima, acesso ao local, condições..."></textarea></label>' +
+      '<div id="ob-aviso" style="margin-top:8px"></div><div id="ob-wid" style="margin-top:8px"></div><label>Texto das observações<textarea id="ob-txt" rows="7" maxlength="3000" placeholder="Ex.: prazo, clima, acesso ao local, condições..."></textarea></label>' +
+      '<div class="acoes"><button type="button" class="peq" id="ob-troca">🔁 Trocar um texto em todos os campos...</button></div>' +
       '<p class="peq mudo" style="margin:4px 0 0">Escolha um modelo pronto (ou os seus) e edite para este cliente. Use 💾 para guardar o texto como modelo e usar em outros orçamentos. Quando você criar o orçamento, este texto já vai no campo Observações e aparece no PDF.</p></details>';
+    function refazer() { laudoCartao(c); obsCartao(c); }
+    function aviso() {
+      var tem = textosDaCotacao().some(function (t) { return /ep[óo]xi/i.test(String(t || "")); }), av = $("#ob-aviso", el);
+      av.innerHTML = tem ? '<div class="aviso">⚠ Os textos desta cotação falam em <b>epóxi</b>. Se a tinta é de <b>demarcação viária</b>, troque em todos os campos de uma vez (escopo, laudo e observações). <button type="button" class="peq prim" id="ob-epoxi">🔁 Trocar “tinta epóxi” por “tinta de demarcação viária”</button></div>' : "";
+      if (tem) $("#ob-epoxi", el).onclick = function () {
+        var n = trocarNosTextos("tinta epóxi", "tinta de demarcação viária"); guardar(); refazer();
+        A.avisar(n ? "🔁 " + n + " troca(s) feita(s): “tinta de demarcação viária”." : "Não achei “tinta epóxi” escrito assim. Use “Trocar outro texto”.", n ? "ok" : "erro");
+      };
+    }
+    aviso();
     var ta = $("#ob-txt", el); ta.value = o0;
     function gravarObs() { estado.orc = estado.orc || {}; estado.orc.observacoes = ta.value.trim(); if (!estado.orc.observacoes) delete estado.orc.observacoes; guardar(); }
     ta.oninput = gravarObs;
     window.AGE_OBS.ligar($("#ob-wid", el), ta, P, { aoMudar: gravarObs });
+    $("#ob-troca", el).onclick = function () {
+      var de = window.prompt("Trocar qual texto? (em escopo, vistoria, solução e observações desta cotação)", ""); if (!de) return;
+      var por = window.prompt("Trocar “" + de + "” por:", ""); if (por === null) return;
+      var n = trocarNosTextos(de, por); guardar(); refazer();
+      A.avisar(n ? "🔁 " + n + " troca(s) feita(s)." : "Não achei “" + de + "” nos textos.", n ? "ok" : "erro");
+    };
+    ta.addEventListener("input", function () { aviso(); });
   }
 
   // ---- 📈 preço sugerido pela média das obras concluídas (aba Custo de obras) ----

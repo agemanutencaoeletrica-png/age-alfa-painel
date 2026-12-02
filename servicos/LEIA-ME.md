@@ -858,3 +858,7 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - **Data da aprovação em branco por padrão.** Sem data, o cronograma de pagamento (texto e tabela do PDF) mostra **"na aprovação"** e **"15 dias após a aprovação"**, **"30 dias após a aprovação"**... Preenchendo a data (quando o cliente aprovar), as datas reais aparecem. O app não lembra mais a data de uma vez para outra.
 - **Escopo editável na Calculadora:** o cartão de laudo ganhou o campo **Escopo (apresentação da proposta)**, que vai para o orçamento e para o PDF (antes só dava para mudar no editor, e a atualização do orçamento voltava o texto antigo).
 - **Novos modelos de observação:** *Medição final: valor ajustado pela quantidade medida*; *tolerância de 5% e ajuste só acima disso*; *valor fechado (a medição não altera o valor)*; *Impostos: valor com nota fiscal e impostos incluídos* e *valor sem impostos (acrescidos na nota)*. Escolha o que vale para o orçamento; nada é aplicado sozinho.
+
+## 🔁 Trocar um texto em todos os campos da cotação (Calculadora)
+- No cartão **📝 Observações do orçamento**: se os textos falam em **epóxi**, aparece um aviso com o botão **🔁 Trocar “tinta epóxi” por “tinta de demarcação viária”**, que troca de uma vez no **escopo, na vistoria, na solução e nas observações**.
+- O botão **🔁 Trocar um texto em todos os campos...** faz o mesmo para qualquer palavra ou frase (não diferencia maiúscula de minúscula). O orçamento criado ou atualizado já sai com o texto trocado.
