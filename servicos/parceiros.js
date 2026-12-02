@@ -8,7 +8,7 @@
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var P = null;
   var filtro = { busca: "", tipo: "" }, marcados = {};
-  var TIPOS = ["Eletricista", "Pintor", "Engenheiro / Arquiteto", "TI e câmeras", "Fornecedor", "Cliente parceiro", "Outro"];
+  var TIPOS = ["Eletricista", "Pintor", "Engenheiro / Arquiteto", "TI e câmeras", "Fornecedor", "Cliente parceiro", "Sócio", "Outro"];
 
   function nm(t) { return P && P.nomeProprio ? P.nomeProprio(t, true) : String(t || ""); }
   function ob(t) { return P && P.maiusculaInicial ? P.maiusculaInicial(t, true) : String(t || ""); }
@@ -192,7 +192,8 @@
   }
 
   // ---------------- cadastro ----------------
-  function editar(p) {
+  // depois (opcional): função chamada com o parceiro salvo (usada pelo orçamento, que não tem a lista de parceiros na tela)
+  function editar(p, depois) {
     var novo = !p.id;
     var j = A.janela('<datalist id="pa-dl">' + tiposUsados().map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + "</datalist>" +
       '<label for="pa-cnpj">CNPJ (opcional: preenche o resto sozinho)</label><input id="pa-cnpj" inputmode="numeric" maxlength="20" placeholder="00.000.000/0000-00" autocomplete="off"><div id="pa-auto" class="peq mudo" aria-live="polite"></div>' +
@@ -240,7 +241,7 @@
       if (igual && !A.confirmar("Já existe o parceiro “" + igual.nome + "” com este CNPJ, WhatsApp ou e-mail. Salvar mesmo assim?")) return;
       var b = this; A.ocupado(b, true, "Salvando...");
       var pr = novo ? P.q(P.sb.from("parceiros").insert(d).select().single()) : P.q(P.sb.from("parceiros").update(d).eq("id", p.id).select().single());
-      pr.then(function (n) { guardarTipo(n.tipo); P.trocar(P.S.parceiros, n); P.S.parceiros.sort(function (x, y) { return semAcento(x.nome).localeCompare(semAcento(y.nome), "pt-BR"); }); j.fechar(); listar(); A.avisar("🤝 Parceiro salvo", "ok"); })
+      pr.then(function (n) { guardarTipo(n.tipo); P.trocar(P.S.parceiros, n); P.S.parceiros.sort(function (x, y) { return semAcento(x.nome).localeCompare(semAcento(y.nome), "pt-BR"); }); j.fechar(); if (depois) depois(n); else listar(); A.avisar("🤝 Parceiro salvo", "ok"); })
         .catch(function (e) {
           A.ocupado(b, false);
           if (/cnpj/i.test(String(e && (e.message || e)))) { A.avisar("Rode o supabase.sql atualizado no Supabase (coluna cnpj do parceiro) para guardar o CNPJ.", "erro"); return; }
@@ -320,5 +321,5 @@
     pintar(); acoes();
   }
 
-  window.AGE_PARC = { ver: ver };
+  window.AGE_PARC = { ver: ver, novo: function (ctx, depois, inicial) { P = ctx; editar(Object.assign({ ativo: true }, inicial || {}), depois); } };
 })();
