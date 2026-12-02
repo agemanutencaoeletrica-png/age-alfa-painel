@@ -41,14 +41,33 @@
   // ---------- obra / cliente ----------
   function chaveDe(x) { var o = x && x.obra_id ? P.porId(P.S.obras, x.obra_id) : null; if (o) return "o:" + o.id; var n = norm(x && x.destino); return n ? "d:" + n : ""; }
   function rotuloDe(x) { var o = x && x.obra_id ? P.porId(P.S.obras, x.obra_id) : null; return o ? o.cliente : (x && x.destino) || ""; }
-  // serviço sugerido para a obra: pelo orçamento do mesmo cliente; senão, pela área do material mais comprado; senão "outros"
+  // serviço pelo TEXTO lido da nota (descrição do serviço, itens, tipo): palavras do nome da linha de serviço e sinônimos das linhas padrão
+  var SIN = {
+    eletrica: ["eletric", "eletrica", "fiacao", "cabo", "fio ", "disjuntor", "tomada", "interruptor", "quadro de", "luminaria", "iluminacao", "lampada", "led", "spot", "conduite", "eletroduto", "reator", "sensor", "cftv", "camera", "portao", "interfone", "porteiro", "motor", "cerca", "aterramento", "spda", "subestacao", "painel"],
+    pintura: ["pintur", "tinta", "demarcacao", "viaria", "verniz", "esmalte", "selador", "massa corrida", "massa acrilica", "rolo", "trincha", "fita crepe", "thinner", "solvente", "textura", "grafiato", "epoxi", "lixa", "fachada", "microesfera", "micro esfera", "hachur"]
+  };
+  function porTexto(t) {
+    t = " " + norm(t) + " "; if (t.trim() === "") return null;
+    var melhor = null, mp = 0;
+    cfg.servicos.forEach(function (sv) {
+      var ks = (SIN[sv.id] || []).slice(); norm(sv.nome).split(" ").forEach(function (w) { if (w.length >= 4 && ["servico", "servicos", "outros", "geral"].indexOf(w) < 0) ks.push(w); });
+      var pt = 0; ks.forEach(function (k) { if (t.indexOf(k) >= 0) pt++; });
+      if (pt > mp) { mp = pt; melhor = sv.id; }
+    });
+    return melhor;
+  }
+  function textoCompra(c) { return [c.descricao, c.tipo_servico, c.categoria].concat((c.itens || []).map(function (i) { return i.item; })).join(" "); }
+  function servicoCompra(c) { return (c.area === "eletrica" || c.area === "pintura") && servico(c.area) ? c.area : porTexto(textoCompra(c)); }
+  // serviço sugerido para a obra: pelo conteúdo das notas (serviço descrito na nota de serviço e itens das notas de compra, pesados pelo valor);
+  // sem pista nas notas, pelo orçamento do mesmo cliente; senão "outros"
   function sugerido(chave, rotulo, compras) {
+    var pt = {}, soma = function (id, v) { if (id) pt[id] = (pt[id] || 0) + (Number(v) || 0); };
+    (P.S.receitas || []).forEach(function (n) { if (chaveDe(n) === chave) soma(porTexto(n.descricao), n.valor); });
+    compras.forEach(function (c) { if (chaveDe(c) === chave && c.tipo !== "despesa") soma(servicoCompra(c), c.valor); });
+    var m = null; Object.keys(pt).forEach(function (id) { if (!m || pt[id] > pt[m]) m = id; });
+    if (m) return m;
     var n = norm(rotulo), o = n ? (P.S.orc || []).filter(function (x) { return norm(x.cliente) === n && (x.categoria === "eletrica" || x.categoria === "pintura"); })[0] : null;
-    if (o && servico(o.categoria)) return o.categoria;
-    var t = { eletrica: 0, pintura: 0 };
-    compras.forEach(function (c) { if (chaveDe(c) === chave && t[c.area] !== undefined) t[c.area] += Number(c.valor) || 0; });
-    var m = t.eletrica >= t.pintura ? "eletrica" : "pintura";
-    return t[m] > 0 && servico(m) ? m : outrosId();
+    return o && servico(o.categoria) ? o.categoria : outrosId();
   }
   function servicoDaObra(chave, rotulo, compras) { var m = cfg.classe[chave]; return m && servico(m) ? m : sugerido(chave, rotulo, compras); }
 
@@ -69,11 +88,11 @@
     (P.S.receitas || []).forEach(function (n) {
       if (!n.recebido || !n.recebido_em) return; var d = String(n.recebido_em).slice(0, 10); if (!emJ(d)) return;
       var v = Number(n.valor_recebido) || Number(n.valor) || 0, das = window.AGE_FAT && window.AGE_FAT.dasDaNota ? window.AGE_FAT.dasDaNota(n) : 0;
-      movs.push({ t: "entrada", v: v, d: d, ch: chaveDe(n), rot: rotuloDe(n), das: das, desc: "Nota " + (n.numero_nota || "s/ nº") + " · " + (n.cliente || "") });
+      movs.push({ t: "entrada", v: v, d: d, ch: chaveDe(n), rot: rotuloDe(n), das: das, sv: porTexto(n.descricao), desc: "Nota " + (n.numero_nota || "s/ nº") + " · " + (n.cliente || "") });
     });
     compras.forEach(function (c) {
       if (c.pago === false || !emJ(c.comprado_em)) return;
-      movs.push({ t: c.tipo === "despesa" ? "despesa" : "material", v: Number(c.valor) || 0, d: c.comprado_em, ch: chaveDe(c), rot: rotuloDe(c), area: c.area, desc: (c.fornecedor || "Compra") + (c.descricao ? " · " + c.descricao : "") });
+      movs.push({ t: c.tipo === "despesa" ? "despesa" : "material", v: Number(c.valor) || 0, d: c.comprado_em, ch: chaveDe(c), rot: rotuloDe(c), sv: c.tipo === "despesa" ? null : servicoCompra(c), desc: (c.fornecedor || "Compra") + (c.descricao ? " · " + c.descricao : "") });
     });
     (P.S.pag || []).forEach(function (p) {
       var d = dia(p.pago_em); if (!emJ(d)) return;
@@ -85,7 +104,7 @@
     var porObra = {}; Object.keys(rots).forEach(function (k) { porObra[k] = k === "-" ? outrosId() : servicoDaObra(k, rots[k], compras); });
     movs.forEach(function (m) {
       var k = m.ch || "-", man = k !== "-" && cfg.classe[k] && servico(cfg.classe[k]);
-      m.s = man ? cfg.classe[k] : (m.t === "material" && (m.area === "eletrica" || m.area === "pintura") && servico(m.area) ? m.area : porObra[k]);
+      m.s = man ? cfg.classe[k] : ((m.t === "material" || m.t === "entrada") && m.sv ? m.sv : porObra[k]);
       m.k = k; m.rot = rots[k];
     });
     var linhas = {}; cfg.servicos.forEach(function (s) { linhas[s.id] = { s: s, e: 0, mat: 0, eq: 0, desp: 0, das: 0, obras: {} }; });
@@ -156,6 +175,7 @@
     var cs = function (v) { return '<td class="num"' + (v < 0 ? ' style="color:var(--critico)"' : "") + ">" + din(v) + "</td>"; };
     c.innerHTML = '<div class="cab-secao"><h2>📊 Caixa por serviço</h2><span><button id="cx-serv" title="Acrescentar, renomear ou tirar linhas de serviço">⚙ Serviços</button> <button class="prim" id="cx-pdf">📄 PDF do relatório</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">O caixa da empresa separado por linha de serviço: o que <b>entrou</b> (notas recebidas), o que <b>saiu</b> (material, equipe e despesas) e o que <b>sobrou</b>. Escolha uma <b>obra</b> para o relatório de fim de obra.</p>' +
+      '<div class="cartao peq" style="padding:10px"><b>De onde vêm os números:</b> tudo é lido das notas e comprovantes que você já coloca no app, sem digitar de novo. <b>Entrou</b>: foto, PDF ou XML da nota de serviço. <b>Material e despesas</b>: foto ou PDF da nota de compra. <b>Equipe</b>: comprovante do Pix. O serviço de cada obra sai do que está escrito nas notas (serviço descrito e itens).<div class="acoes" style="margin-top:6px"><button type="button" class="peq" data-ir="faturamento">📷 Nota de serviço (entrada)</button> <button type="button" class="peq" data-ir="compras">🧾 Nota de compra (saída)</button> <button type="button" class="peq" data-ir="pagamentos">💰 Comprovante da equipe</button></div></div>' +
       '<div class="filtros"><select id="cx-obra" aria-label="Obra"><option value="">Todas as obras</option>' + obras.map(function (o) { return '<option value="' + esc(o.k) + '"' + (o.k === filtro.obra ? " selected" : "") + ">" + esc(o.nome) + "</option>"; }).join("") + "</select>" +
       (filtro.obra ? "" : '<select id="cx-per" aria-label="Período">' + [["mes", "Este mês"], ["mespassado", "Mês passado"], ["ano", "Este ano"], ["tudo", "Tudo"], ["datas", "Escolher datas"]].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === filtro.periodo ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select>" +
         (filtro.periodo === "datas" ? ' <input type="date" id="cx-de" value="' + esc(filtro.de) + '" aria-label="De"> <input type="date" id="cx-ate" value="' + esc(filtro.ate) + '" aria-label="Até">' : "")) + "</div>" +
@@ -179,6 +199,7 @@
       }).join("") +
       '<h3 style="margin:14px 0 4px">Em qual serviço cada obra entra</h3><div id="cx-cls"></div>';
     classificacao($("#cx-cls", c), c, m);
+    $$("[data-ir]", c).forEach(function (b) { b.onclick = function () { location.hash = b.dataset.ir; }; });
     $("#cx-obra", c).onchange = function () { filtro.obra = this.value; desenhar(c); };
     if ($("#cx-per", c)) $("#cx-per", c).onchange = function () { filtro.periodo = this.value; desenhar(c); };
     if ($("#cx-de", c)) { $("#cx-de", c).onchange = function () { filtro.de = this.value; desenhar(c); }; $("#cx-ate", c).onchange = function () { filtro.ate = this.value; desenhar(c); }; }
@@ -188,7 +209,7 @@
   function classificacao(box, c, m) {
     var ks = Object.keys(m.porObra).filter(function (k) { return k !== "-"; });
     if (!ks.length) { box.innerHTML = '<div class="cartao vazio">Nenhuma obra com movimento neste período.</div>'; return; }
-    box.innerHTML = '<p class="peq mudo">O app sugere sozinho (pelo orçamento ou pela área do material). Troque aqui se estiver diferente: vale para <b>todo o caixa</b> daquela obra.</p><div class="tabela-caixa"><table><tbody>' +
+    box.innerHTML = '<p class="peq mudo">O app sugere sozinho pelo <b>que está escrito nas notas</b> (serviço da nota de serviço e itens das notas de compra). Troque aqui se estiver diferente: vale para <b>todo o caixa</b> daquela obra.</p><div class="tabela-caixa"><table><tbody>' +
       ks.map(function (k) {
         var man = cfg.classe[k] && servico(cfg.classe[k]) ? cfg.classe[k] : "";
         return "<tr><td>" + esc(m.rots[k]) + '</td><td><select data-cl="' + esc(k) + '"><option value="">Automático (' + esc(servico(m.porObra[k]).nome) + ")</option>" + cfg.servicos.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === man ? " selected" : "") + ">" + esc((s.icone || "") + " " + s.nome) + "</option>"; }).join("") + "</select></td></tr>";
