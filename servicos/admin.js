@@ -2761,6 +2761,7 @@
       $("#eo2-cat", el).value = M.categoria || ""; $("#eo2-desc", el).value = M.desconto ? reais2(M.desconto) : "";
       $("#eo2-val", el).value = M.validade_dias || 15; $("#eo2-pag", el).value = M.pagamento || ""; $("#eo2-prazo", el).value = M.prazo || "";
       $("#eo2-obs", el).value = M.observacoes || ""; $("#eo2-st", el).value = M.status;
+      if (window.AGE_CLI && window.AGE_CLI.ligarBusca) window.AGE_CLI.ligarBusca(P, { nome: $("#eo2-cli", el), tel: $("#eo2-tel", el), email: $("#eo2-email", el), end: $("#eo2-end", el), doc: $("#eo2-doc", el) });
       if (window.AGE_OBS && $("#eo2-obs-mod", el)) window.AGE_OBS.ligar($("#eo2-obs-mod", el), $("#eo2-obs", el), P);
       if (window.AGE_PRAZO && $("#eo2-prazo-reg", el)) window.AGE_PRAZO.ligar($("#eo2-prazo-reg", el), P, {
         obter: function () { lerCampos(); return M.id ? Promise.resolve(M.id) : salvar().then(function (n) { return n.id; }); },

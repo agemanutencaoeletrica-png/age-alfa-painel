@@ -812,3 +812,7 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - O nome do cliente vem sugerido do nome da cotação ("Condomínio Orion – repintura..." → "Condomínio Orion").
 - **⏱ Prazo e prorrogações** (editor do orçamento): data de início, duração (vem do Prazo de execução), **término previsto** (conta o dia de início) e histórico de prorrogações com dias, data, motivo e data/hora do registro. O **término atual** soma as prorrogações. **📝 Colocar no PDF** escreve o prazo e as prorrogações nas Observações (aparece no PDF; clicar de novo atualiza, sem duplicar). Fica no banco (`app_config`, chave `prazo_<id do orçamento>`).
 - Sem SQL novo: usa a tabela `app_config` da aba Configurações.
+
+## 🔎 Buscar o cliente da aba Clientes ao preencher orçamentos
+- No **Gerar PDF para o cliente** (Calculadora) e no **editor de orçamento**, ao escrever ou escolher o nome na lista, o app traz **telefone, e-mail, endereço e CPF/CNPJ** do cliente (de obras, serviços, orçamentos e fichas da aba Clientes).
+- Só preenche os campos que estiverem **vazios**: nunca troca o que você já escreveu. Clientes escondidos na aba Clientes não aparecem. O Gerar PDF ganhou o campo **CPF ou CNPJ** (opcional), que vai para o orçamento.

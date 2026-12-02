@@ -768,8 +768,9 @@
       var b0 = baseOrc(); if (!b0) return;
       var o0 = estado.orc || {};
       var j = A.janela('<p class="mudo peq">Preencha para quem é o orçamento. O app salva o orçamento e gera o PDF com os serviços, o prazo e as observações desta cotação.</p>' +
-        '<label>Cliente (nome ou condomínio)<input id="gp-cli" maxlength="120" value="' + esc(estado.cliente || nomeCliente()) + '"></label>' +
+        '<label>Cliente (nome ou condomínio) <span class="peq mudo">· escreva para buscar na aba Clientes</span><input id="gp-cli" maxlength="120" value="' + esc(estado.cliente || nomeCliente()) + '"></label>' +
         '<label>WhatsApp do cliente<input id="gp-tel" inputmode="tel" maxlength="30" placeholder="(31) 99999-9999"></label>' +
+        '<label>CPF ou CNPJ do cliente <span class="peq mudo">(opcional)</span><input id="gp-doc" inputmode="numeric" maxlength="20" data-sem-correcao></label>' +
         '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao></label>' +
         '<label>Endereço da obra<input id="gp-end" maxlength="200"></label>' +
         '<label>Forma de pagamento <span class="peq mudo">(o app calcula a porcentagem e o valor)</span><select id="gp-cond"></select></label>' +
@@ -778,6 +779,7 @@
         '<label>Texto que vai no PDF <span class="peq mudo">(pode editar)</span><textarea id="gp-pag" rows="3" maxlength="300"></textarea></label>' +
         '<div class="acoes" style="flex-direction:column"><button class="prim" id="gp-comp">📤 Enviar PDF (WhatsApp, e-mail...)</button><button id="gp-baixar">📄 Baixar PDF</button><button id="gp-zap" class="zap">📲 Mandar pelo WhatsApp do cliente</button></div>' +
         '<p class="peq mudo">Depois de gerar, o orçamento fica salvo na aba Orçamentos e você pode ajustar qualquer coisa nele.</p>', { titulo: "Gerar PDF para o cliente" });
+      if (window.AGE_CLI && window.AGE_CLI.ligarBusca) window.AGE_CLI.ligarBusca(P, { nome: $("#gp-cli", j.el), tel: $("#gp-tel", j.el), email: $("#gp-email", j.el), end: $("#gp-end", j.el), doc: $("#gp-doc", j.el) });
       // forma de pagamento: condições calculadas pelo total (e os modelos que você salvou)
       var tot = P.calcOrc(Object.assign({ desconto: 0 }, b0)), cond = $("#gp-cond", j.el), ta = $("#gp-pag", j.el);
       function opcoes(sel) {
@@ -813,11 +815,11 @@
       function ir(acao) {
         var cli = $("#gp-cli", j.el).value.replace(/\s+/g, " ").trim();
         if (!cli) { A.avisar("Escreva o nome do cliente.", "erro"); return; }
-        var tel = $("#gp-tel", j.el).value.trim(), email = $("#gp-email", j.el).value.trim(), end = $("#gp-end", j.el).value.trim(), pag = $("#gp-pag", j.el).value.trim();
+        var tel = $("#gp-tel", j.el).value.trim(), email = $("#gp-email", j.el).value.trim(), end = $("#gp-end", j.el).value.trim(), pag = $("#gp-pag", j.el).value.trim(), doc = A.soDigitos($("#gp-doc", j.el).value);
         if (acao === "zap" && A.soDigitos(tel).length < 10) { A.avisar("Informe o WhatsApp do cliente com DDD.", "erro"); return; }
         estado.cliente = cli;
         j.fechar();
-        P.novoOrcamento(Object.assign({}, b0, { cliente: cli, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }));
+        P.novoOrcamento(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }));
       }
       $("#gp-comp", j.el).onclick = function () { ir("compartilhar"); };
       $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };
