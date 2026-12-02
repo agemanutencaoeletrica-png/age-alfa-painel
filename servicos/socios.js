@@ -99,7 +99,8 @@
   }
 
   // ---------------- cadastro do sócio ----------------
-  function editarSocio(s) {
+  // depois (opcional): chamada com o sócio salvo (usada pelo orçamento)
+  function editarSocio(s, depois) {
     var novo = !s.id;
     var j = A.janela('<label for="so-nome">Nome *</label><input id="so-nome" maxlength="160" autocomplete="off">' +
       '<div class="duas"><div><label for="so-doc">CPF</label><input id="so-doc" inputmode="numeric" maxlength="20" placeholder="000.000.000-00"></div><div><label for="so-pc">Parte do sócio nos serviços fechados (%)</label><input id="so-pc" inputmode="decimal" placeholder="Ex.: 30"></div></div>' +
@@ -126,7 +127,7 @@
       if (d.percentual < 0 || d.percentual > 100) { A.avisar("A parte do sócio tem de ficar entre 0 e 100%.", "erro"); return; }
       var b = this; A.ocupado(b, true, "Salvando...");
       P.q(novo ? P.sb.from("socios").insert(d).select().single() : P.sb.from("socios").update(d).eq("id", s.id).select().single()).then(function (n) {
-        P.trocar(P.S.socios, n); j.fechar(); desenhar(); A.avisar("👔 Sócio salvo", "ok");
+        P.trocar(P.S.socios, n); j.fechar(); desenhar(); if (depois) depois(n); A.avisar("👔 Sócio salvo", "ok");
       }).catch(function (e) { A.ocupado(b, false); P.falhou(e); });
     };
     setTimeout(function () { $("#so-nome", el).focus(); }, 50);
@@ -264,5 +265,14 @@
     });
   }
 
-  window.AGE_SOC = { usar: function (ctx) { P = ctx; }, ver: ver, achar: achar, funcionarioDe: funcionarioDe, totais: totais, lista: lista, repassesDe: repassesDe };
+  // lança (ou atualiza) o serviço fechado deste orçamento para o sócio; valor = base do lucro. Devolve o registro salvo.
+  function lancarOrcamento(ctx, socioId, orc, valor) {
+    P = ctx; var chave = "Orçamento nº " + String(orc.numero || "").padStart(4, "0");
+    var atual = ((P.S.socServ) || []).filter(function (x) { return x.socio_id === socioId && String(x.descricao || "").indexOf(chave) === 0; })[0];
+    var d = { socio_id: socioId, data: A.isoLocal(new Date()), valor: valor, cliente: orc.cliente || null, descricao: chave + (orc.cliente ? " — " + orc.cliente : ""), percentual: null, receita_id: null };
+    if (atual) { delete d.data; return P.q(P.sb.from("socio_servicos").update(d).eq("id", atual.id).select().single()).then(function (n) { P.trocar(P.S.socServ, n); return { n: n, atualizou: true }; }); }
+    return P.q(P.sb.from("socio_servicos").insert(d).select().single()).then(function (n) { P.S.socServ = P.S.socServ || []; P.trocar(P.S.socServ, n); return { n: n, atualizou: false }; });
+  }
+  function doOrcamento(socioId, orc) { return ((P && P.S.socServ) || []).filter(function (x) { return x.socio_id === socioId && String(x.descricao || "").indexOf("Orçamento nº " + String(orc.numero || "").padStart(4, "0")) === 0; })[0] || null; }
+  window.AGE_SOC = { novo: function (ctx, depois, inicial) { P = ctx; editarSocio(Object.assign({ ativo: true }, inicial || {}), depois); }, lancarOrcamento: lancarOrcamento, doOrcamento: doOrcamento, parte: function (sv, s) { return parte(sv, s); }, usar: function (ctx) { P = ctx; }, ver: ver, achar: achar, funcionarioDe: funcionarioDe, totais: totais, lista: lista, repassesDe: repassesDe };
 })();

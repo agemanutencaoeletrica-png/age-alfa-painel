@@ -2850,7 +2850,7 @@
       var montarParc = function () {
         if (secParc) { secParc.atualizar && secParc.atualizar(); return; }
         secParc = window.AGE_PARCSERV.secaoOrcamento($("#eo2-parc", el), { P: P, orc: function () { return M; },
-          garantirSalvo: function () { lerCampos(); return M.id ? Promise.resolve(M) : salvar(true); }, maoObraCliente: function () { lerCampos(); return calcOrc(M).serv; } });
+          garantirSalvo: function () { lerCampos(); return M.id ? Promise.resolve(M) : salvar(true); }, maoObraCliente: function () { lerCampos(); return calcOrc(M).serv; }, liquido: function () { lerCampos(); return calcOrc(M).liq; } });
       };
       cx.addEventListener("toggle", function () { if (cx.open) montarParc(); });
       if (M.id && (S.parcServ || []).some(function (s) { return s.orcamento_id === M.id; })) { cx.open = true; montarParc(); }
