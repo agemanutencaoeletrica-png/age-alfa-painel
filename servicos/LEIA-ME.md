@@ -886,8 +886,8 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 
 - O campo **Valor final** (na lista da Calculadora e no Gerar PDF) aparece e fica formatado com ponto de milhar e vírgula (ex.: 115.558,88), ao abrir e ao sair do campo.
 
-## 📊 Caixa por serviço (`caixa-servicos.js`)
-- Aba **📊 Caixa por serviço**: o caixa da empresa **separado por linha de serviço** (começa com ⚡ Elétrica, 🖌️ Pintura e 📦 Outros). Você cria, renomeia ou tira linhas em **⚙ Serviços** (ex.: Portão eletrônico, Câmeras, Ar-condicionado).
+## 📊 Caixa da empresa, por linha de serviço (`caixa-servicos.js`)
+- Aba **📊 Caixa da empresa**: o caixa **separado por linha de serviço** (começa com ⚡ Elétrica, 🖌️ Pintura e 📦 Outros). Você cria, renomeia ou tira linhas em **⚙ Serviços** (ex.: Portão eletrônico, Câmeras, Ar-condicionado).
 - **De onde vêm os números (nada é digitado de novo):** *Entrou* = notas de serviço **recebidas** (💼); *Material* e *Despesas* = compras **pagas** (🧾); *Equipe* = pagamentos (💰). *Sobrou* = entrou − material − equipe − despesas. Notas ainda **a receber** aparecem num aviso e não entram no caixa. Repasses a sócios (👔) aparecem à parte e dão o **Saldo do caixa** (só na visão da empresa).
 - **Qual serviço de cada obra:** o app lê o **texto das notas**: o serviço descrito na nota de serviço (ex.: “sinalização viária com tinta” → Pintura; “quadro de distribuição e disjuntores” → Elétrica) e os itens/área das notas de compra. Vale o que pesa mais em dinheiro. Sem pista nas notas, usa o orçamento do mesmo cliente. Linhas que você cria entram pelas palavras do nome (ex.: “Portão eletrônico”). Botões na própria aba levam para lançar a nota de serviço, a nota de compra e o comprovante da equipe. Na seção **Em qual serviço cada obra entra** você troca, e vale para todo o caixa da obra. A escolha fica salva (tabela `app_config`, chaves `caixa_servicos` e `caixa_class`).
 - **Período:** este mês, mês passado, este ano, tudo ou datas escolhidas.
