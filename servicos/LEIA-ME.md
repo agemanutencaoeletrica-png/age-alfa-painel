@@ -885,3 +885,12 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - Nos campos de valor final, **"13.500"** vale 13.500 (ponto de milhar); "13.500,50" e "13500" também.
 
 - O campo **Valor final** (na lista da Calculadora e no Gerar PDF) aparece e fica formatado com ponto de milhar e vírgula (ex.: 115.558,88), ao abrir e ao sair do campo.
+
+## 📊 Caixa por serviço (`caixa-servicos.js`)
+- Aba **📊 Caixa por serviço**: o caixa da empresa **separado por linha de serviço** (começa com ⚡ Elétrica, 🖌️ Pintura e 📦 Outros). Você cria, renomeia ou tira linhas em **⚙ Serviços** (ex.: Portão eletrônico, Câmeras, Ar-condicionado).
+- **De onde vêm os números (nada é digitado de novo):** *Entrou* = notas de serviço **recebidas** (💼); *Material* e *Despesas* = compras **pagas** (🧾); *Equipe* = pagamentos (💰). *Sobrou* = entrou − material − equipe − despesas. Notas ainda **a receber** aparecem num aviso e não entram no caixa. Repasses a sócios (👔) aparecem à parte e dão o **Saldo do caixa** (só na visão da empresa).
+- **Qual serviço de cada obra:** o app sugere sozinho (pelo orçamento do mesmo cliente ou pela área dos materiais). Na seção **Em qual serviço cada obra entra** você troca, e vale para todo o caixa da obra. A escolha fica salva (tabela `app_config`, chaves `caixa_servicos` e `caixa_class`).
+- **Período:** este mês, mês passado, este ano, tudo ou datas escolhidas.
+- **Relatório de fim de obra:** escolha a **obra** no primeiro filtro. Mostra tudo que entrou e saiu daquela obra, por tipo, com gráficos. O botão **📄 PDF do relatório** baixa o PDF com resumo, tabela por serviço, gráfico de barras e a lista dos movimentos da obra.
+- **Gráficos:** barras (entrou, gastou e sobrou por serviço), rosca (para onde foi o dinheiro: material, equipe, despesas) e barras mês a mês.
+- Se as notas trazem DAS, o app mostra quanto de imposto da empresa há nas notas recebidas e quanto sobra **depois** dele.
