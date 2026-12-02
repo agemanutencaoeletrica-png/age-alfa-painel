@@ -591,17 +591,18 @@
   function laudoCartao(c) {
     var el = $("#cl-laudo", c); if (!el || !P || !P.laudos) return;
     var l0 = (estado.orc && estado.orc.laudo) || {};
-    el.innerHTML = '<details class="cartao" id="lz-cx"' + (String(l0.vistoria || "").trim() || String(l0.solucao || "").trim() ? " open" : "") + '><summary><b>🔍 Laudo técnico (vistoria e solução)</b> <span class="peq mudo">· vai junto quando você criar o orçamento</span></summary>' +
+    el.innerHTML = '<details class="cartao" id="lz-cx"' + (String(l0.vistoria || "").trim() || String(l0.solucao || "").trim() || String(l0.escopo || "").trim() ? " open" : "") + '><summary><b>🔍 Laudo técnico (vistoria e solução)</b> <span class="peq mudo">· vai junto quando você criar o orçamento</span></summary>' +
       '<select id="lz-mod" aria-label="Modelo de laudo" style="width:100%;margin-top:8px"></select>' +
+      '<label>Escopo (apresentação da proposta)<textarea id="lz-esc" rows="4" maxlength="4000"></textarea></label>' +
       '<label>Vistoria técnica<textarea id="lz-vist" rows="5" maxlength="4000"></textarea></label><label>Solução e materiais<textarea id="lz-sol" rows="9" maxlength="6000"></textarea></label>' +
       '<div class="acoes"><button class="peq" id="lz-salvar">💾 Salvar como modelo</button><button class="peq perigo" id="lz-apagar">🗑 Apagar o modelo escolhido</button><button class="peq" id="lz-limpar">🧹 Limpar o laudo</button></div>' +
       '<p class="peq mudo" style="margin:4px 0 0">Os modelos salvos ficam guardados e aparecem aqui e no orçamento, para usar em outros serviços. O modelo pronto não muda: o que você edita vale só para esta cotação.</p></details>';
-    var vi = $("#lz-vist", el), so = $("#lz-sol", el), mod = $("#lz-mod", el);
-    vi.value = l0.vistoria || ""; so.value = l0.solucao || "";
+    var vi = $("#lz-vist", el), so = $("#lz-sol", el), mod = $("#lz-mod", el), esq = $("#lz-esc", el);
+    vi.value = l0.vistoria || ""; so.value = l0.solucao || ""; esq.value = l0.escopo || "";
     function lista(sel) { mod.innerHTML = '<option value="">📑 Usar um modelo de laudo...</option>' + P.laudos.lista().map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.titulo) + (m.padrao ? " (modelo pronto)" : "") + "</option>"; }).join(""); mod.value = sel || ""; }
-    function gravarLaudo() { estado.orc = estado.orc || {}; estado.orc.laudo = Object.assign({ vistoria: "", solucao: "", escopo: "" }, estado.orc.laudo || {}, { vistoria: vi.value.trim(), solucao: so.value.trim() }); guardar(); }
+    function gravarLaudo() { estado.orc = estado.orc || {}; estado.orc.laudo = Object.assign({ vistoria: "", solucao: "", escopo: "" }, estado.orc.laudo || {}, { vistoria: vi.value.trim(), solucao: so.value.trim(), escopo: esq.value.trim() }); guardar(); }
     lista();
-    vi.oninput = gravarLaudo; so.oninput = gravarLaudo;
+    vi.oninput = gravarLaudo; so.oninput = gravarLaudo; esq.oninput = gravarLaudo;
     mod.onchange = function () {
       var m = P.laudos.lista().filter(function (y) { return y.id === mod.value; })[0]; if (!m) return;
       if ((vi.value.trim() || so.value.trim()) && !A.confirmar("Trocar o laudo que está escrito pelo modelo “" + m.titulo + "”?")) { mod.value = ""; return; }
@@ -619,7 +620,7 @@
       if (!m.padrao && !A.confirmar("Apagar o modelo de laudo “" + m.titulo + "”? As cotações e os orçamentos que já usaram continuam iguais.")) return;
       P.laudos.apagar(m.id).then(function () { lista(); A.avisar("Modelo apagado", "ok"); }).catch(function (e) { A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro"); });
     };
-    $("#lz-limpar", el).onclick = function () { if (!A.confirmar("Limpar o texto do laudo desta cotação?")) return; vi.value = ""; so.value = ""; gravarLaudo(); mod.value = ""; };
+    $("#lz-limpar", el).onclick = function () { if (!A.confirmar("Limpar o texto do laudo desta cotação?")) return; vi.value = ""; so.value = ""; esq.value = ""; gravarLaudo(); mod.value = ""; };
   }
 
   // 📝 observações do orçamento (vão no PDF do cliente) com modelos salvos
@@ -845,7 +846,7 @@
         '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao value="' + esc(ex ? ex.email || "" : "") + '"></label>' +
         '<label>Endereço da obra<input id="gp-end" maxlength="200" value="' + esc(ex ? ex.endereco || "" : "") + '"></label>' +
         '<label>Forma de pagamento <span class="peq mudo">(o app calcula a porcentagem e o valor)</span><select id="gp-cond"></select></label>' +
-        '<div id="gp-quin" class="cartao oculto" style="margin:6px 0"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="width:120px">Entrada (%)<input id="gp-ent" inputmode="decimal" value="30"></label><label style="width:150px">Parcela a cada (dias)<input id="gp-dia" inputmode="decimal" value="15"></label><label style="width:150px">Duração (meses)<input id="gp-mes" inputmode="decimal" value="' + esc(String(mesesDe(eq().dias) || 3).replace(".", ",")) + '"></label><label style="width:170px">Data da aprovação (entrada)<input type="date" id="gp-ini" value="' + A.isoLocal(new Date()) + '"></label></div>' +
+        '<div id="gp-quin" class="cartao oculto" style="margin:6px 0"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="width:120px">Entrada (%)<input id="gp-ent" inputmode="decimal" value="30"></label><label style="width:150px">Parcela a cada (dias)<input id="gp-dia" inputmode="decimal" value="15"></label><label style="width:150px">Duração (meses)<input id="gp-mes" inputmode="decimal" value="' + esc(String(mesesDe(eq().dias) || 3).replace(".", ",")) + '"></label><label style="width:260px">Data da aprovação <span class="peq mudo">(deixe em branco: o PDF mostra “N dias após a aprovação”)</span><input type="date" id="gp-ini" value=""></label></div>' +
         '<div class="acoes"><button type="button" class="peq" id="gp-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="gp-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
         '<div id="gp-pct" class="cartao oculto" style="margin:6px 0"><b>Etapas de pagamento por porcentagem</b><p class="peq mudo" style="margin:2px 0 6px">Edite os nomes, as porcentagens e os dias após a aprovação. O app calcula o valor de cada etapa pelo total do orçamento e a última fecha o total.</p><div id="gp-pct-rows"></div>' +
         '<div class="acoes"><button type="button" class="peq" id="gp-pct-add">➕ Etapa</button><button type="button" class="peq" id="gp-pct-fix" title="Põe na última etapa o que falta (ou sobra) para somar 100%">⚖ Fechar 100% na última</button></div><div id="gp-pct-soma" class="peq" style="margin-top:4px"></div></div>' +
@@ -924,7 +925,7 @@
       function restaurar() {
         if (!pg) return;
         $("#gp-ent", j.el).value = String(pg.e).replace(".", ","); $("#gp-dia", j.el).value = String(pg.d);
-        if (pg.m) $("#gp-mes", j.el).value = String(pg.m).replace(".", ","); if (pg.i) $("#gp-ini", j.el).value = pg.i;
+        if (pg.m) $("#gp-mes", j.el).value = String(pg.m).replace(".", ",");
         if (pg.rows && pg.rows.length) { linhas = pg.rows.map(function (r) { return { rot: r.rot, pct: r.pct, dias: r.dias }; }); desenharLinhas(); }
         opcoes(pg.c || "quin"); atualizar();
       }
