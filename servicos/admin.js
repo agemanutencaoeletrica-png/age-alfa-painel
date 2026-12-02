@@ -2660,7 +2660,14 @@
       var ent = Math.min(100, Math.max(0, Number(q.ent) || 0)), meses = Number(q.meses) || 0, dias = Math.max(1, Number(q.dias) || 15);
       var vEnt = Math.round(total * ent) / 100, resto = Math.round((total - vEnt) * 100) / 100, n = Math.max(1, Math.floor(meses * 30 / dias)), base = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - base * (n - 1)) * 100) / 100;
       var pc = A.numero(ent, 1).replace(/,0$/, ""), pcParc = total > 0 ? A.numero(base / total * 100, 1).replace(/,0$/, "") : "0";
-      return "Entrada de " + pc + "% na aprovação (" + R(vEnt) + ") e o restante em " + n + " parcelas, uma a cada " + dias + " dias durante os " + A.numero(meses, 1).replace(/,0$/, "") + " meses de execução: " + (Math.abs(ult - base) < 0.005 ? n + " de " + R(base) : (n - 1) + " de " + R(base) + " e a última de " + R(ult)) + ". Cada parcela corresponde a cerca de " + pcParc + "% do total.";
+      var txt = "Entrada de " + pc + "% na aprovação (" + R(vEnt) + ") e o restante em " + n + " parcelas, uma a cada " + dias + " dias durante os " + A.numero(meses, 1).replace(/,0$/, "") + " meses de execução: " + (Math.abs(ult - base) < 0.005 ? n + " de " + R(base) : (n - 1) + " de " + R(base) + " e a última de " + R(ult)) + ". Cada parcela corresponde a cerca de " + pcParc + "% do total.";
+      // cronograma com as datas reais (a partir da data da aprovação); o PDF desenha como tabela
+      if (q.ini && /^\d{4}-\d{2}-\d{2}$/.test(q.ini) && total > 0) {
+        var pct = function (v) { return A.numero(v / total * 100, 1).replace(/,0$/, "") + "%"; }, lin = ["Entrada — " + A.dataSimples(q.ini) + " — " + R(vEnt) + " (" + pct(vEnt) + ")"];
+        for (var i = 1; i <= n; i++) { var dt = new Date(q.ini + "T12:00:00"); dt.setDate(dt.getDate() + i * dias); var v = i < n ? base : ult; lin.push("Parcela " + i + " — " + A.dataSimples(A.isoLocal(dt)) + " — " + R(v) + " (" + pct(v) + ")"); }
+        txt += "\n\nCronograma de pagamento:\n" + lin.join("\n");
+      }
+      return txt;
     }
     if (k === "vista") return "À vista na aprovação (" + R(total) + ").";
     return "A combinar.";
@@ -2729,14 +2736,14 @@
       '<p class="mudo peq" style="margin:4px 0 0">O município vem do CNPJ do cliente (botão 🔎 Buscar CNPJ). O cliente recebe só o valor total, sem linha de imposto. Percentuais são estimativa: confirme com o contador.</p></details>' +
       (soMateriais(M) ? "" : '<details class="cartao" id="eo2-parc-cx" style="margin-top:10px"><summary><b>🤝 Parceiro que vai executar</b> <span class="selo">só você vê</span></summary><div id="eo2-parc" style="margin-top:8px"></div></details>') +
       '<div class="cartao" style="margin-top:10px" id="eo2-totais"></div>' +
-      '<div class="duas"><div><label for="eo2-pag">Forma de pagamento</label><input id="eo2-pag" maxlength="300"></div><div><label for="eo2-prazo">Prazo de execução</label><input id="eo2-prazo" maxlength="200" placeholder="Ex.: 5 dias úteis"></div></div>' +
+      '<div class="duas"><div><label for="eo2-pag">Forma de pagamento</label><textarea id="eo2-pag" rows="3" maxlength="2000"></textarea></div><div><label for="eo2-prazo">Prazo de execução</label><input id="eo2-prazo" maxlength="200" placeholder="Ex.: 5 dias úteis"></div></div>' +
       '<div class="linha" style="margin-top:4px"><select id="eo2-cond" aria-label="Condição de pagamento pronta" style="flex:1 1 100%"><option value="">✍️ Manual: eu escrevo a forma de pagamento</option>' +
         '<option value="matmo">💲 100% dos materiais + 50% da mão de obra na aprovação, 50% da mão de obra na entrega (calcula sozinho)</option>' +
         '<option value="50">💲 50% na aprovação e 50% na entrega (calcula sozinho)</option>' +
         '<option value="quin">💲 Entrada + parcelas a cada 15 dias durante a obra (calcula sozinho)</option>' +
         '<option value="vista">💲 À vista na aprovação (calcula sozinho)</option>' +
         '<option value="combinar">A combinar</option></select></div>' +
-      '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span><div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="eo2-pag-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="eo2-pag-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
+      '<div id="eo2-quin" class="oculto cartao" style="margin:6px 0 0"><div class="linha" style="gap:8px"><label style="width:130px">Entrada (%)<input class="q-ent" inputmode="decimal" value="50"></label><label style="width:150px">Duração da obra (meses)<input class="q-mes" inputmode="decimal" value="3"></label><label style="width:130px">Parcela a cada (dias)<input class="q-dia" inputmode="decimal" value="15"></label><label style="width:160px">Data da aprovação (entrada)<input type="date" class="q-ini" value="' + A.isoLocal(new Date()) + '"></label></div><span class="peq mudo">A entrada é paga na aprovação e o restante é dividido em parcelas iguais durante a duração da obra. O prazo de execução é preenchido com a duração.</span><div class="acoes" style="margin-top:6px"><button type="button" class="peq" id="eo2-pag-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="eo2-pag-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
       '<p class="mudo peq" id="eo2-cond-dica" style="margin:2px 0 0">Escolha uma condição pronta e o app escreve os valores sozinho (e refaz se você mudar os itens), ou deixe em Manual e escreva do seu jeito. Pode corrigir o texto à mão quando quiser.</p>' +
       '<div id="eo2-prazo-reg"></div><label for="eo2-obs">Observações <span class="peq mudo">(vão no PDF do cliente)</span></label><div id="eo2-obs-mod" style="margin:2px 0 6px"></div><textarea id="eo2-obs" rows="4"></textarea>' +
       '<label for="eo2-st">Situação</label><select id="eo2-st">' + Object.keys(STATUS_ORC).map(function (k) { return '<option value="' + k + '">' + STATUS_ORC[k] + "</option>"; }).join("") + "</select>" +
@@ -3071,7 +3078,7 @@
     // 💲 forma de pagamento pronta: o app calcula pelos materiais e pela mão de obra do orçamento; "Manual" não mexe no que você escreve
     var condAuto = "", prazoAuto = "";
     function textoCond(k, t) {
-      return textoCondicao(k, t, { ent: A.lerNumero($(".q-ent", el).value) || 0, meses: A.lerNumero($(".q-mes", el).value) || 0, dias: A.lerNumero($(".q-dia", el).value) || 15 });
+      return textoCondicao(k, t, { ent: A.lerNumero($(".q-ent", el).value) || 0, meses: A.lerNumero($(".q-mes", el).value) || 0, dias: A.lerNumero($(".q-dia", el).value) || 15, ini: $(".q-ini", el).value });
     }
     function aplicarCond() {
       if (!condAuto) return;
@@ -3913,10 +3920,27 @@
       // condições
       [["Forma de pagamento: ", o.pagamento], ["Prazo de execução: ", o.prazo], ["Observações: ", o.observacoes]].forEach(function (c) {
         if (!c[1]) return;
-        var linhas = doc.splitTextToSize(tx(c[1]), R - L);
+        // cronograma de pagamento (linhas "Parcela 1 — 25/12/2026 — R$ 1.000,00 (8,3%)"): desenha como tabela com as datas
+        var corte = String(c[1]).indexOf("\n\nCronograma de pagamento:\n"), cron = [];
+        if (corte >= 0) {
+          String(c[1]).slice(corte).split("\n").forEach(function (l) { var m = l.match(/^(.+?) — (\d{2}\/\d{2}\/\d{4}) — (R\$\s?[\d.,]+) \(([\d,]+%)\)$/); if (m) cron.push([m[1], m[2], m[3], m[4]]); });
+        }
+        var texto = cron.length ? String(c[1]).slice(0, corte) : c[1];
+        var linhas = doc.splitTextToSize(tx(texto), R - L);
         espaco(6 + linhas.length * 4.6);
         fonte("bold", 10); preto(); doc.text(c[0], L, y); y += 5;
         fonte("normal", 10); doc.text(linhas, L, y); y += linhas.length * 4.6 + 3;
+        if (cron.length) {
+          espaco(14); fonte("bold", 9.5); azul(); doc.text("Cronograma de pagamento", L, y); y += 5; preto();
+          function cabCron() { doc.setFillColor(235, 238, 244); doc.rect(L, y - 4, R - L, 6.4, "F"); fonte("bold", 9); doc.text("Parcela", L + 2, y); doc.text("Vencimento", L + 70, y); doc.text("Valor", L + 140, y, { align: "right" }); doc.text("% do total", R - 2, y, { align: "right" }); y += 6; }
+          cabCron();
+          cron.forEach(function (r) {
+            if (y > 275) { doc.addPage(); y = 20; cabCron(); }
+            fonte("normal", 9.5); preto(); doc.text(tx(r[0]), L + 2, y); doc.text(r[1], L + 70, y); doc.text(tx(r[2]), L + 140, y, { align: "right" }); doc.text(r[3], R - 2, y, { align: "right" });
+            doc.setDrawColor(210, 214, 222); doc.line(L, y + 1.8, R, y + 1.8); y += 6;
+          });
+          y += 2;
+        }
       });
 
       // frase de atendimento
@@ -3993,7 +4017,7 @@
       (semValores(o) ? "" : '<div class="tot">' + linhasSub(o, t).map(function (l) { return "<div><span>" + l[0] + "</span><span>" + A.dinheiro(l[1]) + "</span></div>"; }).join("") +
       (Number(o.desconto) ? "<div><span>Desconto</span><span>− " + A.dinheiro(o.desconto) + "</span></div>" : "") +
       '<div class="g"><span>Total</span><span>' + A.dinheiro(t.total) + "</span></div></div>") +
-      '<div class="cond">' + (o.pagamento ? "<p><b>Forma de pagamento:</b> " + esc(o.pagamento) + "</p>" : "") + (o.prazo ? "<p><b>Prazo de execução:</b> " + esc(o.prazo) + "</p>" : "") +
+      '<div class="cond">' + (o.pagamento ? '<p style="white-space:pre-wrap"><b>Forma de pagamento:</b> ' + esc(o.pagamento) + "</p>" : "") + (o.prazo ? "<p><b>Prazo de execução:</b> " + esc(o.prazo) + "</p>" : "") +
       (o.observacoes ? '<p><b>Observações:</b><br><span style="white-space:pre-wrap">' + esc(o.observacoes) + "</span></p>" : "") + "</div>" +
       (E.fraseOrcamento ? '<p style="text-align:center;font-weight:bold;color:#14325c;margin-top:18px">' + esc(E.fraseOrcamento) + (E.telefone ? " · WhatsApp: " + esc(E.telefone) : "") + "</p>" : "") +
       '<div class="ass"><div>' + esc(E.nome || "AGE Elétrica e Pintura") + "</div><div>Cliente — de acordo</div></div>" +
