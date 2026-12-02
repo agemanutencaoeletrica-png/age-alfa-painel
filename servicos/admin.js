@@ -3995,7 +3995,10 @@
         espaco(6 + fr.length * 5); fonte("bold", 10.5); azul(); doc.text(fr, 105, y, { align: "center" }); y += fr.length * 5 + 2; preto();
       }
       // assinaturas
-      if (espaco(30)) y += 10; else y += 18;
+      if (espaco(30)) {
+        // as assinaturas caíram sozinhas numa página nova: um cabeçalho diz de que orçamento são
+        fonte("bold", 10.5); azul(); doc.text(tx("Aceite do " + nomeOrc(o, true).toLowerCase() + " nº " + num + " - " + (o.cliente || "") + " - Total " + A.dinheiro(t.total)), L, y); preto(); y += 20;
+      } else y += 18;
       doc.setDrawColor(60); doc.setLineWidth(0.3);
       doc.line(L, y, 95, y); doc.line(115, y, R, y);
       fonte("normal", 9); doc.text(tx(E.nome || "AGE Elétrica e Pintura"), 55, y + 4.5, { align: "center" }); doc.text("Cliente - de acordo", 155, y + 4.5, { align: "center" });
