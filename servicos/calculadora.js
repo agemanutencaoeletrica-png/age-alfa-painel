@@ -967,7 +967,7 @@
         var durPag = pctAtivo ? Math.max.apply(null, linhas.map(function (r) { return Number(r.dias) || 0; }).concat([0])) : (kk === "quin" || modeloDe(kk)) ? Math.round((qv().meses || 0) * 30) : 0;
         var prazoFinal = b0.prazo || (ex && ex.prazo) || "", durPrazo = window.AGE_PRAZO ? window.AGE_PRAZO.diasDoTexto(prazoFinal) : 0, prazoNovo = null;
         if (durPag > 0 && durPrazo > 0 && Math.abs(durPag - durPrazo) > 1) {
-          if (!A.confirmar("O prazo de execução do orçamento é “" + prazoFinal + "”, mas o pagamento vai até " + durPag + " dias (" + fq(mesesDe(durPag)) + " " + umMes(mesesDe(durPag)) + ").\n\nOs dois precisam ser iguais no PDF.\n\nOK = usar o prazo do PAGAMENTO no orçamento (" + prazoDe(durPag, true) + ")\nCancelar = voltar para acertar")) return;
+          if (!A.confirmar("O prazo de execução do orçamento é “" + prazoFinal + "”, mas o pagamento vai até " + durPag + " dias (" + fq(mesesDe(durPag)) + " " + umMes(mesesDe(durPag)) + ").\n\nOs dois precisam ser iguais no PDF.\n\nOK = usar o prazo do PAGAMENTO no orçamento: " + prazoDe(durPag, true) + "\nCancelar = voltar para acertar")) return;
           prazoNovo = prazoDe(durPag, true);
         }
         estado.cliente = cli;
