@@ -827,3 +827,9 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - Quando uma cotação gera um orçamento (**📤 Gerar PDF** ou **📄 Criar orçamento**), ela fica **ligada** a ele. Da próxima vez, o Gerar PDF abre com os dados **do orçamento salvo** (cliente, WhatsApp, CPF/CNPJ, e-mail e endereço) e com a forma de pagamento que você usou (condição, entrada, intervalo, duração e data da aprovação).
 - Aparece a opção **"Atualizar o orçamento nº 0020 (mantém o mesmo número)"**, já marcada. Atualizar troca os serviços, o prazo, as observações e o pagamento pelos da cotação, e **mantém** o número, a situação (rascunho, enviado...), a data de criação e a obra. Desmarque para criar um orçamento novo. O **Criar orçamento com esta lista** também pergunta.
 - Se a cotação ainda não estava ligada, mas já existe orçamento **do mesmo cliente** (mesmo nome), o app encontra o mais recente e oferece atualizar. Confira o número antes de confirmar.
+
+## 👥 Orçamento salvo alimenta a aba Clientes (sem duplicar)
+- Ao **salvar** um orçamento pelo botão (Salvar, PDF, WhatsApp ou e-mail; a gravação automática enquanto você digita não conta), o cliente vai para a aba **Clientes**: **cliente novo** é cadastrado com WhatsApp, endereço, e-mail e CPF/CNPJ; **cliente que já existe** (mesmo nome, sem diferença de maiúscula, acento ou espaço) só é **completado** no que estava em branco, sem trocar o que já tinha e sem criar outro. Cliente que você tinha apagado da lista volta.
+- O app avisa: "cadastrado na aba Clientes" ou "Completei os dados de ... na aba Clientes: e-mail".
+- A ficha do cliente (✏️ Editar) ganhou os campos **CPF ou CNPJ** e **E-mail**. Precisa rodar uma vez o SQL das colunas `email` e `documento` da tabela `clientes_ficha` (está no `supabase.sql`); sem ele, o app grava o resto e avisa.
+- Nomes escritos de forma diferente ("Cond. Orion" e "Condomínio Orion") são clientes diferentes: escolha o nome da lista ao preencher.

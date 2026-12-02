@@ -67,6 +67,7 @@
       if (f.cadastrado_em) c.desde = f.cadastrado_em;
       if (!c.desde) c.desde = dia(f.criado_em);
       c.tel = f.telefone || c.tel; c.obs = f.obs || ""; c.end = f.endereco || c.end;
+      c.email = f.email || c.email || ""; c.doc = f.documento || c.doc || "";
       if (Array.isArray(f.tipos)) c.tiposEdit = f.tipos;
       c.oculto = !!f.oculto;
     });
@@ -193,8 +194,17 @@
   function gravar(c, dados) {
     var r = fila.then(function () {
       var f = (P.S.fichas || []).filter(function (x) { return x.chave === c.k; })[0], d = Object.assign({ chave: c.k, nome: c.nome }, dados);
-      return P.q(f ? P.sb.from("clientes_ficha").update(d).eq("chave", c.k).select().single() : P.sb.from("clientes_ficha").insert(d).select().single())
-        .then(function (n) { guardarFicha(n); return n; });
+      function enviar(dd) { return P.q(f ? P.sb.from("clientes_ficha").update(dd).eq("chave", c.k).select().single() : P.sb.from("clientes_ficha").insert(dd).select().single()); }
+      return enviar(d).catch(function (e) {
+        // banco ainda sem as colunas de e-mail e CPF/CNPJ (rode o supabase.sql): grava o resto e avisa uma vez
+        var m = A.msgErro(e) + " " + (e && e.message);
+        if (/email|documento/.test(m) && ("email" in d || "documento" in d)) {
+          var d2 = Object.assign({}, d); delete d2.email; delete d2.documento;
+          if (!P.S.avisouFichaExtra) { P.S.avisouFichaExtra = true; A.avisar("Para guardar e-mail e CPF/CNPJ na aba Clientes, rode no Supabase o SQL novo (colunas email e documento da tabela clientes_ficha).", "erro"); }
+          return enviar(d2);
+        }
+        throw e;
+      }).then(function (n) { guardarFicha(n); return n; });
     });
     fila = r.catch(function () { /* o erro já vai para quem chamou; a fila segue */ });
     return r;
@@ -207,6 +217,8 @@
     var j = A.janela(('<label for="cl-nome">Nome do cliente *</label><input id="cl-nome" maxlength="200" autocomplete="off">') +
       '<label for="cl-desde">Cliente desde (data de cadastro)</label><input type="date" id="cl-desde">' +
       '<label for="cl-tel">Telefone / WhatsApp</label><input id="cl-tel" type="tel" maxlength="40">' +
+      '<label for="cl-doc">CPF ou CNPJ</label><input id="cl-doc" inputmode="numeric" maxlength="20" data-sem-correcao>' +
+      '<label for="cl-email">E-mail</label><input id="cl-email" type="email" maxlength="200" data-sem-correcao>' +
       '<label for="cl-end">Endereço do cliente</label><input id="cl-end" maxlength="300" placeholder="Rua, número, bairro, cidade" autocomplete="off">' +
       '<div class="linha" style="margin:4px 0 0"><button type="button" class="peq" id="cl-mapa">📍 Abrir no Google Maps</button><button type="button" class="peq" id="cl-copiar">📋 Copiar link do mapa</button><button type="button" class="peq" id="cl-comp">📤 Compartilhar</button></div>' +
       '<label>Tipos de serviço</label><div id="cl-tipos"></div>' +
@@ -231,15 +243,15 @@
       if (!c.k) c.k = k;   // cliente novo: o primeiro nome escrito vira a chave; depois só muda o nome mostrado
       c.nome = nm;
       st("Salvando...");
-      return gravar(c, { nome: nm, telefone: $("#cl-tel", el).value.trim() || null, endereco: $("#cl-end", el).value.trim() || null, cadastrado_em: $("#cl-desde", el).value || null, tipos: marcados, obs: $("#cl-obs", el).value.trim() || null })
+      return gravar(c, { nome: nm, telefone: $("#cl-tel", el).value.trim() || null, email: $("#cl-email", el).value.trim() || null, documento: A.soDigitos($("#cl-doc", el).value) || null, endereco: $("#cl-end", el).value.trim() || null, cadastrado_em: $("#cl-desde", el).value || null, tipos: marcados, obs: $("#cl-obs", el).value.trim() || null })
         .then(function () { c.tiposEdit = marcados; st("✓ Salvo às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })); return true; })
         .catch(function (e) { st("Não salvou: " + A.msgErro(e) + ". Toque em Salvar para tentar de novo.", true); return false; });
     }
     function agendar() { pend = true; clearTimeout(timer); timer = setTimeout(salvar, 600); }
     if (P.ligarNome) { P.ligarNome($("#cl-nome", el)); P.ligarMaiuscula($("#cl-outro", el)); P.ligarMaiuscula($("#cl-obs", el), true); }
-    $("#cl-nome", el).value = nm(c.nome); $("#cl-desde", el).value = c.desde || ""; $("#cl-tel", el).value = c.tel || ""; $("#cl-end", el).value = c.end || ""; $("#cl-obs", el).value = ob(c.obs);
+    $("#cl-nome", el).value = nm(c.nome); $("#cl-desde", el).value = c.desde || ""; $("#cl-tel", el).value = c.tel || ""; $("#cl-end", el).value = c.end || ""; $("#cl-doc", el).value = c.doc || ""; $("#cl-email", el).value = c.email || ""; $("#cl-obs", el).value = ob(c.obs);
     desenharTipos();
-    ["#cl-desde", "#cl-tel", "#cl-end", "#cl-obs", "#cl-nome"].forEach(function (s) { if ($(s, el)) { $(s, el).oninput = agendar; $(s, el).onchange = agendar; } });
+    ["#cl-desde", "#cl-tel", "#cl-end", "#cl-doc", "#cl-email", "#cl-obs", "#cl-nome"].forEach(function (s) { if ($(s, el)) { $(s, el).oninput = agendar; $(s, el).onchange = agendar; } });
     $("#cl-add", el).onclick = function () {
       var n = $("#cl-outro", el).value.trim(); if (!n) return;
       n = n.charAt(0).toUpperCase() + n.slice(1); nomes[n] = 1; if (marcados.indexOf(n) < 0) marcados.push(n);
@@ -291,5 +303,33 @@
     campos.nome.addEventListener("change", aplicar);
     campos.nome.addEventListener("input", function (ev) { if (ev.inputType === "insertReplacementText" || !ev.inputType) aplicar(); });   // escolher da lista
   }
-  window.AGE_CLI = { ligarBusca: ligarBusca, ver: ver, _montar: function (ctx) { P = ctx; return montar(); } };
+
+  // 👥 ao salvar um orçamento: o cliente entra na aba Clientes sem duplicar (mesmo nome = mesmo cliente).
+  // Cliente sem ficha: grava a ficha com o que já se sabe dele + o que veio do orçamento. Cliente que já tinha: só completa o que estava em branco
+  // (telefone, endereço, e-mail, CPF/CNPJ), nunca troca o que já existia. d = { nome, tel, end, email, doc }.
+  // Devolve { primeiro, completou: [campos], voltou } ou null se não havia nada a gravar.
+  function salvarDoOrcamento(ctx, d) {
+    P = ctx;
+    var nome = String((d && d.nome) || "").replace(/\s+/g, " ").trim(), k = chave(nome);
+    if (!k || P.S.semFichas) return Promise.resolve(null);
+    // o cliente COMO ERA antes deste orçamento (senão o que veio dele já contaria como "já existia")
+    var salvos = P.S.orc, lista;
+    try { if (d.id) P.S.orc = (salvos || []).filter(function (o) { return o.id !== d.id; }); lista = montar(); } finally { P.S.orc = salvos; }
+    var c = lista.filter(function (x) { return x.k === k; })[0] || { k: k, nome: nm(nome), itens: [] };
+    var f = (P.S.fichas || []).filter(function (x) { return x.chave === k; })[0] || null;
+    var novo = { telefone: String(d.tel || "").trim(), endereco: String(d.end || "").trim(), email: String(d.email || "").trim(), documento: String(d.doc || "").replace(/\D/g, "") };
+    var atual = { telefone: c.tel, endereco: c.end, email: c.email, documento: c.doc }, rot = { telefone: "telefone", endereco: "endereço", email: "e-mail", documento: "CPF/CNPJ" };
+    var dados = {}, completou = [];
+    Object.keys(novo).forEach(function (col) {
+      var tem = String(atual[col] || "").trim();
+      if (novo[col] && !tem) { dados[col] = novo[col]; completou.push(rot[col]); }
+      else if (!f && tem) dados[col] = col === "documento" ? String(tem).replace(/\D/g, "") : tem;   // sem ficha ainda: guarda na ficha o que já aparecia para ele
+    });
+    if (!f) dados.cadastrado_em = c.desde || A.isoLocal(new Date());
+    var voltou = !!c.oculto; if (voltou) dados.oculto = false;
+    if (!Object.keys(dados).length) return Promise.resolve(null);
+    var primeiro = !f && !c.cadastro && !(c.itens || []).length;
+    return gravar(c, dados).then(function () { return { primeiro: primeiro, completou: completou, voltou: voltou }; });
+  }
+  window.AGE_CLI = { salvarDoOrcamento: salvarDoOrcamento, ligarBusca: ligarBusca, ver: ver, _montar: function (ctx) { P = ctx; return montar(); } };
 })();
