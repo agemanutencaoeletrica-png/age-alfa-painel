@@ -816,3 +816,9 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 ## 🔎 Buscar o cliente da aba Clientes ao preencher orçamentos
 - No **Gerar PDF para o cliente** (Calculadora) e no **editor de orçamento**, ao escrever ou escolher o nome na lista, o app traz **telefone, e-mail, endereço e CPF/CNPJ** do cliente (de obras, serviços, orçamentos e fichas da aba Clientes).
 - Só preenche os campos que estiverem **vazios**: nunca troca o que você já escreveu. Clientes escondidos na aba Clientes não aparecem. O Gerar PDF ganhou o campo **CPF ou CNPJ** (opcional), que vai para o orçamento.
+
+## 📅 Cronograma de pagamento com as datas reais (PDF)
+- Na condição **Entrada + parcelas a cada N dias** (Gerar PDF e editor de orçamento) há o campo **Data da aprovação (entrada)**. A partir dela o app calcula a data de cada parcela (entrada no dia da aprovação e uma parcela a cada N dias, em dias corridos).
+- O texto da forma de pagamento ganha o **Cronograma de pagamento** (Entrada / Parcela 1... com data, valor e % do total) e o **PDF desenha uma tabela** com as colunas Parcela, Vencimento, Valor e % do total. No WhatsApp e no e-mail, o cronograma vai como lista de linhas.
+- A forma de pagamento do editor virou uma caixa de texto de várias linhas (até 2.000 caracteres).
+- Os vencimentos são em dias corridos e **não** ajustam sábados, domingos e feriados: confira as datas antes de enviar.
