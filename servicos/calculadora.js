@@ -760,19 +760,45 @@
       if (!ls.length) return null;
       if (ls.some(function (l) { return !(l.valor > 0); }) && !A.confirmar("Há item sem preço. Criar o orçamento assim mesmo?")) return null;
       var ps = ls.filter(function (l) { return l.tipo !== "material"; });
-      return Object.assign({ categoria: (ps[0] || ls[0]).cat === "eletrica" ? "eletrica" : "pintura" }, estado.orc || {}, (prazoTxt() && !(estado.orc && estado.orc.prazo) ? { prazo: prazoTxt() } : {}), { valores_cliente: estado.visao || "t_servicos", materiais_cliente: estado.visao !== "total", itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", descricao: l.desc, qtd: l.qtd, un: l.un, valor: l.valor }; }) }, extra || {});
+      var orcBase = Object.assign({}, estado.orc || {}); delete orcBase.orcId; delete orcBase.pg;
+      return Object.assign({ categoria: (ps[0] || ls[0]).cat === "eletrica" ? "eletrica" : "pintura" }, orcBase, (prazoTxt() && !(orcBase.prazo) ? { prazo: prazoTxt() } : {}), { valores_cliente: estado.visao || "t_servicos", materiais_cliente: estado.visao !== "total", itens: ls.map(function (l) { return { tipo: l.tipo === "material" ? "material" : "servico", descricao: l.desc, qtd: l.qtd, un: l.un, valor: l.valor }; }) }, extra || {});
     }
-    $("#cl-orc", c).onclick = function () { var b = baseOrc(); if (b) P.novoOrcamento(b); };
+    // o orçamento que esta cotação já gerou (se ainda existir): atualizar mantém o mesmo número
+    function existente() {
+      var lista = P.S.orc || [], id = estado.orc && estado.orc.orcId, ex = id ? lista.filter(function (o) { return o.id === id; })[0] : null;
+      if (ex) { sugerido = false; return ex; }
+      // ainda não ligada: se já existe orçamento deste cliente (mesmo nome), oferece atualizar o mais recente
+      var k = semAcento(estado.cliente || nomeCliente()).replace(/[^a-z0-9]/g, ""); sugerido = false;
+      if (!k) return null;
+      var cand = lista.filter(function (o) { return semAcento(o.cliente).replace(/[^a-z0-9]/g, "") === k; }).sort(function (a, b) { return (b.numero || 0) - (a.numero || 0); })[0] || null;
+      sugerido = !!cand; return cand;
+    }
+    var sugerido = false;
+    function vincular(n) { estado.orc = estado.orc || {}; if (estado.orc.orcId !== n.id) { estado.orc.orcId = n.id; guardar(); } }
+    function numOrc(o) { return String(o.numero || "").padStart(4, "0"); }
+    // abre o orçamento: atualizando o já existente (mantém número, obra, situação e o que você não mudou aqui) ou criando um novo
+    function abrirOrc(base, ex) {
+      if (ex) {
+        var junto = Object.assign(JSON.parse(JSON.stringify(ex)), base, { id: ex.id, numero: ex.numero, obra_id: ex.obra_id, relatorio_id: ex.relatorio_id, status: ex.status, criado_em: ex.criado_em, categoria: ex.categoria || base.categoria });
+        P.editarOrcamento(junto, { _aoSalvar: vincular });
+      } else P.novoOrcamento(Object.assign({}, base, { _aoSalvar: vincular }));
+    }
+    $("#cl-orc", c).onclick = function () {
+      var b = baseOrc(); if (!b) return;
+      var ex = existente(), usar = !!ex && A.confirmar((sugerido ? "Encontrei o orçamento nº " + numOrc(ex) + " deste cliente" : "Esta cotação já gerou o orçamento nº " + numOrc(ex)) + " (" + (ex.cliente || "sem cliente") + ").\n\nOK = ATUALIZAR o nº " + numOrc(ex) + " com a lista atual (mantém o número; troca os serviços, o prazo e as observações)\nCancelar = criar um orçamento NOVO");
+      abrirOrc(b, usar ? ex : null);
+    };
     // 📤 gerar o PDF sem sair daqui: pede os dados do cliente e já abre o orçamento gerando o PDF
     $("#cl-pdf", c).onclick = function () {
       var b0 = baseOrc(); if (!b0) return;
-      var o0 = estado.orc || {};
-      var j = A.janela('<p class="mudo peq">Preencha para quem é o orçamento. O app salva o orçamento e gera o PDF com os serviços, o prazo e as observações desta cotação.</p>' +
-        '<label>Cliente (nome ou condomínio) <span class="peq mudo">· escreva para buscar na aba Clientes</span><input id="gp-cli" maxlength="120" value="' + esc(estado.cliente || nomeCliente()) + '"></label>' +
-        '<label>WhatsApp do cliente<input id="gp-tel" inputmode="tel" maxlength="30" placeholder="(31) 99999-9999"></label>' +
-        '<label>CPF ou CNPJ do cliente <span class="peq mudo">(opcional)</span><input id="gp-doc" inputmode="numeric" maxlength="20" data-sem-correcao></label>' +
-        '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao></label>' +
-        '<label>Endereço da obra<input id="gp-end" maxlength="200"></label>' +
+      var o0 = estado.orc || {}, ex = existente();
+      var j = A.janela('<p class="mudo peq">' + (ex ? (sugerido ? "Encontrei o <b>orçamento nº " + numOrc(ex) + "</b> deste cliente: os dados abaixo vieram dele. " : "Esta cotação já gerou o <b>orçamento nº " + numOrc(ex) + "</b>: os dados abaixo vieram dele. ") : "Preencha para quem é o orçamento. ") + 'O app salva o orçamento e gera o PDF com os serviços, o prazo e as observações desta cotação.</p>' +
+        (ex ? '<label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="gp-upd" checked style="width:auto"> <span>Atualizar o orçamento nº ' + numOrc(ex) + ' (mantém o mesmo número)</span></label>' : '') +
+        '<label>Cliente (nome ou condomínio) <span class="peq mudo">· escreva para buscar na aba Clientes</span><input id="gp-cli" maxlength="120" value="' + esc(ex ? ex.cliente : (estado.cliente || nomeCliente())) + '"></label>' +
+        '<label>WhatsApp do cliente<input id="gp-tel" inputmode="tel" maxlength="30" placeholder="(31) 99999-9999" value="' + esc(ex ? ex.telefone || "" : "") + '"></label>' +
+        '<label>CPF ou CNPJ do cliente <span class="peq mudo">(opcional)</span><input id="gp-doc" inputmode="numeric" maxlength="20" data-sem-correcao value="' + esc(ex ? ex.documento || "" : "") + '"></label>' +
+        '<label>E-mail do cliente<input id="gp-email" type="email" maxlength="160" data-sem-correcao value="' + esc(ex ? ex.email || "" : "") + '"></label>' +
+        '<label>Endereço da obra<input id="gp-end" maxlength="200" value="' + esc(ex ? ex.endereco || "" : "") + '"></label>' +
         '<label>Forma de pagamento <span class="peq mudo">(o app calcula a porcentagem e o valor)</span><select id="gp-cond"></select></label>' +
         '<div id="gp-quin" class="cartao oculto" style="margin:6px 0"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="width:120px">Entrada (%)<input id="gp-ent" inputmode="decimal" value="30"></label><label style="width:150px">Parcela a cada (dias)<input id="gp-dia" inputmode="decimal" value="15"></label><label style="width:150px">Duração (meses)<input id="gp-mes" inputmode="decimal" value="' + esc(String(mesesDe(eq().dias) || 3).replace(".", ",")) + '"></label><label style="width:170px">Data da aprovação (entrada)<input type="date" id="gp-ini" value="' + A.isoLocal(new Date()) + '"></label></div>' +
         '<div class="acoes"><button type="button" class="peq" id="gp-msalvar">💾 Salvar esta condição como modelo</button><button type="button" class="peq perigo" id="gp-mapagar">🗑 Apagar o modelo escolhido</button></div></div>' +
@@ -797,8 +823,15 @@
         if (k === "") return;   // manual: não mexe no texto
         ta.value = P.textoCondicao(m ? "quin" : k, tot, qv());
       }
-      opcoes("50"); recalc();
-      if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(function () { opcoes(cond.value); recalc(); });
+      var pg = o0.pg || null;   // o que você usou da última vez nesta cotação
+      function restaurar() {
+        if (!pg) return;
+        $("#gp-ent", j.el).value = String(pg.e).replace(".", ","); $("#gp-dia", j.el).value = String(pg.d);
+        if (pg.m) $("#gp-mes", j.el).value = String(pg.m).replace(".", ","); if (pg.i) $("#gp-ini", j.el).value = pg.i;
+        opcoes(pg.c || "quin"); recalc();
+      }
+      opcoes("50"); recalc(); restaurar();
+      if (window.AGE_PAGMOD) window.AGE_PAGMOD.carregar(P).then(function () { if (pg) restaurar(); else { opcoes(cond.value); recalc(); } });
       cond.onchange = recalc;
       ["gp-ent", "gp-dia", "gp-mes", "gp-ini"].forEach(function (id) { $("#" + id, j.el).addEventListener("input", function () { if (cond.value === "quin" || /^m:/.test(cond.value)) { var m0 = /^m:/.test(cond.value); ta.value = P.textoCondicao("quin", tot, qv()); } }); });
       $("#gp-msalvar", j.el).onclick = function () {
@@ -818,8 +851,10 @@
         var tel = $("#gp-tel", j.el).value.trim(), email = $("#gp-email", j.el).value.trim(), end = $("#gp-end", j.el).value.trim(), pag = $("#gp-pag", j.el).value.trim(), doc = A.soDigitos($("#gp-doc", j.el).value);
         if (acao === "zap" && A.soDigitos(tel).length < 10) { A.avisar("Informe o WhatsApp do cliente com DDD.", "erro"); return; }
         estado.cliente = cli;
+        var q = qv(), atualizar = ex && $("#gp-upd", j.el) && $("#gp-upd", j.el).checked;
+        estado.orc = estado.orc || {}; estado.orc.pg = { c: cond.value, e: q.ent, d: q.dias, m: q.meses, i: q.ini }; guardar();
         j.fechar();
-        P.novoOrcamento(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }));
+        abrirOrc(Object.assign({}, b0, { cliente: cli, documento: doc || null, telefone: tel, email: email, endereco: end, pagamento: pag, _acao: acao }), atualizar ? ex : null);
       }
       $("#gp-comp", j.el).onclick = function () { ir("compartilhar"); };
       $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };
