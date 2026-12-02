@@ -38,6 +38,18 @@
   window.AGE_CORR.global(A.avisar);   // correção automática em todos os campos de texto do app
   // 🔍 laudo técnico do orçamento (vistoria e solução): modelo pronto + os que o dono salvar
   var MODELOS_LAUDO = [{
+    id: "padrao-fachada-condominio", padrao: true, titulo: "Pintura de fachada de condomínio (blocos)",
+    vistoria: "Na visita técnica realizada em [DATA], vistoriamos as fachadas externas dos blocos do condomínio. Constatamos: [CONFIRME NA VISITA: tinta desbotada, sujeira e mofo, pontos de tinta solta ou craquelada, trincas e fissuras no reboco, infiltrações]. " +
+      "Esses pontos reduzem a proteção da fachada contra a chuva e a umidade e prejudicam a aparência do conjunto. As quantidades e os pontos de reparo constam do orçamento e serão confirmados na medição no local.",
+    solucao: "• Lavar as fachadas com lavadora de alta pressão, removendo sujeira, mofo e partes soltas, e aguardar a secagem completa.\n" +
+      "• Raspar e remover a tinta solta ou craquelada.\n" +
+      "• Tratar as trincas e fissuras com selante, tela e massa, conforme o caso.\n" +
+      "• Aplicar fundo selador acrílico nas partes soltas e nos reparos.\n" +
+      "• Corrigir os pequenos reparos com massa acrílica e lixar.\n" +
+      "• Aplicar duas demãos de tinta acrílica para fachada, na cor definida com o condomínio, respeitando o intervalo entre demãos e as condições de tempo (superfície seca, sem chuva) da ficha técnica do fabricante.\n" +
+      "• Proteger esquadrias, vidros, pisos e jardins durante o serviço e fazer a limpeza ao final.\n" +
+      "• Executar o trabalho em altura (andaime, balancim ou corda) com equipamentos adequados e equipe capacitada conforme a NR-35, isolando e sinalizando a área de trabalho."
+  }, {
     id: "padrao-rede-chuveiro", padrao: true, titulo: "Rede principal e chuveiro com cabo inadequado",
     vistoria: "Na visita técnica ao local, constatamos que o cabo da rede principal, que vai do padrão de entrada até o quadro de luz (QL), é de 6 mm² e de baixa qualidade. " +
       "Por isso, ele aquece e pode queimar com facilidade, com risco de desligamentos e de incêndio. O mesmo problema foi encontrado no circuito do chuveiro.",
@@ -2669,6 +2681,25 @@
       }
       return txt;
     }
+    if (k === "pct") {
+      // etapas por porcentagem (ex.: 30% na aprovação, 40% no meio da obra, 30% na entrega); q.rows = [{ rot, pct, dias }], q.ini = data da aprovação
+      var rs = (q.rows || []).filter(function (r) { return Number(r.pct) > 0; });
+      if (!rs.length || !(total > 0)) return "A combinar.";
+      var somaP = rs.reduce(function (s, r) { return s + Number(r.pct); }, 0), fecha = Math.abs(somaP - 100) < 0.005, ac = 0;
+      var pcts = function (p) { return A.numero(p, 1).replace(/,0$/, "") + "%"; };
+      var vals = rs.map(function (r, i) {
+        var v = fecha && i === rs.length - 1 ? Math.round((total - ac) * 100) / 100 : Math.round(total * Number(r.pct)) / 100;
+        ac = Math.round((ac + v) * 100) / 100; return v;
+      });
+      var rot = function (r, i) { return String(r.rot || "").trim() || (i === 0 ? "Entrada" : "Etapa " + (i + 1)); };
+      var quando = function (r) { var d = Math.round(Number(r.dias) || 0); return d <= 0 ? "na aprovação" : "" + d + " dias após a aprovação"; };
+      var txt2 = "Pagamento em " + rs.length + " etapas: " + rs.map(function (r, i) { return pcts(Number(r.pct)) + " (" + R(vals[i]) + ") " + quando(r); }).join("; ") + "." + (fecha ? "" : " Atenção: as porcentagens somam " + pcts(somaP) + ", e não 100%.");
+      if (q.ini && /^\d{4}-\d{2}-\d{2}$/.test(q.ini)) {
+        var lin2 = rs.map(function (r, i) { var dt = new Date(q.ini + "T12:00:00"); dt.setDate(dt.getDate() + Math.round(Number(r.dias) || 0)); return rot(r, i).replace(/ — /g, " - ") + " — " + A.dataSimples(A.isoLocal(dt)) + " — " + R(vals[i]) + " (" + pcts(Number(r.pct)) + ")"; });
+        txt2 += "\n\nCronograma de pagamento:\n" + lin2.join("\n");
+      }
+      return txt2;
+    }
     if (k === "vista") return "À vista na aprovação (" + R(total) + ").";
     return "A combinar.";
   }
@@ -3342,8 +3373,11 @@
       // município: o do bloco de impostos; senão, o "Cidade/UF" que está no endereço (vem da busca do CNPJ)
       var mun = M.impostos && M.impostos.municipio || "", cid = !mun && String(M.endereco || "").match(/([A-Za-zÀ-ú][A-Za-zÀ-ú' .]+?)\s*\/\s*([A-Z]{2})\b/);
       if (cid) mun = cid[1].trim() + "/" + cid[2];
+      // 👥 dados para nota fiscal guardados na ficha do cliente (razão social, CNPJ, endereço completo e município) valem mais que o que está digitado aqui
+      var nfc = window.AGE_CLI && window.AGE_CLI.notaFiscalDe ? window.AGE_CLI.notaFiscalDe(P, M.cliente) : null;
+      if (nfc && nfc.municipio && !(M.impostos && M.impostos.municipio)) mun = nfc.municipio;
       var iss0 = M.impostos && M.impostos.iss || (mun ? issDe(mun) || 0 : 0);
-      window.AGE_NFSE.abrir(P, { cliente: M.cliente, documento: M.documento, endereco: M.endereco, municipio: mun, iss: iss0,
+      window.AGE_NFSE.abrir(P, { cliente: nfc && nfc.razao || M.cliente, documento: nfc && nfc.cnpj || M.documento, endereco: nfc && nfc.enderecoCompleto || M.endereco, municipio: mun, iss: iss0,
         valor: t.total, descricao: "Serviços de " + (CAT_ORC[M.categoria] || "manutenção").toLowerCase() + " conforme orçamento" + (M.numero ? " nº " + String(M.numero).padStart(4, "0") : "") + ":\n" + linhas.join("\n") });
     };
     $("#eo2-imprimir", el).onclick = function () {
