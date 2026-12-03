@@ -122,10 +122,10 @@
       if (F.cliSt === "ativos" && (x.status === "cancelado")) return false;
       if (F.cliSt !== "ativos" && F.cliSt !== "todos" && x.status !== F.cliSt) return false;
       var b = F.cliBusca.trim().toLowerCase();
-      return !b || (x.nome + " " + (x.responsavel || "") + " " + (x.slug || "")).toLowerCase().indexOf(b) >= 0;
+      return !b || (x.nome + " " + (x.responsavel || "") + " " + (x.slug || "") + " " + (x.documento || "") + " " + (x.cidade || "") + " " + (x.ramo || "") + " " + (x.whatsapp || "") + " " + (x.telefone || "") + " " + (x.email || "")).toLowerCase().indexOf(b) >= 0;
     });
     c.innerHTML = '<div class="cab-secao"><h2>Clientes ' + PRODUTO + '</h2><button class="prim" id="c-novo">➕ Novo cliente</button></div>' +
-      '<div class="linha" style="margin-bottom:10px"><input id="c-busca" placeholder="Buscar por nome, responsável ou código" style="flex:1;min-width:180px" value="' + esc(F.cliBusca) + '">' +
+      '<div class="linha" style="margin-bottom:10px"><input id="c-busca" placeholder="Buscar por nome, telefone, e-mail, cidade ou CNPJ" style="flex:1;min-width:180px" value="' + esc(F.cliBusca) + '">' +
       '<select id="c-st" style="width:auto"><option value="ativos">Todos (sem cancelados)</option>' + Object.keys(STATUS_CLI).map(function (k) { return '<option value="' + k + '">' + STATUS_CLI[k] + "</option>"; }).join("") + '<option value="todos">Todos</option></select></div>' +
       (lista.length ? lista.map(function (x) {
         var abertos = D.cha.filter(function (h) { return h.cliente_id === x.id && h.status !== "resolvido"; }).length;
@@ -133,7 +133,7 @@
         var feitos = CHECK.filter(function (k) { return (x.checklist || {})[k[0]]; }).length;
         return '<div class="cartao clic" data-cli="' + x.id + '"><div class="linha"><b>' + esc(x.nome) + '</b> <span class="selo ' + COR_CLI[x.status] + '">' + STATUS_CLI[x.status] + "</span>" +
           '<span class="dir mudo peq">' + (x.mensalidade ? A.dinheiro(x.mensalidade) + "/mês" : "") + "</span></div>" +
-          '<div class="mudo peq">' + esc([x.responsavel, x.whatsapp].filter(Boolean).join(" · ")) + "</div>" +
+          '<div class="mudo peq">' + esc([x.responsavel, x.whatsapp || x.telefone, x.email, x.cidade].filter(Boolean).join(" · ")) + "</div>" +
           '<div class="peq">' + (x.status === "implantacao" ? "Implantação: " + feitos + "/" + CHECK.length + " · " : "") +
           (abertos ? '<span class="selo atencao">' + abertos + " chamado(s)</span> " : "") + (atr ? '<span class="selo critico">' + atr + " atrasada(s)</span>" : "") + "</div></div>";
       }).join("") : '<p class="mudo">Nenhum cliente por aqui. Toque em ➕ Novo cliente.</p>');
@@ -162,11 +162,19 @@
     var ms = novo ? [] : msgs(x);
     var j = A.janela(
       '<label for="ec-nome">Empresa do cliente *</label><input id="ec-nome" maxlength="160">' +
-      '<div class="grade"><div><label for="ec-resp">Responsável</label><input id="ec-resp" maxlength="160"></div><div><label for="ec-zap">WhatsApp</label><input id="ec-zap" type="tel" maxlength="40"></div></div>' +
-      '<div class="grade"><div><label for="ec-email">E-mail</label><input id="ec-email" type="email" maxlength="200"></div><div><label for="ec-slug">Código do cliente (?c=)</label><input id="ec-slug" maxlength="60" placeholder="minha-empresa"></div></div>' +
+      '<div class="grade"><div><label for="ec-doc">CNPJ ou CPF</label><input id="ec-doc" inputmode="numeric" maxlength="20"></div><div><label for="ec-ramo">Ramo de atividade</label><input id="ec-ramo" maxlength="120" placeholder="Ex.: marcenaria, elétrica"></div></div>' +
+      '<h3>📞 Contato</h3><div class="grade"><div><label for="ec-resp">Responsável</label><input id="ec-resp" maxlength="160"></div><div><label for="ec-zap">WhatsApp</label><input id="ec-zap" type="tel" maxlength="40"></div></div>' +
+      '<div class="grade"><div><label for="ec-tel">Telefone fixo / outro</label><input id="ec-tel" type="tel" maxlength="40"></div><div><label for="ec-email">E-mail</label><input id="ec-email" type="email" maxlength="200"></div></div>' +
+      '<div class="grade"><div><label for="ec-c2n">2º contato (nome)</label><input id="ec-c2n" maxlength="160" placeholder="Ex.: sócio, contador, secretária"></div><div><label for="ec-c2t">2º contato (telefone)</label><input id="ec-c2t" type="tel" maxlength="40"></div></div>' +
+      '<div class="grade"><div><label for="ec-site">Site / Instagram</label><input id="ec-site" maxlength="200"></div><div><label for="ec-como">Como conheceu</label><input id="ec-como" maxlength="120" placeholder="Indicação, Instagram..."></div></div>' +
+      '<h3>📍 Endereço</h3><label for="ec-end">Rua, número e bairro</label><input id="ec-end" maxlength="300">' +
+      '<div class="grade"><div><label for="ec-cid">Cidade / UF</label><input id="ec-cid" maxlength="100"></div><div><label for="ec-cep">CEP</label><input id="ec-cep" inputmode="numeric" maxlength="12"></div></div>' +
+      '<h3>💻 GEDia do cliente</h3><div class="grade"><div><label for="ec-slug">Código do cliente (?c=)</label><input id="ec-slug" maxlength="60" placeholder="minha-empresa"></div><div><label for="ec-login">E-mail do login dele</label><input id="ec-login" type="email" maxlength="200"></div></div>' +
+      '<label for="ec-sburl">URL do projeto dele no Supabase (não é segredo)</label><input id="ec-sburl" maxlength="200" placeholder="https://xxxx.supabase.co">' +
       '<label for="ec-url">Endereço do ' + PRODUTO + ' dele</label><input id="ec-url" maxlength="400" placeholder="https://.../?c=minha-empresa">' +
-      '<div class="grade"><div><label for="ec-st">Situação</label><select id="ec-st">' + Object.keys(STATUS_CLI).map(function (k) { return '<option value="' + k + '">' + STATUS_CLI[k] + "</option>"; }).join("") + '</select></div>' +
+      '<h3>💳 Contrato e cobrança</h3><div class="grade"><div><label for="ec-st">Situação</label><select id="ec-st">' + Object.keys(STATUS_CLI).map(function (k) { return '<option value="' + k + '">' + STATUS_CLI[k] + "</option>"; }).join("") + '</select></div>' +
       '<div><label for="ec-plano">Plano</label><input id="ec-plano" maxlength="60" placeholder="Ex.: Mensal"></div></div>' +
+      '<label for="ec-forma">Forma de pagamento</label><select id="ec-forma"><option value="">—</option><option>Pix</option><option>Boleto</option><option>Cartão</option><option>Transferência</option><option>Dinheiro</option></select>' +
       '<div class="grade"><div><label for="ec-mens">Mensalidade (R$)</label><input id="ec-mens" inputmode="decimal"></div><div><label for="ec-setup">Implantação (R$)</label><input id="ec-setup" inputmode="decimal"></div>' +
       '<div><label for="ec-dia">Vence todo dia</label><input id="ec-dia" type="number" min="1" max="31"></div><div><label for="ec-ent">Entrada</label><input id="ec-ent" type="date"></div></div>' +
       '<label for="ec-mod">Módulos ligados</label><input id="ec-mod" maxlength="600" placeholder="Ex.: Notas e resultado, Sócios">' +
@@ -179,7 +187,10 @@
       { titulo: novo ? "➕ Novo cliente" : "👤 " + x.nome, larga: true });
     var el = j.el;
     $("#ec-nome", el).value = x.nome || ""; $("#ec-resp", el).value = x.responsavel || ""; $("#ec-zap", el).value = x.whatsapp || ""; $("#ec-email", el).value = x.email || "";
-    $("#ec-slug", el).value = x.slug || ""; $("#ec-url", el).value = x.url_app || ""; $("#ec-st", el).value = x.status; $("#ec-plano", el).value = x.plano || "";
+    $("#ec-slug", el).value = x.slug || ""; $("#ec-doc", el).value = x.documento || ""; $("#ec-ramo", el).value = x.ramo || ""; $("#ec-tel", el).value = x.telefone || "";
+    $("#ec-c2n", el).value = x.contato2_nome || ""; $("#ec-c2t", el).value = x.contato2_tel || ""; $("#ec-site", el).value = x.site || ""; $("#ec-como", el).value = x.origem || "";
+    $("#ec-end", el).value = x.endereco || ""; $("#ec-cid", el).value = x.cidade || ""; $("#ec-cep", el).value = x.cep || ""; $("#ec-login", el).value = x.email_login || "";
+    $("#ec-sburl", el).value = x.supabase_url || ""; $("#ec-forma", el).value = x.forma_pgto || ""; $("#ec-url", el).value = x.url_app || ""; $("#ec-st", el).value = x.status; $("#ec-plano", el).value = x.plano || "";
     $("#ec-mens", el).value = x.mensalidade ? String(x.mensalidade).replace(".", ",") : ""; $("#ec-setup", el).value = x.taxa_setup ? String(x.taxa_setup).replace(".", ",") : "";
     $("#ec-dia", el).value = x.vencimento_dia || ""; $("#ec-ent", el).value = x.entrada || ""; $("#ec-mod", el).value = x.modulos || ""; $("#ec-obs", el).value = x.obs || "";
     $$("[data-ck]", el).forEach(function (c) { c.checked = !!ck[c.dataset.ck]; c.onchange = function () { ck[c.dataset.ck] = c.checked; }; });
@@ -216,7 +227,10 @@
       var dia = $("#ec-dia", el).value ? Number($("#ec-dia", el).value) : null;
       if (dia !== null && (dia < 1 || dia > 31)) { A.avisar("O dia do vencimento vai de 1 a 31.", "erro"); return; }
       var dados = { nome: nome, responsavel: nulo($("#ec-resp", el).value), whatsapp: nulo($("#ec-zap", el).value), email: nulo($("#ec-email", el).value),
-        slug: nulo($("#ec-slug", el).value), url_app: nulo($("#ec-url", el).value), status: $("#ec-st", el).value, plano: nulo($("#ec-plano", el).value),
+        slug: nulo($("#ec-slug", el).value), documento: nulo($("#ec-doc", el).value), ramo: nulo($("#ec-ramo", el).value), telefone: nulo($("#ec-tel", el).value),
+        contato2_nome: nulo($("#ec-c2n", el).value), contato2_tel: nulo($("#ec-c2t", el).value), site: nulo($("#ec-site", el).value), origem: nulo($("#ec-como", el).value),
+        endereco: nulo($("#ec-end", el).value), cidade: nulo($("#ec-cid", el).value), cep: nulo($("#ec-cep", el).value), email_login: nulo($("#ec-login", el).value),
+        supabase_url: nulo($("#ec-sburl", el).value), forma_pgto: nulo($("#ec-forma", el).value), url_app: nulo($("#ec-url", el).value), status: $("#ec-st", el).value, plano: nulo($("#ec-plano", el).value),
         mensalidade: num($("#ec-mens", el).value), taxa_setup: num($("#ec-setup", el).value), vencimento_dia: dia, entrada: nulo($("#ec-ent", el).value),
         modulos: nulo($("#ec-mod", el).value), obs: nulo($("#ec-obs", el).value), checklist: ck };
       var b = this; A.ocupado(b, true, "Salvando...");
