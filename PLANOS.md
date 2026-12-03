@@ -50,8 +50,8 @@ Anotações combinadas com o dono para retomar depois. Quando ele pedir, ler est
 
 ## 📦 GEDia — versão para clientes (decisões de 03/12/2026)
 - **Nome:** **GEDia** ("gê-dê-ia"), slogan **Gestão Empresarial em Dia**. Conferir domínio (`gedia.com.br`), INPI (classe 42) e Instagram.
-  ⚠ Antes existia o nome **AGEstor** (seção acima, planejado como várias empresas no mesmo sistema, com cobrança Mercado Pago).
-  O dono pode confirmar qual vale: se GEDia substitui AGEstor, atualizar a seção acima.
+  ✅ **Decidido em 03/12/2026:** o **GEDia substitui o AGEstor** (um Supabase por cliente, sem multi-empresa no mesmo sistema). A seção AGEstor acima fica só como histórico.
+  🛟 **Suporte GEDia:** página separada `servicos/suporte.html` (aberta a partir do painel AGE, mesmo login) com clientes, cobranças, chamados e checklist de implantação. Não acessa dados dos clientes.
 - **Modelo (caminho C):** um app só, cada cliente com o **próprio Supabase** (conta dele, no e-mail dele); o app lê `?c=<cliente>` e carrega
   o banco e os módulos dele. Quem melhora o app, melhora para todos. Os dados ficam com o cliente.
 - **Espelho do app AGE** (nada mudou além do que está abaixo), com o **repositório novo e PRIVADO** (a AGE continua como está).

@@ -32,7 +32,7 @@ h3 { font-size: 15px; }
 .topo .nome { font-weight: 800; font-size: 16px; }
 .topo .sub { font-size: 12px; opacity: .8; }
 .topo .dir { margin-left: auto; display: flex; gap: 6px; }
-.topo button.leve { background: rgba(255, 255, 255, .14); color: #fff; }
+.topo button.leve, .topo .botao.leve { background: rgba(255, 255, 255, .14); color: #fff; text-decoration: none; }
 .abas { display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; background: var(--sup); border-bottom: 1px solid var(--borda);
   position: sticky; top: 54px; z-index: 19; scrollbar-width: none; }
 .abas::-webkit-scrollbar { display: none; }

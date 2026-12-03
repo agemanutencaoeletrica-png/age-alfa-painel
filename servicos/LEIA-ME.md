@@ -894,3 +894,14 @@ Quem já rodou o `contas-casa.sql` antes roda também o `contas-casa-pessoas.sql
 - **Relatório de fim de obra:** escolha a **obra** no primeiro filtro. Mostra tudo que entrou e saiu daquela obra, por tipo, com gráficos. O botão **📄 PDF do relatório** baixa o PDF com resumo, tabela por serviço, gráfico de barras e a lista dos movimentos da obra.
 - **Gráficos:** barras (entrou, gastou e sobrou por serviço), rosca (para onde foi o dinheiro: material, equipe, despesas) e barras mês a mês.
 - Se as notas trazem DAS, o app mostra quanto de imposto da empresa há nas notas recebidas e quanto sobra **depois** dele.
+
+## 🛟 Suporte GEDia (página separada)
+
+Página só para você cuidar dos clientes do GEDia, fora do painel de todo dia.
+
+- **Como abrir:** no painel, botão **🛟 Suporte GEDia ↗** (abre em outra aba), ou direto em `.../servicos/suporte.html`. Dá para guardar nos favoritos e instalar como segundo ícone no celular.
+- **Login:** o mesmo do painel (só administrador).
+- **1ª vez:** no Supabase, SQL Editor, cole o conteúdo de `servicos/suporte-gedia.sql` e clique em **Run**. (O mesmo bloco está no fim do `supabase.sql`.)
+- **Abas:** 📊 Resumo (clientes ativos, mensalidades, recebido no mês, atrasos, chamados) · 👥 Clientes (cadastro, checklist de implantação e mensagens prontas) · 💳 Cobranças (⚙ gera as mensalidades do mês de todos os ativos; ✅ marcar pago; 📲 cobrar pelo WhatsApp) · 🛟 Chamados (o que o cliente pediu, resposta e situação).
+- **Não acessa os dados dos clientes.** Cada cliente tem o próprio banco; nunca peça senha nem a chave `service_role`. O suporte é por orientação, print e WhatsApp.
+
