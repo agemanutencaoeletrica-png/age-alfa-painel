@@ -48,6 +48,37 @@ Anotações combinadas com o dono para retomar depois. Quando ele pedir, ler est
 - Registrar no **INPI** (classes 9, 35 e 42) no nome de quem será o dono final; conferir domínio no Registro.br.
 - Se abrir **CNPJ próprio** depois: trocar a conta do Mercado Pago (chave no Supabase), termos/privacidade, transferir domínio e marca.
 
+## 📦 GEDia — versão para clientes (decisões de 03/12/2026)
+- **Nome:** **GEDia** ("gê-dê-ia"), slogan **Gestão Empresarial em Dia**. Conferir domínio (`gedia.com.br`), INPI (classe 42) e Instagram.
+  ✅ **Decidido em 03/12/2026:** o **GEDia substitui o AGEstor** (um Supabase por cliente, sem multi-empresa no mesmo sistema). A seção AGEstor acima fica só como histórico.
+  🛟 **Suporte GEDia:** página separada `servicos/suporte.html` (aberta a partir do painel AGE, mesmo login) com clientes, cobranças, chamados e checklist de implantação. Não acessa dados dos clientes.
+- **Modelo (caminho C):** um app só, cada cliente com o **próprio Supabase** (conta dele, no e-mail dele); o app lê `?c=<cliente>` e carrega
+  o banco e os módulos dele. Quem melhora o app, melhora para todos. Os dados ficam com o cliente.
+- **Espelho do app AGE** (nada mudou além do que está abaixo), com o **repositório novo e PRIVADO** (a AGE continua como está).
+  Repositório privado + GitHub Pages exige plano pago (GitHub Pro, ~US$ 4/mês) ou hospedagem alternativa (ex.: Cloudflare Pages, grátis,
+  mas o endereço muda). Trocar também a chave do bot do Telegram (`/revoke` no BotFather e atualizar `TELEGRAM_BOT_TOKEN`).
+- **Fora da versão do cliente (código nem entra):** Prefeituras, Contas de casa, Orçamentos das lojas, Ficha da obra, Prospecção,
+  Custo de obras e Lava-jato. Efeitos: somem da Calculadora a comparação com obras feitas e o preço sugerido pela média; sem modelos de
+  contrato do lava-jato; sem aviso de contas de casa no Telegram.
+- **Opcionais, ligados/desligados pelo dono por cliente:** Notas e resultado, Supermercados BH (Lojas, Rotas, Executados, Fechamento),
+  Sócios, Parceiros, Ferramentas e os demais.
+- **Contratos e Propostas prontas:** na versão do cliente vêm **vazios**, com um modelo de exemplo; o cliente cria e salva os dele.
+  Os da AGE ficam só no app da AGE.
+- **Caixa da empresa:** ganha o botão **➕ Lançar entrada** (valor, data, obra e descrição, sem impostos/retenções), para funcionar sem a aba
+  Notas e resultado.
+- **Áreas de trabalho editáveis pelo cliente** (hoje o app tem Elétrica e Pintura fixas no ponto, serviços, compras e equipes; no GEDia
+  viram uma lista que o cliente edita: hidráulica, ar-condicionado etc.). É a parte que mais pede teste.
+- **Sem tipo de cliente fixo:** o primeiro cliente pode ser de qualquer ramo; ele edita e acrescenta funções, como a AGE faz.
+- **Limpar tudo da AGE** da versão do cliente: nomes, preços, textos, modelos, logo, CNPJ, avisos.
+- **Instalação de um cliente (30 a 40 min):** conta Supabase dele → projeto → **um único SQL** → login e administrador → ele envia a URL e a
+  chave pública (anon) → você cadastra o cliente → tela de conferência. Nunca pedir a chave `service_role` nem a senha do banco.
+- **Fases:** (1) separar por cliente `?c=`; (2) módulos ligados/desligados e identidade (nome/logo nos PDFs); (3) SQL único e tela de
+  conferência; (4) guia de instalação em PDF; (5) limpeza dos dados da AGE e áreas editáveis. Começar quando o notebook novo chegar.
+- **Preço para teste:** R$ 150 a R$ 300/mês por cliente + instalação R$ 300 a R$ 600. Suporte com horário definido; contrato simples de
+  licença com advogado.
+- **Manual do cliente (PDF "inteligente"):** sumário clicável, links diretos (Supabase, Chrome), blocos de código para copiar e
+  checklist de conferência. Rascunho v0.1 em 03/12/2026; ajustar ao final da construção.
+
 ## Pendências do dono (lembrar)
 - Contrato junto com o orçamento: responder (1) quem compra o material, (2) dias de garantia (mín. 90), (3) foro (Ibirité/MG?).
 - Renovação automática do domínio ageeletrica.com.br (Wix/BC Marketing ou Elaine; vence 08/04/2027).

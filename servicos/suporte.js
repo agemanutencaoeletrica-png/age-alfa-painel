@@ -1,0 +1,368 @@
+// 🛟 Suporte GEDia — página separada do painel (suporte.html). Só administrador entra (mesmo login do painel).
+// Guarda no banco da AGE: clientes do GEDia, cobranças (mensalidade e implantação) e chamados.
+// NÃO acessa os dados dos clientes: cada cliente tem o próprio banco e nunca pedimos senha nem chave secreta.
+(function () {
+  "use strict";
+  var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
+  var app = $("#app"), sb = null;
+  var D = { cli: [], cob: [], cha: [] };
+  var F = { cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos" };
+
+  var STATUS_CLI = { implantacao: "Em implantação", ativo: "Ativo", pausado: "Pausado", cancelado: "Cancelado" };
+  var COR_CLI = { implantacao: "atencao", ativo: "bom", pausado: "", cancelado: "critico" };
+  var STATUS_CHA = { aberto: "Aberto", andamento: "Em andamento", resolvido: "Resolvido" };
+  var COR_CHA = { aberto: "critico", andamento: "atencao", resolvido: "bom" };
+  var CHECK = [["conta", "Criou a conta no Supabase"], ["projeto", "Criou o projeto"], ["sql", "Rodou o código de instalação (SQL)"],
+    ["login", "Criou o login e liberou como administrador"], ["dados", "Enviou a URL do projeto e a chave pública"],
+    ["endereco", "Recebeu o endereço do GEDia"], ["instalou", "Instalou no celular e abriu"], ["treino", "Treinamento / conferência feita"], ["pago1", "Pagou a implantação"]];
+  var PRODUTO = "GEDia";
+
+  function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+  function falhou(e) { var m = A.msgErro(e); if (/does not exist|schema cache|gedia_/i.test(m)) m = "Rode no Supabase o arquivo suporte-gedia.sql (ou o supabase.sql atualizado) e toque em ↻."; A.avisar(m, "erro"); }
+  function hoje() { return A.isoLocal(new Date()); }
+  function porId(l, id) { for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function cliNome(id) { var c = porId(D.cli, id); return c ? c.nome : "(cliente apagado)"; }
+  function num(v) { return A.lerNumero(v); }
+  function nulo(v) { v = String(v == null ? "" : v).trim(); return v === "" ? null : v; }
+  function copiar(t) {
+    var ok = function () { A.avisar("Copiado", "ok"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { A.avisar("Não consegui copiar. Selecione o texto e copie.", "erro"); });
+    else { var x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); try { document.execCommand("copy"); ok(); } catch (e) { A.avisar("Selecione o texto e copie.", "erro"); } x.remove(); }
+  }
+  function atrasada(c) { return !c.pago_em && c.vencimento < hoje(); }
+
+  // ---------- login ----------
+  function campoSenha(id) {
+    return '<label for="' + id + '">Senha</label><input id="' + id + '" type="password" autocomplete="current-password" required>';
+  }
+  function telaLogin(msg) {
+    app.innerHTML = '<div class="entrada"><div class="marca-g">AGE</div><h2 style="text-align:center;margin-bottom:14px">Suporte ' + PRODUTO + '</h2>' +
+      '<form class="cartao" id="f-login"><label for="l-email">E-mail</label><input id="l-email" type="email" autocomplete="username" autocapitalize="none" required>' +
+      campoSenha("l-senha") + '<div id="l-msg">' + (msg ? '<div class="aviso erro">' + esc(msg) + "</div>" : "") + "</div>" +
+      '<div class="acoes"><button class="prim" type="submit">Entrar</button></div>' +
+      '<p class="mudo peq" style="margin:12px 0 0">É o mesmo login do painel da AGE.</p></form></div>';
+    $("#f-login").onsubmit = function (ev) {
+      ev.preventDefault();
+      var b = $("button[type=submit]", this);
+      A.ocupado(b, true, "Entrando...");
+      sb.auth.signInWithPassword({ email: $("#l-email").value.trim().toLowerCase(), password: $("#l-senha").value }).then(function (r) {
+        if (r.error) throw r.error;
+        return verificar();
+      }).catch(function (e) {
+        A.ocupado(b, false);
+        var m = A.msgErro(e);
+        if (/Invalid login/i.test(m)) m = "E-mail ou senha errados.";
+        $("#l-msg").innerHTML = '<div class="aviso erro">' + esc(m) + "</div>";
+      });
+    };
+  }
+  function verificar() {
+    app.innerHTML = '<div class="vazio">Carregando...</div>';
+    return q(sb.rpc("eh_admin")).then(function (ok) {
+      if (!ok) return sb.auth.signOut().then(function () { telaLogin("Este e-mail não está autorizado como administrador."); });
+      return carregar().then(montar);
+    }).catch(function (e) { telaLogin(A.msgErro(e)); });
+  }
+  function carregar() {
+    D.sem = false;
+    return Promise.all([
+      q(sb.from("gedia_clientes").select("*").order("nome")).catch(function (e) { D.sem = true; falhou(e); return []; }),
+      q(sb.from("gedia_cobrancas").select("*").order("vencimento", { ascending: false }).limit(3000)).catch(function () { return []; }),
+      q(sb.from("gedia_chamados").select("*").order("aberto_em", { ascending: false }).limit(2000)).catch(function () { return []; })
+    ]).then(function (r) { D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; });
+  }
+
+  // ---------- estrutura ----------
+  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"]];
+  function montar() {
+    app.innerHTML = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Suporte ' + PRODUTO + '</div><div class="sub">Gestão dos clientes</div></div>' +
+      '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="index.html" id="b-painel">↩ Painel AGE</a>' +
+      '<button class="leve peq" id="b-recarregar" aria-label="Atualizar">↻</button><button class="leve peq" id="b-sair">Sair</button></div></div>' +
+      '<nav class="abas" id="abas"></nav><main id="conteudo"></main>';
+    A.ligarInstalar($("#b-instalar"));
+    $("#b-sair").onclick = function () { sb.auth.signOut(); };
+    $("#b-recarregar").onclick = function () { carregar().then(function () { rota(); A.avisar("Atualizado"); }); };
+    window.removeEventListener("hashchange", rota); window.addEventListener("hashchange", rota);
+    rota();
+  }
+  function rota() {
+    var h = location.hash.slice(1) || "resumo";
+    if (!ABAS.some(function (a) { return a[0] === h; })) h = "resumo";
+    var aberto = D.cha.filter(function (c) { return c.status !== "resolvido"; }).length, atr = D.cob.filter(atrasada).length;
+    $("#abas").innerHTML = ABAS.map(function (a) {
+      return '<a href="#' + a[0] + '" class="' + (a[0] === h ? "ativa" : "") + '">' + a[1] +
+        (a[0] === "chamados" && aberto ? '<span class="cont">' + aberto + "</span>" : "") +
+        (a[0] === "cobrancas" && atr ? '<span class="cont">' + atr + "</span>" : "") + "</a>";
+    }).join("");
+    var c = $("#conteudo");
+    c.innerHTML = D.sem ? '<div class="aviso erro">As tabelas do Suporte ainda não existem. No Supabase: SQL Editor → cole o conteúdo do arquivo <b>suporte-gedia.sql</b> → Run. Depois toque em ↻.</div>' : "";
+    var d = document.createElement("div"); c.appendChild(d);
+    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados })[h](d);
+  }
+
+  // ---------- resumo ----------
+  function kpi(t, v, cls) { return '<div class="cartao"><div class="mudo peq">' + t + '</div><div style="font-size:22px;font-weight:800' + (cls ? ";color:var(--" + cls + ")" : "") + '">' + v + "</div></div>"; }
+  function vResumo(c) {
+    var ativos = D.cli.filter(function (x) { return x.status === "ativo"; }), impl = D.cli.filter(function (x) { return x.status === "implantacao"; });
+    var mrr = ativos.reduce(function (s, x) { return s + Number(x.mensalidade || 0); }, 0);
+    var atr = D.cob.filter(atrasada), atrV = atr.reduce(function (s, x) { return s + Number(x.valor); }, 0);
+    var ab = D.cha.filter(function (x) { return x.status !== "resolvido"; });
+    var mes = hoje().slice(0, 7), recMes = D.cob.filter(function (x) { return x.pago_em && x.pago_em.slice(0, 7) === mes; }).reduce(function (s, x) { return s + Number(x.valor); }, 0);
+    c.innerHTML = '<div class="cab-secao"><h2>Resumo</h2></div><div class="grade">' +
+      kpi("Clientes ativos", ativos.length) + kpi("Em implantação", impl.length) + kpi("Mensalidades (ativos)", A.dinheiro(mrr)) +
+      kpi("Recebido neste mês", A.dinheiro(recMes), "bom") + kpi("Atrasado", A.dinheiro(atrV), atr.length ? "critico" : "") + kpi("Chamados abertos", ab.length, ab.length ? "atencao" : "") + "</div>" +
+      '<h3>💳 Cobranças atrasadas</h3>' + (atr.length ? atr.slice().sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; }).slice(0, 10).map(linhaCob).join("") : '<p class="mudo">Nenhuma atrasada.</p>') +
+      '<h3>🛟 Chamados em aberto</h3>' + (ab.length ? ab.slice(0, 10).map(linhaCha).join("") : '<p class="mudo">Nenhum chamado em aberto.</p>');
+    ligarLinhas(c);
+  }
+
+  // ---------- clientes ----------
+  function vClientes(c) {
+    var lista = D.cli.filter(function (x) {
+      if (F.cliSt === "ativos" && (x.status === "cancelado")) return false;
+      if (F.cliSt !== "ativos" && F.cliSt !== "todos" && x.status !== F.cliSt) return false;
+      var b = F.cliBusca.trim().toLowerCase();
+      return !b || (x.nome + " " + (x.responsavel || "") + " " + (x.slug || "")).toLowerCase().indexOf(b) >= 0;
+    });
+    c.innerHTML = '<div class="cab-secao"><h2>Clientes ' + PRODUTO + '</h2><button class="prim" id="c-novo">➕ Novo cliente</button></div>' +
+      '<div class="linha" style="margin-bottom:10px"><input id="c-busca" placeholder="Buscar por nome, responsável ou código" style="flex:1;min-width:180px" value="' + esc(F.cliBusca) + '">' +
+      '<select id="c-st" style="width:auto"><option value="ativos">Todos (sem cancelados)</option>' + Object.keys(STATUS_CLI).map(function (k) { return '<option value="' + k + '">' + STATUS_CLI[k] + "</option>"; }).join("") + '<option value="todos">Todos</option></select></div>' +
+      (lista.length ? lista.map(function (x) {
+        var abertos = D.cha.filter(function (h) { return h.cliente_id === x.id && h.status !== "resolvido"; }).length;
+        var atr = D.cob.filter(function (h) { return h.cliente_id === x.id && atrasada(h); }).length;
+        var feitos = CHECK.filter(function (k) { return (x.checklist || {})[k[0]]; }).length;
+        return '<div class="cartao clic" data-cli="' + x.id + '"><div class="linha"><b>' + esc(x.nome) + '</b> <span class="selo ' + COR_CLI[x.status] + '">' + STATUS_CLI[x.status] + "</span>" +
+          '<span class="dir mudo peq">' + (x.mensalidade ? A.dinheiro(x.mensalidade) + "/mês" : "") + "</span></div>" +
+          '<div class="mudo peq">' + esc([x.responsavel, x.whatsapp].filter(Boolean).join(" · ")) + "</div>" +
+          '<div class="peq">' + (x.status === "implantacao" ? "Implantação: " + feitos + "/" + CHECK.length + " · " : "") +
+          (abertos ? '<span class="selo atencao">' + abertos + " chamado(s)</span> " : "") + (atr ? '<span class="selo critico">' + atr + " atrasada(s)</span>" : "") + "</div></div>";
+      }).join("") : '<p class="mudo">Nenhum cliente por aqui. Toque em ➕ Novo cliente.</p>');
+    $("#c-st").value = F.cliSt;
+    $("#c-busca").oninput = function () { F.cliBusca = this.value; var p = this.selectionStart; vClientes(c); var n = $("#c-busca"); n.focus(); try { n.setSelectionRange(p, p); } catch (e) { /* ok */ } };
+    $("#c-st").onchange = function () { F.cliSt = this.value; vClientes(c); };
+    $("#c-novo").onclick = function () { editarCliente(null); };
+    $$("[data-cli]", c).forEach(function (el) { el.onclick = function () { editarCliente(porId(D.cli, el.dataset.cli)); }; });
+  }
+
+  function msgs(x) {
+    var nome = (x.responsavel || x.nome || "").split(" ")[0] || "tudo bem";
+    var url = x.url_app || "(endereço do seu " + PRODUTO + ")";
+    return [
+      ["Boas-vindas", "Olá, " + nome + "! Que bom ter você no " + PRODUTO + " (Gestão Empresarial em Dia). Vou te acompanhar na instalação, passo a passo. Segue o Manual do Cliente. Qualquer dúvida, é só me chamar aqui."],
+      ["Pedir URL e chave", "Olá, " + nome + "! Para ligar o seu " + PRODUTO + ", me envie, por favor:\n• URL do projeto (algo como https://xxxx.supabase.co)\n• Chave pública (anon / publishable)\n\nNão envie senha do banco nem a chave service_role."],
+      ["Enviar o endereço", "Olá, " + nome + "! Seu " + PRODUTO + " está pronto: " + url + "\nEntre com o e-mail e a senha que você criou. No celular, abra no Chrome e toque em Instalar app. Me avise se der tudo certo!"],
+      ["Chamado resolvido", "Olá, " + nome + "! Resolvido o que você pediu. Dá uma olhada e me diga se ficou certo. Se ainda aparecer algo, me mande um print da tela."],
+      ["Lembrete de pagamento", "Olá, " + nome + "! Passando para lembrar da mensalidade do " + PRODUTO + " (" + (x.mensalidade ? A.dinheiro(x.mensalidade) : "valor combinado") + ")" + (x.vencimento_dia ? ", com vencimento no dia " + x.vencimento_dia : "") + ". Obrigado!"]
+    ];
+  }
+
+  function editarCliente(x) {
+    var novo = !x; x = x || { status: "implantacao", checklist: {}, entrada: hoje() };
+    var ck = JSON.parse(JSON.stringify(x.checklist || {}));
+    var ms = novo ? [] : msgs(x);
+    var j = A.janela(
+      '<label for="ec-nome">Empresa do cliente *</label><input id="ec-nome" maxlength="160">' +
+      '<div class="grade"><div><label for="ec-resp">Responsável</label><input id="ec-resp" maxlength="160"></div><div><label for="ec-zap">WhatsApp</label><input id="ec-zap" type="tel" maxlength="40"></div></div>' +
+      '<div class="grade"><div><label for="ec-email">E-mail</label><input id="ec-email" type="email" maxlength="200"></div><div><label for="ec-slug">Código do cliente (?c=)</label><input id="ec-slug" maxlength="60" placeholder="minha-empresa"></div></div>' +
+      '<label for="ec-url">Endereço do ' + PRODUTO + ' dele</label><input id="ec-url" maxlength="400" placeholder="https://.../?c=minha-empresa">' +
+      '<div class="grade"><div><label for="ec-st">Situação</label><select id="ec-st">' + Object.keys(STATUS_CLI).map(function (k) { return '<option value="' + k + '">' + STATUS_CLI[k] + "</option>"; }).join("") + '</select></div>' +
+      '<div><label for="ec-plano">Plano</label><input id="ec-plano" maxlength="60" placeholder="Ex.: Mensal"></div></div>' +
+      '<div class="grade"><div><label for="ec-mens">Mensalidade (R$)</label><input id="ec-mens" inputmode="decimal"></div><div><label for="ec-setup">Implantação (R$)</label><input id="ec-setup" inputmode="decimal"></div>' +
+      '<div><label for="ec-dia">Vence todo dia</label><input id="ec-dia" type="number" min="1" max="31"></div><div><label for="ec-ent">Entrada</label><input id="ec-ent" type="date"></div></div>' +
+      '<label for="ec-mod">Módulos ligados</label><input id="ec-mod" maxlength="600" placeholder="Ex.: Notas e resultado, Sócios">' +
+      '<h3>✅ Implantação</h3><div id="ec-ck">' + CHECK.map(function (k) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:6px 0"><input type="checkbox" style="width:auto" data-ck="' + k[0] + '"> ' + esc(k[1]) + "</label>"; }).join("") + "</div>" +
+      '<label for="ec-obs">Anotações</label><textarea id="ec-obs" rows="3" maxlength="3000"></textarea>' +
+      (novo ? "" : '<h3>💬 Mensagens prontas</h3><select id="ec-ms">' + ms.map(function (m, i) { return '<option value="' + i + '">' + esc(m[0]) + "</option>"; }).join("") + '</select><textarea id="ec-mt" rows="5"></textarea>' +
+        '<div class="acoes"><button id="ec-mc">📋 Copiar</button><a class="botao zap" id="ec-mz" target="_blank" rel="noopener">📲 WhatsApp</a></div>' +
+        '<div class="acoes"><button id="ec-setupcob">💳 Lançar cobrança da implantação</button><button id="ec-novocha">🛟 Novo chamado</button></div>') +
+      '<div class="acoes"><button class="prim" id="ec-salvar">💾 Salvar</button><button id="ec-cancelar">Cancelar</button>' + (novo ? "" : '<button class="perigo dir" id="ec-apagar">🗑 Apagar</button>') + "</div>",
+      { titulo: novo ? "➕ Novo cliente" : "👤 " + x.nome, larga: true });
+    var el = j.el;
+    $("#ec-nome", el).value = x.nome || ""; $("#ec-resp", el).value = x.responsavel || ""; $("#ec-zap", el).value = x.whatsapp || ""; $("#ec-email", el).value = x.email || "";
+    $("#ec-slug", el).value = x.slug || ""; $("#ec-url", el).value = x.url_app || ""; $("#ec-st", el).value = x.status; $("#ec-plano", el).value = x.plano || "";
+    $("#ec-mens", el).value = x.mensalidade ? String(x.mensalidade).replace(".", ",") : ""; $("#ec-setup", el).value = x.taxa_setup ? String(x.taxa_setup).replace(".", ",") : "";
+    $("#ec-dia", el).value = x.vencimento_dia || ""; $("#ec-ent", el).value = x.entrada || ""; $("#ec-mod", el).value = x.modulos || ""; $("#ec-obs", el).value = x.obs || "";
+    $$("[data-ck]", el).forEach(function (c) { c.checked = !!ck[c.dataset.ck]; c.onchange = function () { ck[c.dataset.ck] = c.checked; }; });
+    $("#ec-slug", el).oninput = function () { this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-"); };
+    if (!novo) {
+      var pre = function () {
+        var m = ms[Number($("#ec-ms", el).value)];
+        $("#ec-mt", el).value = m[1];
+        $("#ec-mz", el).href = x.whatsapp ? A.linkZap(x.whatsapp, m[1]) : "#";
+      };
+      $("#ec-ms", el).onchange = pre; pre();
+      $("#ec-mt", el).oninput = function () { $("#ec-mz", el).href = x.whatsapp ? A.linkZap(x.whatsapp, this.value) : "#"; };
+      $("#ec-mc", el).onclick = function () { copiar($("#ec-mt", el).value); };
+      $("#ec-mz", el).onclick = function (ev) { if (!x.whatsapp) { ev.preventDefault(); A.avisar("Cadastre o WhatsApp do cliente.", "erro"); } };
+      $("#ec-setupcob", el).onclick = function () {
+        var v = num($("#ec-setup", el).value);
+        if (!(v > 0)) { A.avisar("Informe o valor da implantação e salve antes.", "erro"); return; }
+        j.fechar(); editarCobranca({ cliente_id: x.id, referencia: "Implantação", valor: v, vencimento: hoje() });
+      };
+      $("#ec-novocha", el).onclick = function () { j.fechar(); editarChamado({ cliente_id: x.id }); };
+      $("#ec-apagar", el).onclick = function () {
+        var n = D.cob.filter(function (h) { return h.cliente_id === x.id; }).length + D.cha.filter(function (h) { return h.cliente_id === x.id; }).length;
+        if (!A.confirmar("Apagar " + x.nome + (n ? " e também as " + n + " cobrança(s)/chamado(s) dele" : "") + "? Não tem volta. Se ele só parou de usar, mude a situação para Cancelado.")) return;
+        q(sb.from("gedia_clientes").delete().eq("id", x.id)).then(function () {
+          D.cli = D.cli.filter(function (h) { return h.id !== x.id; }); D.cob = D.cob.filter(function (h) { return h.cliente_id !== x.id; }); D.cha = D.cha.filter(function (h) { return h.cliente_id !== x.id; });
+          j.fechar(); A.avisar("Apagado", "ok"); rota();
+        }).catch(falhou);
+      };
+    }
+    $("#ec-cancelar", el).onclick = function () { j.fechar(); };
+    $("#ec-salvar", el).onclick = function () {
+      var nome = $("#ec-nome", el).value.trim();
+      if (!nome) { A.avisar("Escreva o nome da empresa do cliente.", "erro"); return; }
+      var dia = $("#ec-dia", el).value ? Number($("#ec-dia", el).value) : null;
+      if (dia !== null && (dia < 1 || dia > 31)) { A.avisar("O dia do vencimento vai de 1 a 31.", "erro"); return; }
+      var dados = { nome: nome, responsavel: nulo($("#ec-resp", el).value), whatsapp: nulo($("#ec-zap", el).value), email: nulo($("#ec-email", el).value),
+        slug: nulo($("#ec-slug", el).value), url_app: nulo($("#ec-url", el).value), status: $("#ec-st", el).value, plano: nulo($("#ec-plano", el).value),
+        mensalidade: num($("#ec-mens", el).value), taxa_setup: num($("#ec-setup", el).value), vencimento_dia: dia, entrada: nulo($("#ec-ent", el).value),
+        modulos: nulo($("#ec-mod", el).value), obs: nulo($("#ec-obs", el).value), checklist: ck };
+      var b = this; A.ocupado(b, true, "Salvando...");
+      q(novo ? sb.from("gedia_clientes").insert(dados).select().single() : sb.from("gedia_clientes").update(dados).eq("id", x.id).select().single()).then(function (n) {
+        var i = D.cli.findIndex(function (h) { return h.id === n.id; }); if (i >= 0) D.cli[i] = n; else D.cli.push(n);
+        D.cli.sort(function (a, b2) { return String(a.nome).localeCompare(String(b2.nome), "pt-BR"); });
+        j.fechar(); A.avisar("Salvo", "ok"); rota();
+      }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    };
+  }
+
+  // ---------- cobranças ----------
+  function linhaCob(c) {
+    var cl = porId(D.cli, c.cliente_id), atr = atrasada(c);
+    return '<div class="cartao clic" data-cob="' + c.id + '"><div class="linha"><b>' + esc(cliNome(c.cliente_id)) + '</b> <span class="mudo peq">' + esc(c.referencia) + "</span>" +
+      '<span class="dir"><b>' + A.dinheiro(c.valor) + "</b></span></div><div class=\"peq\">" +
+      (c.pago_em ? '<span class="selo bom">Pago em ' + A.dataSimples(c.pago_em) + "</span>" : '<span class="selo ' + (atr ? "critico" : "atencao") + '">' + (atr ? "Atrasada · venceu " : "Vence ") + A.dataSimples(c.vencimento) + "</span>") +
+      (cl && cl.whatsapp && !c.pago_em ? ' <a class="botao zap peq" data-zap="' + c.id + '" target="_blank" rel="noopener" href="' + esc(A.linkZap(cl.whatsapp, msgCobranca(cl, c))) + '">📲 Cobrar</a>' : "") + "</div></div>";
+  }
+  function msgCobranca(cl, c) {
+    var nome = (cl.responsavel || cl.nome || "").split(" ")[0] || "tudo bem";
+    return "Olá, " + nome + "! Passando para lembrar do pagamento do " + PRODUTO + " (" + c.referencia + "): " + A.dinheiro(c.valor) + ", " + (atrasada(c) ? "que venceu em " : "com vencimento em ") + A.dataSimples(c.vencimento) + ". Qualquer dúvida, é só chamar. Obrigado!";
+  }
+  function ligarLinhas(c) {
+    $$("[data-cob]", c).forEach(function (el) { el.onclick = function (ev) { if (ev.target.closest("a")) return; editarCobranca(porId(D.cob, el.dataset.cob)); }; });
+    $$("[data-cha]", c).forEach(function (el) { el.onclick = function () { editarChamado(porId(D.cha, el.dataset.cha)); }; });
+  }
+  function vCobrancas(c) {
+    var meses = []; D.cob.forEach(function (x) { var m = x.vencimento.slice(0, 7); if (meses.indexOf(m) < 0) meses.push(m); }); meses.sort().reverse();
+    var lista = D.cob.filter(function (x) {
+      if (F.cobSt === "receber" && x.pago_em) return false;
+      if (F.cobSt === "pagas" && !x.pago_em) return false;
+      return !F.cobMes || x.vencimento.slice(0, 7) === F.cobMes;
+    }).sort(function (a, b) { return a.vencimento < b.vencimento ? 1 : -1; });
+    var total = lista.reduce(function (s, x) { return s + Number(x.valor); }, 0);
+    c.innerHTML = '<div class="cab-secao"><h2>Cobranças</h2><button id="b-gerar">⚙ Gerar mensalidades do mês</button><button class="prim" id="b-nova">➕ Nova cobrança</button></div>' +
+      '<div class="linha" style="margin-bottom:10px"><select id="f-st" style="width:auto"><option value="receber">A receber</option><option value="pagas">Pagas</option><option value="todas">Todas</option></select>' +
+      '<select id="f-mes" style="width:auto"><option value="">Todos os meses</option>' + meses.map(function (m) { return '<option value="' + m + '">' + m.slice(5) + "/" + m.slice(0, 4) + "</option>"; }).join("") + '</select>' +
+      '<span class="dir mudo peq">' + lista.length + " · " + A.dinheiro(total) + "</span></div>" +
+      (lista.length ? lista.map(linhaCob).join("") : '<p class="mudo">Nenhuma cobrança neste filtro.</p>');
+    $("#f-st").value = F.cobSt; $("#f-mes").value = F.cobMes;
+    $("#f-st").onchange = function () { F.cobSt = this.value; vCobrancas(c); };
+    $("#f-mes").onchange = function () { F.cobMes = this.value; vCobrancas(c); };
+    $("#b-nova").onclick = function () { editarCobranca({}); };
+    $("#b-gerar").onclick = gerarMes;
+    ligarLinhas(c);
+  }
+  function gerarMes() {
+    var hj = new Date(), ref = hj.getFullYear() + "-" + String(hj.getMonth() + 1).padStart(2, "0");
+    var ult = new Date(hj.getFullYear(), hj.getMonth() + 1, 0).getDate();
+    var novos = D.cli.filter(function (x) { return x.status === "ativo" && x.mensalidade > 0 && x.vencimento_dia; }).filter(function (x) {
+      return !D.cob.some(function (c) { return c.cliente_id === x.id && c.referencia === ref; });
+    }).map(function (x) { return { cliente_id: x.id, referencia: ref, valor: x.mensalidade, vencimento: ref + "-" + String(Math.min(x.vencimento_dia, ult)).padStart(2, "0") }; });
+    if (!novos.length) { A.avisar("Nada a gerar: todos os clientes ativos (com mensalidade e dia de vencimento) já têm a cobrança de " + ref.slice(5) + "/" + ref.slice(0, 4) + ".", "ok"); return; }
+    if (!A.confirmar("Gerar " + novos.length + " mensalidade(s) de " + ref.slice(5) + "/" + ref.slice(0, 4) + " para os clientes ativos?")) return;
+    q(sb.from("gedia_cobrancas").insert(novos).select()).then(function (r) { D.cob = r.concat(D.cob); A.avisar(r.length + " mensalidade(s) gerada(s)", "ok"); F.cobMes = ""; rota(); }).catch(falhou);
+  }
+  function editarCobranca(x) {
+    var novo = !x.id;
+    var j = A.janela('<label for="eb-cli">Cliente *</label><select id="eb-cli">' + D.cli.map(function (c) { return '<option value="' + c.id + '">' + esc(c.nome) + "</option>"; }).join("") + "</select>" +
+      '<div class="grade"><div><label for="eb-ref">Referência *</label><input id="eb-ref" maxlength="60" placeholder="2026-12 ou Implantação"></div><div><label for="eb-val">Valor (R$) *</label><input id="eb-val" inputmode="decimal"></div></div>' +
+      '<div class="grade"><div><label for="eb-venc">Vencimento *</label><input id="eb-venc" type="date"></div><div><label for="eb-pago">Pago em</label><input id="eb-pago" type="date"></div></div>' +
+      '<label for="eb-obs">Anotação</label><input id="eb-obs" maxlength="500">' +
+      '<div class="acoes"><button class="prim" id="eb-salvar">💾 Salvar</button>' + (novo ? "" : '<button class="bom" id="eb-pagar">✅ Marcar pago hoje</button>') + '<button id="eb-cancelar">Cancelar</button>' + (novo ? "" : '<button class="perigo dir" id="eb-apagar">🗑 Apagar</button>') + "</div>",
+      { titulo: novo ? "➕ Nova cobrança" : "💳 Cobrança" });
+    var el = j.el;
+    if (!D.cli.length) { j.fechar(); A.avisar("Cadastre um cliente primeiro.", "erro"); return; }
+    $("#eb-cli", el).value = x.cliente_id || D.cli[0].id; $("#eb-ref", el).value = x.referencia || hoje().slice(0, 7); $("#eb-val", el).value = x.valor ? String(x.valor).replace(".", ",") : "";
+    $("#eb-venc", el).value = x.vencimento || hoje(); $("#eb-pago", el).value = x.pago_em || ""; $("#eb-obs", el).value = x.obs || "";
+    function gravar(extra, btn) {
+      var ref = $("#eb-ref", el).value.trim(), v = num($("#eb-val", el).value), venc = $("#eb-venc", el).value;
+      if (!ref || !(v > 0) || !venc) { A.avisar("Preencha cliente, referência, valor e vencimento.", "erro"); return; }
+      var d = { cliente_id: $("#eb-cli", el).value, referencia: ref, valor: v, vencimento: venc, pago_em: nulo($("#eb-pago", el).value), obs: nulo($("#eb-obs", el).value) };
+      if (extra) for (var k in extra) d[k] = extra[k];
+      A.ocupado(btn, true, "Salvando...");
+      q(novo ? sb.from("gedia_cobrancas").insert(d).select().single() : sb.from("gedia_cobrancas").update(d).eq("id", x.id).select().single()).then(function (n) {
+        var i = D.cob.findIndex(function (h) { return h.id === n.id; }); if (i >= 0) D.cob[i] = n; else D.cob.unshift(n);
+        j.fechar(); A.avisar("Salvo", "ok"); rota();
+      }).catch(function (e) { A.ocupado(btn, false); falhou(e); });
+    }
+    $("#eb-salvar", el).onclick = function () { gravar(null, this); };
+    $("#eb-cancelar", el).onclick = function () { j.fechar(); };
+    if (!novo) {
+      $("#eb-pagar", el).onclick = function () { $("#eb-pago", el).value = hoje(); gravar(null, this); };
+      $("#eb-apagar", el).onclick = function () {
+        if (!A.confirmar("Apagar esta cobrança? Se o cliente já pagou, prefira marcar como paga.")) return;
+        q(sb.from("gedia_cobrancas").delete().eq("id", x.id)).then(function () { D.cob = D.cob.filter(function (h) { return h.id !== x.id; }); j.fechar(); A.avisar("Apagada", "ok"); rota(); }).catch(falhou);
+      };
+    }
+  }
+
+  // ---------- chamados ----------
+  function linhaCha(h) {
+    return '<div class="cartao clic" data-cha="' + h.id + '"><div class="linha"><b>' + esc(h.titulo) + '</b> <span class="selo ' + COR_CHA[h.status] + '">' + STATUS_CHA[h.status] + "</span>" +
+      (h.prioridade === "alta" ? ' <span class="selo critico">Alta</span>' : "") + '<span class="dir mudo peq">' + (h.aberto_em ? A.dataSimples(h.aberto_em.slice(0, 10)) : "") + "</span></div>" +
+      '<div class="mudo peq">' + esc(cliNome(h.cliente_id)) + (h.descricao ? " · " + esc(h.descricao.slice(0, 90)) : "") + "</div></div>";
+  }
+  function vChamados(c) {
+    var lista = D.cha.filter(function (h) { return F.chaSt === "todos" || (F.chaSt === "abertos" ? h.status !== "resolvido" : h.status === "resolvido"); });
+    c.innerHTML = '<div class="cab-secao"><h2>Chamados</h2><button class="prim" id="h-novo">➕ Novo chamado</button></div>' +
+      '<div class="linha" style="margin-bottom:10px"><select id="h-st" style="width:auto"><option value="abertos">Em aberto</option><option value="resolvidos">Resolvidos</option><option value="todos">Todos</option></select></div>' +
+      (lista.length ? lista.map(linhaCha).join("") : '<p class="mudo">Nenhum chamado neste filtro.</p>');
+    $("#h-st").value = F.chaSt;
+    $("#h-st").onchange = function () { F.chaSt = this.value; vChamados(c); };
+    $("#h-novo").onclick = function () { editarChamado({}); };
+    ligarLinhas(c);
+  }
+  function editarChamado(x) {
+    var novo = !x.id;
+    if (!D.cli.length) { A.avisar("Cadastre um cliente primeiro.", "erro"); return; }
+    var j = A.janela('<label for="eh-cli">Cliente *</label><select id="eh-cli">' + D.cli.map(function (c) { return '<option value="' + c.id + '">' + esc(c.nome) + "</option>"; }).join("") + "</select>" +
+      '<label for="eh-tit">O que ele pediu *</label><input id="eh-tit" maxlength="200">' +
+      '<label for="eh-desc">Detalhes</label><textarea id="eh-desc" rows="3" maxlength="4000"></textarea>' +
+      '<div class="grade"><div><label for="eh-st">Situação</label><select id="eh-st">' + Object.keys(STATUS_CHA).map(function (k) { return '<option value="' + k + '">' + STATUS_CHA[k] + "</option>"; }).join("") + '</select></div>' +
+      '<div><label for="eh-pri">Prioridade</label><select id="eh-pri"><option value="baixa">Baixa</option><option value="normal">Normal</option><option value="alta">Alta</option></select></div></div>' +
+      '<label for="eh-resp">Resposta / o que foi feito</label><textarea id="eh-resp" rows="3" maxlength="4000"></textarea>' +
+      '<div class="acoes"><button class="prim" id="eh-salvar">💾 Salvar</button><button id="eh-cancelar">Cancelar</button>' + (novo ? "" : '<button class="perigo dir" id="eh-apagar">🗑 Apagar</button>') + "</div>",
+      { titulo: novo ? "➕ Novo chamado" : "🛟 Chamado" });
+    var el = j.el;
+    $("#eh-cli", el).value = x.cliente_id || D.cli[0].id; $("#eh-tit", el).value = x.titulo || ""; $("#eh-desc", el).value = x.descricao || "";
+    $("#eh-st", el).value = x.status || "aberto"; $("#eh-pri", el).value = x.prioridade || "normal"; $("#eh-resp", el).value = x.resposta || "";
+    $("#eh-cancelar", el).onclick = function () { j.fechar(); };
+    $("#eh-salvar", el).onclick = function () {
+      var tit = $("#eh-tit", el).value.trim();
+      if (!tit) { A.avisar("Escreva o que o cliente pediu.", "erro"); return; }
+      var st = $("#eh-st", el).value;
+      var d = { cliente_id: $("#eh-cli", el).value, titulo: tit, descricao: nulo($("#eh-desc", el).value), status: st, prioridade: $("#eh-pri", el).value, resposta: nulo($("#eh-resp", el).value),
+        resolvido_em: st === "resolvido" ? (x.resolvido_em || new Date().toISOString()) : null };
+      var b = this; A.ocupado(b, true, "Salvando...");
+      q(novo ? sb.from("gedia_chamados").insert(d).select().single() : sb.from("gedia_chamados").update(d).eq("id", x.id).select().single()).then(function (n) {
+        var i = D.cha.findIndex(function (h) { return h.id === n.id; }); if (i >= 0) D.cha[i] = n; else D.cha.unshift(n);
+        j.fechar(); A.avisar("Salvo", "ok"); rota();
+      }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    };
+    if (!novo) $("#eh-apagar", el).onclick = function () {
+      if (!A.confirmar("Apagar este chamado?")) return;
+      q(sb.from("gedia_chamados").delete().eq("id", x.id)).then(function () { D.cha = D.cha.filter(function (h) { return h.id !== x.id; }); j.fechar(); A.avisar("Apagado", "ok"); rota(); }).catch(falhou);
+    };
+  }
+
+  // ---------- início ----------
+  function iniciar() {
+    if (!A.configurado()) { A.telaSemConfig(app); return; }
+    try { sb = A.cliente(); } catch (e) { app.innerHTML = '<div class="entrada"><div class="aviso erro">' + esc(A.msgErro(e)) + "</div></div>"; return; }
+    sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT") telaLogin(); });
+    sb.auth.getSession().then(function (r) { if (r.data && r.data.session) verificar(); else telaLogin(); }).catch(function () { telaLogin(); });
+  }
+  iniciar();
+})();
