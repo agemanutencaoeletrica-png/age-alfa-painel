@@ -79,6 +79,27 @@ Anotações combinadas com o dono para retomar depois. Quando ele pedir, ler est
 - **Manual do cliente (PDF "inteligente"):** sumário clicável, links diretos (Supabase, Chrome), blocos de código para copiar e
   checklist de conferência. Rascunho v0.1 em 03/12/2026; ajustar ao final da construção.
 
+### 🪚 GEDia · 1º cliente: marcenaria (pedido de 04/12/2026)
+O primeiro GEDia a ser montado é para uma **marcenaria**. Entra no que já foi decidido, como módulos do GEDia (ligados por cliente):
+- **📦 Estoque (ícone/aba nova):**
+  - **Lista de materiais:** nome, categoria (editável: madeira/MDF, ferragens, colas, parafusos, tintas e vernizes, acabamento...), unidade
+    (chapa, m, m², un, kg, L), quantidade atual, estoque mínimo, custo unitário, fornecedor e local. Aviso de estoque baixo e valor total em estoque.
+  - **Entradas e saídas:** entrada (compra: fornecedor, nota, quantidade, custo; pode vir da aba Compras) e saída (para um pedido, perda/sobra
+    ou uso interno). O saldo é calculado pelas movimentações, com histórico por material.
+- **🧰 Listagem de ferramentas:** já existe a aba Ferramentas (quem está com cada uma, estado, manutenção); entra na versão da marcenaria.
+- **👥 Cadastro de clientes:** a aba Clientes já existe; entra.
+- **🧾 Pedidos:** pedido do cliente (móvel/serviço, itens, medidas, prazo de entrega, valor, sinal), situação (orçado, aprovado, em produção,
+  pronto, entregue), materiais usados (a saída do estoque fica ligada ao pedido) e custo x valor = sobra do pedido. Os recebimentos entram
+  em **➕ Lançar entrada** do Caixa da empresa.
+- A definir com o cliente: se "pedidos entrada e saída" quer dizer só o estoque (entrada e saída de material) ou também pedidos de compra ao fornecedor.
+- **Instalação no computador do cliente (feita pelo dono):** usar a conta e o e-mail do **cliente** (nunca o do dono); anotar o cadastro no
+  Suporte GEDia. Levantar as informações da ficha abaixo antes de ir.
+- **Ficha de levantamento do cliente:** empresa (nome, CNPJ/CPF, endereço, telefone, e-mail Gmail, logo e cores); como trabalha (tipos de
+  móvel/serviço, unidades, categorias de material); dados para carregar (materiais com quantidade e custo, fornecedores, ferramentas, clientes
+  atuais, pedidos em andamento); equipe (nomes, WhatsApp, função, diária); financeiro (sinal e parcelas, formas de pagamento, nota/imposto,
+  validade, garantia, textos próprios de orçamento e contrato); técnico (computador, Chrome, internet, celular, quem usa e quantos logins);
+  comercial (plano, instalação, mensalidade, vencimento, contato de suporte).
+
 ## Pendências do dono (lembrar)
 - Contrato junto com o orçamento: responder (1) quem compra o material, (2) dias de garantia (mín. 90), (3) foro (Ibirité/MG?).
 - Renovação automática do domínio ageeletrica.com.br (Wix/BC Marketing ou Elaine; vence 08/04/2027).
