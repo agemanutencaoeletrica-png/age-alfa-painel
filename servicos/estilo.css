@@ -256,3 +256,5 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 
 /* 📜 contratos: campo importante que ainda falta */
 .ct-falta { outline: 2px solid #f2b632; background: rgba(242, 182, 50, .12); }
+@media (max-width: 700px) { .so-larga { display: none; } }
+@media (max-width: 520px) { .topo { gap: 6px; padding-left: 10px; padding-right: 10px; } .topo .dir { gap: 4px; } .topo button.leve, .topo .botao.leve { padding-left: 7px; padding-right: 7px; } }

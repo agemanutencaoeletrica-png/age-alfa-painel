@@ -672,12 +672,13 @@
   function montar() {
     app.innerHTML = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">AGE Elétrica e Pintura</div><div class="sub">Painel do responsável</div></div>' +
       '<div class="relogio" title="Hora do aparelho, atualizada sozinha"><b data-rel="hora"></b><span data-rel="data"></span></div>' +
-      '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia (abre em outra aba)">🛟 Suporte GEDia ↗</a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
+      '<div class="dir"><button class="leve peq" id="b-calc" aria-label="Calculadora" title="Calculadora">🧮</button><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia (abre em outra aba)" aria-label="Suporte GEDia">🛟<span class="so-larga"> Suporte GEDia ↗</span></a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
       '<button class="leve peq" id="b-recarregar" aria-label="Atualizar">↻</button><button class="leve peq" id="b-sair">Sair</button></div></div>' +
       '<nav class="abas" id="abas"></nav><main id="conteudo"></main>';
     window.AGE_AGENDA.relogio();
     A.ligarInstalar($("#b-instalar"));
     $("#b-sair").onclick = function () { sb.auth.signOut(); };
+    $("#b-calc").onclick = function () { window.AGE_CALC.abrir(); };
     $("#b-trava").onclick = janelaTrava;
     atualizarBotaoTrava();
     $("#b-recarregar").onclick = function () {

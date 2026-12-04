@@ -905,3 +905,11 @@ Página só para você cuidar dos clientes do GEDia, fora do painel de todo dia.
 - **Abas:** 📊 Resumo (clientes ativos, mensalidades, recebido no mês, atrasos, chamados) · 👥 Clientes (cadastro, checklist de implantação e mensagens prontas) · 💳 Cobranças (⚙ gera as mensalidades do mês de todos os ativos; ✅ marcar pago; 📲 cobrar pelo WhatsApp) · 🛟 Chamados (o que o cliente pediu, resposta e situação).
 - **Não acessa os dados dos clientes.** Cada cliente tem o próprio banco; nunca peça senha nem a chave `service_role`. O suporte é por orientação, print e WhatsApp.
 
+
+## 🧮 Calculadora rápida
+
+Botão **🧮** no topo do painel, em qualquer tela. Faz soma, subtração, multiplicação, divisão, parênteses e porcentagem, com vírgula nos decimais. Funciona por toque e pelo teclado do computador (números, `+ - * /`, Enter para o resultado, Backspace para apagar, Delete para limpar).
+
+- **Porcentagem:** `200 + 10%` dá 220 (acrescenta 10% de 200); `200 − 10%` dá 180; `200 × 10%` dá 20.
+- Depois do resultado, é só continuar a conta (`× 1,1`) sem digitar o número de novo.
+- **📋 Copiar resultado** para colar em outro campo. O histórico guarda as últimas contas e, ao tocar numa delas, ela volta para a tela.
