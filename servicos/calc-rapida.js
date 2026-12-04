@@ -111,5 +111,5 @@
     $("#cr-limpar-h", el).onclick = function () { hist = []; pintar(); };
     pintar();
   }
-  window.AGE_CALC = { abrir: abrir, calcular: calcular };
+  window.AGE_CALCR = { abrir: abrir, calcular: calcular };
 })();
