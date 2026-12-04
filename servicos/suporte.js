@@ -4,6 +4,8 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
+  // nome da Edge Function de cobrança como foi publicada no Supabase da AGE (o código dela é o gedia-funcoes/gedia-cobrar.ts)
+  var FN_COBRAR = "dynamic-endpoint";
   var app = $("#app"), sb = null;
   var D = { cli: [], cob: [], cha: [] };
   var F = { cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos" };
@@ -205,11 +207,11 @@
         $("#ec-asaas-b", el).onclick = function () {
           var b = this; if (!ok && !A.confirmar("Ativar a cobrança automática de " + x.nome + "? O cliente receberá o link de pagamento todo mês.")) return;
           A.ocupado(b, true, "Conectando ao Asaas...");
-          sb.functions.invoke("gedia-cobrar", { body: { cliente_id: x.id } }).then(function (r) {
+          sb.functions.invoke(FN_COBRAR, { body: { cliente_id: x.id } }).then(function (r) {
             if (r.error) { var c = r.error.context; return (c && c.json ? c.json() : Promise.resolve({})).then(function (j) { throw new Error(j.erro || r.error.message || "Falha ao falar com o Asaas."); }); }
             x.asaas_subscription_id = r.data.assinatura; x.vencimento_dia = r.data.vencimento_dia;
             return carregar().then(function () { A.avisar(ok ? "Cobranças sincronizadas" : "Cobrança automática ativada", "ok"); j.fechar(); rota(); });
-          }).catch(function (e) { A.ocupado(b, false); A.avisar(/Failed to send|NetworkError|not found|404/i.test(e.message) ? "A função gedia-cobrar ainda não foi publicada no Supabase. Veja o passo a passo do Asaas." : e.message, "erro"); });
+          }).catch(function (e) { A.ocupado(b, false); A.avisar(/Failed to send|NetworkError|not found|404/i.test(e.message) ? "A função de cobrança (" + FN_COBRAR + ") ainda não foi publicada no Supabase. Veja o passo a passo do Asaas." : e.message, "erro"); });
         };
       };
       pintarAsaas();
