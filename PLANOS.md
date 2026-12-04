@@ -80,6 +80,7 @@ Anotações combinadas com o dono para retomar depois. Quando ele pedir, ler est
   checklist de conferência. Rascunho v0.1 em 03/12/2026; ajustar ao final da construção.
 
 ### 🪚 GEDia · 1º cliente: marcenaria (pedido de 04/12/2026)
+- **Cliente:** **Mobelli Coleman's** — Rua das Canárias, 249, Palmeiras, Ibirité/MG (conferir: é o mesmo endereço cadastrado da AGE). Identidade padrão do app dele: preto e laranja, como na placa (laranja aprox. `#E2682F`, preto `#1D1A17`); pedir o logo original em arquivo.
 O primeiro GEDia a ser montado é para uma **marcenaria**. Entra no que já foi decidido, como módulos do GEDia (ligados por cliente):
 - **📦 Estoque (ícone/aba nova):**
   - **Lista de materiais:** nome, categoria (editável: madeira/MDF, ferragens, colas, parafusos, tintas e vernizes, acabamento...), unidade
