@@ -680,7 +680,7 @@
     ligarMenu();
     A.ligarInstalar($("#b-instalar"));
     $("#b-sair").onclick = function () { sb.auth.signOut(); };
-    $("#b-calc").onclick = function () { window.AGE_CALC.abrir(); };
+    $("#b-calc").onclick = function () { window.AGE_CALCR.abrir(); };
     $("#b-trava").onclick = janelaTrava;
     atualizarBotaoTrava();
     $("#b-recarregar").onclick = function () {

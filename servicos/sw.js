@@ -1,7 +1,7 @@
 // Service worker do app de serviços da AGE (só vale dentro da pasta servicos/).
 // Sempre busca a versão nova na internet; se estiver sem sinal, abre a última
 // versão guardada. Dados do Supabase e fotos NUNCA ficam guardados aqui.
-var CACHE = "age-servicos-v237";
+var CACHE = "age-servicos-v238";
 var BASICOS = ["./index.html", "./funcionario.html", "./meus-pagamentos.html", "./suporte.html", "./suporte.js", "./estilo.css", "./comum.js", "./corretor.js", "./admin.js", "./calc-rapida.js", "./funcionario.js", "./geo.js", "./lojas-doc.js", "./prefeitura.js", "./pagamentos.js", "./fornecedores.js", "./compras.js", "./fechamento.js", "./faturamento.js", "./prospeccao.js", "./precos-base.js", "./materiais-base.js", "./leitor-texto.js", "./precos.js", "./calculadora.js", "./contratos-servico.js", "./custos-obras.js", "./contas-casa.js", "./documentos-firma.js", "./configuracoes.js", "./modelos-obs.js", "./prazo-obra.js", "./ficha-obra.js", "./lavajato.js", "./orclojas.js", "./propostas.js", "./caixa-servicos.js", "./parceiros.js", "./parceiros-servicos.js", "./clientes.js", "./impostos.js", "./lixeira.js", "./socios.js", "./ferramentas.js", "./agenda.js", "./empresa.js", "./proposta-projeto.js", "./nfse.js", "./fluxo.js", "./config.js",
   "./icone.svg", "./icone-192.png", "./icone-512.png", "./manifest.webmanifest", "./manifest-funcionario.webmanifest", "./manifest-suporte.webmanifest"];
 
