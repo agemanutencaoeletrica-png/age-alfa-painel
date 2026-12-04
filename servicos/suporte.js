@@ -177,6 +177,8 @@
       '<label for="ec-forma">Forma de pagamento</label><select id="ec-forma"><option value="">—</option><option>Pix</option><option>Boleto</option><option>Cartão</option><option>Transferência</option><option>Dinheiro</option></select>' +
       '<div class="grade"><div><label for="ec-mens">Mensalidade (R$)</label><input id="ec-mens" inputmode="decimal"></div><div><label for="ec-setup">Implantação (R$)</label><input id="ec-setup" inputmode="decimal"></div>' +
       '<div><label for="ec-dia">Vence todo dia</label><input id="ec-dia" type="number" min="1" max="31"></div><div><label for="ec-ent">Entrada</label><input id="ec-ent" type="date"></div></div>' +
+      '<div class="grade"><div><label for="ec-teste">Fim do teste grátis (10 dias)</label><input id="ec-teste" type="date"></div><div><label for="ec-lib">Cortesia: liberado até</label><input id="ec-lib" type="date"></div></div>' +
+      '<p class="mudo peq">Sem pagamento, o app trava 5 dias depois do fim do teste, ou 5 dias depois do vencimento de uma mensalidade. Pagou, destrava na hora. A cortesia libera o app mesmo com atraso, até a data escolhida.</p>' +
       '<label for="ec-mod">Módulos ligados</label><input id="ec-mod" maxlength="600" placeholder="Ex.: Notas e resultado, Sócios">' +
       '<h3>✅ Implantação</h3><div id="ec-ck">' + CHECK.map(function (k) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:6px 0"><input type="checkbox" style="width:auto" data-ck="' + k[0] + '"> ' + esc(k[1]) + "</label>"; }).join("") + "</div>" +
       '<label for="ec-obs">Anotações</label><textarea id="ec-obs" rows="3" maxlength="3000"></textarea>' +
@@ -192,7 +194,7 @@
     $("#ec-end", el).value = x.endereco || ""; $("#ec-cid", el).value = x.cidade || ""; $("#ec-cep", el).value = x.cep || ""; $("#ec-login", el).value = x.email_login || "";
     $("#ec-sburl", el).value = x.supabase_url || ""; $("#ec-forma", el).value = x.forma_pgto || ""; $("#ec-url", el).value = x.url_app || ""; $("#ec-st", el).value = x.status; $("#ec-plano", el).value = x.plano || "";
     $("#ec-mens", el).value = x.mensalidade ? String(x.mensalidade).replace(".", ",") : ""; $("#ec-setup", el).value = x.taxa_setup ? String(x.taxa_setup).replace(".", ",") : "";
-    $("#ec-dia", el).value = x.vencimento_dia || ""; $("#ec-ent", el).value = x.entrada || ""; $("#ec-mod", el).value = x.modulos || ""; $("#ec-obs", el).value = x.obs || "";
+    $("#ec-dia", el).value = x.vencimento_dia || ""; $("#ec-ent", el).value = x.entrada || ""; $("#ec-teste", el).value = x.teste_ate || ""; $("#ec-lib", el).value = x.liberado_ate || ""; $("#ec-mod", el).value = x.modulos || ""; $("#ec-obs", el).value = x.obs || "";
     $$("[data-ck]", el).forEach(function (c) { c.checked = !!ck[c.dataset.ck]; c.onchange = function () { ck[c.dataset.ck] = c.checked; }; });
     $("#ec-slug", el).oninput = function () { this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-"); };
     if (!novo) {
@@ -232,6 +234,7 @@
         endereco: nulo($("#ec-end", el).value), cidade: nulo($("#ec-cid", el).value), cep: nulo($("#ec-cep", el).value), email_login: nulo($("#ec-login", el).value),
         supabase_url: nulo($("#ec-sburl", el).value), forma_pgto: nulo($("#ec-forma", el).value), url_app: nulo($("#ec-url", el).value), status: $("#ec-st", el).value, plano: nulo($("#ec-plano", el).value),
         mensalidade: num($("#ec-mens", el).value), taxa_setup: num($("#ec-setup", el).value), vencimento_dia: dia, entrada: nulo($("#ec-ent", el).value),
+        teste_ate: nulo($("#ec-teste", el).value), liberado_ate: nulo($("#ec-lib", el).value),
         modulos: nulo($("#ec-mod", el).value), obs: nulo($("#ec-obs", el).value), checklist: ck };
       var b = this; A.ocupado(b, true, "Salvando...");
       q(novo ? sb.from("gedia_clientes").insert(dados).select().single() : sb.from("gedia_clientes").update(dados).eq("id", x.id).select().single()).then(function (n) {
