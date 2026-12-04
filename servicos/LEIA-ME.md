@@ -919,3 +919,7 @@ Botão **🧮** no topo do painel, em qualquer tela. Faz soma, subtração, mult
 Em **Equipe → Editar** de cada funcionário: camisa, calça, calçado e outras medidas (bota, jaqueta, boné...). Os números aparecem no cartão dele. O botão **👕 Uniformes** (no alto da Equipe) mostra a tabela de todos os ativos, o **total por tamanho para encomendar** (ex.: 2× M, 1× G) e quem ainda está sem número; dá para copiar a lista ou enviar pelo WhatsApp.
 
 **1ª vez:** rode no Supabase (SQL Editor) o bloco "Equipe: números do uniforme" do fim do `supabase.sql`.
+
+## ☰ Menu recolhido
+
+O menu de abas fica escondido para sobrar mais tela. Toque em **☰ Menu** (a barra ao lado mostra em qual aba você está) e escolha a aba: o menu fecha sozinho. Também fecha com **Esc** ou tocando fora dele. Se houver algo pendente (relatórios novos, notas a receber...), aparece um número vermelho no botão Menu. Prefere o menu sempre à mostra, como antes? Toque em **📌 Fixar menu** (vale neste aparelho; para voltar, **📌 Recolher menu**).

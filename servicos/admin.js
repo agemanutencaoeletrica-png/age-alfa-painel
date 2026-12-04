@@ -674,8 +674,10 @@
       '<div class="relogio" title="Hora do aparelho, atualizada sozinha"><b data-rel="hora"></b><span data-rel="data"></span></div>' +
       '<div class="dir"><button class="leve peq" id="b-calc" aria-label="Calculadora" title="Calculadora">🧮</button><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia (abre em outra aba)" aria-label="Suporte GEDia">🛟<span class="so-larga"> Suporte GEDia ↗</span></a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
       '<button class="leve peq" id="b-recarregar" aria-label="Atualizar">↻</button><button class="leve peq" id="b-sair">Sair</button></div></div>' +
-      '<nav class="abas" id="abas"></nav><main id="conteudo"></main>';
+      '<div class="menu-wrap" id="menu-wrap"><div class="barra-menu" id="barra-menu"><button class="prim peq" id="b-menu" aria-expanded="false" aria-controls="abas">☰ Menu<span class="cont" id="menu-cont" hidden></span></button><b id="menu-atual"></b>' +
+      '<button class="texto peq dir" id="b-fixar"></button></div><nav class="abas" id="abas"></nav></div><main id="conteudo"></main>';
     window.AGE_AGENDA.relogio();
+    ligarMenu();
     A.ligarInstalar($("#b-instalar"));
     $("#b-sair").onclick = function () { sb.auth.signOut(); };
     $("#b-calc").onclick = function () { window.AGE_CALC.abrir(); };
@@ -696,6 +698,34 @@
   function abasMenu() { return window.AGE_CONF ? window.AGE_CONF.menu(ABAS) : ABAS; }
   window.AGE_ABAS_BASE = ABAS;
   window.AGE_REDESENHAR_ABAS = function () { desenharAbas(location.hash.slice(1) || "hoje"); };
+  // ☰ menu recolhido: só aparece ao tocar em Menu (ou fica sempre à mostra se você tocar em 📌 Fixar menu; vale neste aparelho)
+  var CHAVE_MENU = "age_menu_fixo";
+  function menuFixo() { try { return localStorage.getItem(CHAVE_MENU) === "1"; } catch (e) { return false; } }
+  function aplicarMenu(aberto) {
+    var fixo = menuFixo(), nav = $("#abas"), w = $("#menu-wrap");
+    if (!nav || !w) return;
+    w.classList.toggle("fixo", fixo);
+    nav.classList.toggle("suspenso", !fixo);
+    nav.classList.toggle("aberto", !fixo && !!aberto);
+    $("#b-menu").setAttribute("aria-expanded", !fixo && aberto ? "true" : "false");
+    $("#b-menu").innerHTML = (!fixo && aberto ? "✕ Fechar" : "☰ Menu") + '<span class="cont" id="menu-cont" hidden></span>';
+    $("#b-fixar").textContent = fixo ? "📌 Recolher menu" : "📌 Fixar menu";
+    $("#b-fixar").title = fixo ? "Esconder o menu e mostrar só ao tocar em Menu" : "Deixar o menu sempre à mostra";
+    contarMenu();
+  }
+  function contarMenu() {
+    var n = 0, c = $("#menu-cont"); if (!c) return;
+    $$("#abas .cont").forEach(function (x) { n += Number(x.textContent) || 0; });
+    c.hidden = !n || menuFixo(); c.textContent = n;
+  }
+  function ligarMenu() {
+    aplicarMenu(false);
+    $("#b-menu").onclick = function () { aplicarMenu(!$("#abas").classList.contains("aberto")); };
+    $("#b-fixar").onclick = function () { try { localStorage.setItem(CHAVE_MENU, menuFixo() ? "0" : "1"); } catch (e) { A.avisar("Não consegui guardar esta escolha neste aparelho.", "erro"); } aplicarMenu(false); };
+    $("#abas").addEventListener("click", function (ev) { if (ev.target.closest("a")) aplicarMenu(false); });
+    document.addEventListener("click", function (ev) { var n = $("#abas"); if (n && n.classList.contains("aberto") && !ev.target.closest("#menu-wrap")) aplicarMenu(false); });
+    document.addEventListener("keydown", function (ev) { var n = $("#abas"); if (ev.key === "Escape" && n && n.classList.contains("aberto") && !document.querySelector(".fundo-modal")) aplicarMenu(false); });
+  }
   function desenharAbas(atual) {
     var novos = S.rel.filter(function (r) { return !r.lido; }).length;
     var aPagar = window.AGE_COMPRAS && S.compras ? window.AGE_COMPRAS.naoQuitadas(S).length : 0;
@@ -710,7 +740,10 @@
     }).join("");
     // celular: a barra desliza de lado; a aba aberta fica sempre à vista
     var at = $("#abas a.ativa");
-    if (at && at.scrollIntoView) at.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (at && at.scrollIntoView && menuFixo()) at.scrollIntoView({ block: "nearest", inline: "nearest" });
+    var nome = abasMenu().filter(function (x) { return x[0] === atual; })[0];
+    if ($("#menu-atual")) $("#menu-atual").textContent = nome ? nome[1] : "";
+    contarMenu();
   }
 
   var ultimaAba = null;
