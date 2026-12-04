@@ -179,6 +179,7 @@
       '<div><label for="ec-dia">Vence todo dia</label><input id="ec-dia" type="number" min="1" max="31"></div><div><label for="ec-ent">Entrada</label><input id="ec-ent" type="date"></div></div>' +
       '<div class="grade"><div><label for="ec-teste">Fim do teste grátis (10 dias)</label><input id="ec-teste" type="date"></div><div><label for="ec-lib">Cortesia: liberado até</label><input id="ec-lib" type="date"></div></div>' +
       '<p class="mudo peq">Sem pagamento, o app trava 5 dias depois do fim do teste, ou 5 dias depois do vencimento de uma mensalidade. Pagou, destrava na hora. A cortesia libera o app mesmo com atraso, até a data escolhida.</p>' +
+      (novo ? "" : '<div class="cartao" id="ec-asaas" style="background:var(--fundo,#f6f7f9)"></div>') +
       '<label for="ec-mod">Módulos ligados</label><input id="ec-mod" maxlength="600" placeholder="Ex.: Notas e resultado, Sócios">' +
       '<h3>✅ Implantação</h3><div id="ec-ck">' + CHECK.map(function (k) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:6px 0"><input type="checkbox" style="width:auto" data-ck="' + k[0] + '"> ' + esc(k[1]) + "</label>"; }).join("") + "</div>" +
       '<label for="ec-obs">Anotações</label><textarea id="ec-obs" rows="3" maxlength="3000"></textarea>' +
@@ -198,6 +199,20 @@
     $$("[data-ck]", el).forEach(function (c) { c.checked = !!ck[c.dataset.ck]; c.onchange = function () { ck[c.dataset.ck] = c.checked; }; });
     $("#ec-slug", el).oninput = function () { this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-"); };
     if (!novo) {
+      var pintarAsaas = function () {
+        var ok = !!x.asaas_subscription_id;
+        $("#ec-asaas", el).innerHTML = '<b>💳 Cobrança automática (Asaas)</b><p class="mudo peq" style="margin:4px 0 8px">' + (ok ? "✔ Ativa: o Asaas gera a mensalidade todo mês (Pix, cartão ou boleto), avisa o app quando o cliente paga e o acesso é liberado sozinho." : "Salve antes o CNPJ/CPF, a mensalidade e o fim do teste. A 1ª cobrança vence no fim do teste grátis; as próximas, todo mês no mesmo dia.") + '</p><button id="ec-asaas-b">' + (ok ? "🔄 Sincronizar cobranças" : "💳 Ativar cobrança automática") + "</button>";
+        $("#ec-asaas-b", el).onclick = function () {
+          var b = this; if (!ok && !A.confirmar("Ativar a cobrança automática de " + x.nome + "? O cliente receberá o link de pagamento todo mês.")) return;
+          A.ocupado(b, true, "Conectando ao Asaas...");
+          sb.functions.invoke("gedia-cobrar", { body: { cliente_id: x.id } }).then(function (r) {
+            if (r.error) { var c = r.error.context; return (c && c.json ? c.json() : Promise.resolve({})).then(function (j) { throw new Error(j.erro || r.error.message || "Falha ao falar com o Asaas."); }); }
+            x.asaas_subscription_id = r.data.assinatura; x.vencimento_dia = r.data.vencimento_dia;
+            return carregar().then(function () { A.avisar(ok ? "Cobranças sincronizadas" : "Cobrança automática ativada", "ok"); j.fechar(); rota(); });
+          }).catch(function (e) { A.ocupado(b, false); A.avisar(/Failed to send|NetworkError|not found|404/i.test(e.message) ? "A função gedia-cobrar ainda não foi publicada no Supabase. Veja o passo a passo do Asaas." : e.message, "erro"); });
+        };
+      };
+      pintarAsaas();
       var pre = function () {
         var m = ms[Number($("#ec-ms", el).value)];
         $("#ec-mt", el).value = m[1];
@@ -251,11 +266,11 @@
     return '<div class="cartao clic" data-cob="' + c.id + '"><div class="linha"><b>' + esc(cliNome(c.cliente_id)) + '</b> <span class="mudo peq">' + esc(c.referencia) + "</span>" +
       '<span class="dir"><b>' + A.dinheiro(c.valor) + "</b></span></div><div class=\"peq\">" +
       (c.pago_em ? '<span class="selo bom">Pago em ' + A.dataSimples(c.pago_em) + "</span>" : '<span class="selo ' + (atr ? "critico" : "atencao") + '">' + (atr ? "Atrasada · venceu " : "Vence ") + A.dataSimples(c.vencimento) + "</span>") +
-      (cl && cl.whatsapp && !c.pago_em ? ' <a class="botao zap peq" data-zap="' + c.id + '" target="_blank" rel="noopener" href="' + esc(A.linkZap(cl.whatsapp, msgCobranca(cl, c))) + '">📲 Cobrar</a>' : "") + "</div></div>";
+      (c.link_pgto && !c.pago_em ? ' <a class="botao peq" target="_blank" rel="noopener" href="' + esc(c.link_pgto) + '">🔗 Link de pagamento</a>' : "") + (cl && cl.whatsapp && !c.pago_em ? ' <a class="botao zap peq" data-zap="' + c.id + '" target="_blank" rel="noopener" href="' + esc(A.linkZap(cl.whatsapp, msgCobranca(cl, c))) + '">📲 Cobrar</a>' : "") + "</div></div>";
   }
   function msgCobranca(cl, c) {
     var nome = (cl.responsavel || cl.nome || "").split(" ")[0] || "tudo bem";
-    return "Olá, " + nome + "! Passando para lembrar do pagamento do " + PRODUTO + " (" + c.referencia + "): " + A.dinheiro(c.valor) + ", " + (atrasada(c) ? "que venceu em " : "com vencimento em ") + A.dataSimples(c.vencimento) + ". Qualquer dúvida, é só chamar. Obrigado!";
+    return "Olá, " + nome + "! Passando para lembrar do pagamento do " + PRODUTO + " (" + c.referencia + "): " + A.dinheiro(c.valor) + ", " + (atrasada(c) ? "que venceu em " : "com vencimento em ") + A.dataSimples(c.vencimento) + "." + (c.link_pgto ? "\n\nPague por Pix, cartão ou boleto neste link: " + c.link_pgto : "") + "\n\nQualquer dúvida, é só chamar. Obrigado!";
   }
   function ligarLinhas(c) {
     $$("[data-cob]", c).forEach(function (el) { el.onclick = function (ev) { if (ev.target.closest("a")) return; editarCobranca(porId(D.cob, el.dataset.cob)); }; });
