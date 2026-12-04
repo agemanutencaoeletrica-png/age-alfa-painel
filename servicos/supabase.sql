@@ -1788,3 +1788,10 @@ alter table public.gedia_clientes add column if not exists email_login   text ch
 alter table public.gedia_clientes add column if not exists supabase_url  text check (supabase_url is null or length(supabase_url) <= 200);
 alter table public.gedia_clientes add column if not exists forma_pgto    text check (forma_pgto is null or length(forma_pgto) <= 40);
 notify pgrst, 'reload schema';
+
+-- 👕 Equipe: números do uniforme (rode uma vez; pode repetir)
+alter table public.funcionarios add column if not exists tam_camisa  text check (tam_camisa  is null or length(tam_camisa)  <= 20);
+alter table public.funcionarios add column if not exists tam_calca   text check (tam_calca   is null or length(tam_calca)   <= 20);
+alter table public.funcionarios add column if not exists tam_calcado text check (tam_calcado is null or length(tam_calcado) <= 20);
+alter table public.funcionarios add column if not exists tam_obs     text check (tam_obs     is null or length(tam_obs)     <= 200);
+notify pgrst, 'reload schema';

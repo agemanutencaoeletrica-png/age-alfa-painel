@@ -4973,12 +4973,37 @@
       linkFunc(f) + "\n\nDica: abra o link no navegador e use \"Adicionar à tela inicial\". Não passe este link para ninguém.";
   }
 
+  // 👕 uniforme: números de cada um e total por tamanho (para encomendar)
+  function uniformeTxt(f) {
+    var p = [];
+    if (f.tam_camisa) p.push("camisa " + f.tam_camisa); if (f.tam_calca) p.push("calça " + f.tam_calca); if (f.tam_calcado) p.push("calçado " + f.tam_calcado); if (f.tam_obs) p.push(f.tam_obs);
+    return p.join(" · ");
+  }
+  function janelaUniformes() {
+    var L = S.func.filter(function (f) { return f.ativo; });
+    function total(campo) {
+      var m = {}; L.forEach(function (f) { var t = String(f[campo] || "").trim().toUpperCase(); if (t) m[t] = (m[t] || 0) + 1; });
+      var ks = Object.keys(m).sort(function (x, y) { var nx = Number(x), ny = Number(y); return isNaN(nx) || isNaN(ny) ? x.localeCompare(y, "pt-BR", { numeric: true }) : nx - ny; });
+      return ks.length ? ks.map(function (k) { return m[k] + "× " + k; }).join(", ") : "—";
+    }
+    var faltam = L.filter(function (f) { return !f.tam_camisa || !f.tam_calca || !f.tam_calcado; });
+    var texto = "*Uniforme da equipe AGE*\n\n" + L.map(function (f) { return "• " + f.nome + ": camisa " + (f.tam_camisa || "?") + " · calça " + (f.tam_calca || "?") + " · calçado " + (f.tam_calcado || "?") + (f.tam_obs ? " · " + f.tam_obs : ""); }).join("\n") +
+      "\n\n*Total para encomendar* (" + L.length + " pessoas)\nCamisas: " + total("tam_camisa") + "\nCalças: " + total("tam_calca") + "\nCalçados: " + total("tam_calcado");
+    var j = A.janela(L.length ? '<table class="tabela"><thead><tr><th>Nome</th><th>Camisa</th><th>Calça</th><th>Calçado</th><th>Outros</th></tr></thead><tbody>' +
+      L.map(function (f) { return "<tr><td>" + esc(f.nome) + "</td><td>" + esc(f.tam_camisa || "—") + "</td><td>" + esc(f.tam_calca || "—") + "</td><td>" + esc(f.tam_calcado || "—") + "</td><td>" + esc(f.tam_obs || "") + "</td></tr>"; }).join("") + "</tbody></table>" +
+      '<div class="aviso ok"><b>Total para encomendar (' + L.length + " pessoas)</b><br>Camisas: " + esc(total("tam_camisa")) + "<br>Calças: " + esc(total("tam_calca")) + "<br>Calçados: " + esc(total("tam_calcado")) + "</div>" +
+      (faltam.length ? '<div class="aviso">Faltam números de: ' + esc(faltam.map(function (f) { return f.nome.split(" ")[0]; }).join(", ")) + ". Toque em Editar no cadastro de cada um.</div>" : "") +
+      '<div class="acoes"><button id="un-copiar">📋 Copiar lista (WhatsApp)</button><a class="botao zap" id="un-zap" target="_blank" rel="noopener" href="' + esc(A.linkZap("", texto).replace("https://wa.me/55?", "https://wa.me/?")) + '">📲 Enviar no WhatsApp</a></div>' : '<p class="mudo">Nenhum funcionário ativo.</p>', { titulo: "👕 Uniformes da equipe", larga: true });
+    var b = j.el.querySelector("#un-copiar"); if (b) b.onclick = function () { copiar(texto.replace(/\*/g, "")); };
+  }
+
   function verEquipe(c) {
-    c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
         return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + esc(f.nome) + "</h3>" +
           '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
+          (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
           (f.ativo ? '<div class="acoes"><button class="peq" data-copiar="' + f.id + '">🔗 Copiar link</button>' +
             (f.telefone ? '<a class="botao peq zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, msgLink(f))) + '">📲 Enviar link</a>' : "") +
             (f.email ? '<a class="botao peq" href="mailto:' + esc(f.email) + "?subject=" + encodeURIComponent("Seu link do app da AGE") + "&body=" + encodeURIComponent(msgLink(f).replace(/\*/g, "")) + '">✉ Enviar por e-mail</a>' : "") +
@@ -4987,6 +5012,7 @@
       '<p class="mudo peq">Cada funcionário tem um link próprio e secreto. Se alguém perder o celular ou sair da empresa, use “Editar” → “Gerar novo link” ou desative: o link antigo para de funcionar na hora.</p>' +
       htmlCandidatos();
     $("#be-novo").onclick = function () { editarFunc(null); };
+    $("#be-unif").onclick = janelaUniformes;
     if ($("#be-extrato")) $("#be-extrato").onclick = function () { window.AGE_PAG.escolherExtrato(P); };
     ligarCandidatos(c);
     $$("[data-copiar]", c).forEach(function (b) { b.onclick = function () { copiar(linkFunc(porId(S.func, b.dataset.copiar))); }; });
@@ -5113,6 +5139,8 @@
       '<label for="ef-email">E-mail</label><input id="ef-email" type="email" inputmode="email" autocapitalize="none" maxlength="160" placeholder="nome@exemplo.com">' +
       '<label for="ef-pix">Chave Pix (para o app reconhecer os comprovantes)</label><input id="ef-pix" maxlength="120" placeholder="Telefone, CPF, e-mail ou chave aleatória">' +
       '<label for="ef-diaria">Valor da diária (R$)</label><input id="ef-diaria" inputmode="decimal" placeholder="Ex.: 150,00">' +
+      '<h3 style="margin:14px 0 4px">👕 Uniforme (números)</h3><div class="grade"><div><label for="ef-ucam">Camisa</label><input id="ef-ucam" maxlength="20" placeholder="Ex.: M, G ou 42"></div><div><label for="ef-ucal">Calça</label><input id="ef-ucal" maxlength="20" placeholder="Ex.: 42"></div><div><label for="ef-ucalc">Calçado</label><input id="ef-ucalc" inputmode="numeric" maxlength="20" placeholder="Ex.: 40"></div></div>' +
+      '<label for="ef-uobs">Outras medidas (bota, jaqueta, boné, capacete...)</label><input id="ef-uobs" maxlength="200">' +
       '<label for="ef-area">Área</label><select id="ef-area"><option value="eletrica">Elétrica</option><option value="pintura">Pintura</option><option value="ambos">Elétrica e pintura</option></select>' +
       (f ? '<label class="marca-linha"><input type="checkbox" id="ef-ativo"> Ativo (pode usar o link)</label>' : "") +
       '<div class="acoes"><button class="prim" id="ef-salvar">Salvar</button>' +
@@ -5123,6 +5151,7 @@
     $("#ef-nome", el).value = f ? nomeProprio(f.nome, true) : ""; $("#ef-tel", el).value = f ? f.telefone || "" : ""; $("#ef-area", el).value = f ? f.area : "eletrica"; $("#ef-pix", el).value = f ? f.pix || "" : "";
     $("#ef-email", el).value = f ? f.email || "" : ""; $("#ef-desde", el).value = f && f.conta_desde ? String(f.conta_desde).slice(0, 10) : "";
     $("#ef-diaria", el).value = f && f.diaria ? Number(f.diaria).toFixed(2).replace(".", ",") : "";
+    $("#ef-ucam", el).value = f && f.tam_camisa || ""; $("#ef-ucal", el).value = f && f.tam_calca || ""; $("#ef-ucalc", el).value = f && f.tam_calcado || ""; $("#ef-uobs", el).value = f && f.tam_obs || "";
     if (f) $("#ef-ativo", el).checked = f.ativo;
     $("#ef-salvar", el).onclick = function () {
       var nome = val(el, "#ef-nome");
@@ -5144,11 +5173,18 @@
       if (!S.semDesdeFunc && ($("#ef-desde", el).value || (f && f.conta_desde))) dados.conta_desde = $("#ef-desde", el).value || null;
       var dia = A.lerNumero($("#ef-diaria", el).value) || 0;
       if (!S.semDiaria && (dia > 0 || (f && f.diaria))) dados.diaria = dia > 0 ? Math.round(dia * 100) / 100 : null;
+      [["tam_camisa", "#ef-ucam"], ["tam_calca", "#ef-ucal"], ["tam_calcado", "#ef-ucalc"], ["tam_obs", "#ef-uobs"]].forEach(function (u) {
+        var t = val(el, u[1]);
+        if (!S.semUniforme && (t || (f && f[u[0]]))) dados[u[0]] = nulo(t);
+      });
       if (f) dados.ativo = $("#ef-ativo", el).checked;
       function gravarF(d) { return q(f ? sb.from("funcionarios").update(d).eq("id", f.id).select().single() : sb.from("funcionarios").insert(d).select().single()); }
       gravarF(dados).catch(function (e) {
         // banco ainda sem a coluna da diária: grava o resto e avisa para rodar o SQL
         var msgE = A.msgErro(e) + " " + (e && e.message), faltou = ["diaria", "email", "conta_desde"].filter(function (k) { return k in dados && new RegExp(k).test(msgE); });
+        var faltouUnif = /tam_(camisa|calca|calcado|obs)/.test(msgE);
+        if (faltouUnif) { S.semUniforme = true; ["tam_camisa", "tam_calca", "tam_calcado", "tam_obs"].forEach(function (k) { delete dados[k]; }); A.avisar("As medidas do uniforme não foram gravadas: rode no Supabase o SQL das medidas de uniforme (veja o LEIA-ME, Equipe).", "erro"); }
+        if (!faltou.length && faltouUnif) return gravarF(dados);
         if (!faltou.length) throw e;
         faltou.forEach(function (k) { if (k === "diaria") S.semDiaria = true; else if (k === "email") S.semEmailFunc = true; else S.semDesdeFunc = true; delete dados[k]; });
         A.avisar("Parte do cadastro (" + faltou.map(function (k) { return k === "diaria" ? "diária" : k === "email" ? "e-mail" : "contar a partir de"; }).join(", ") + ") não foi gravada: rode o supabase.sql no Supabase (colunas novas dos funcionários).", "erro");
