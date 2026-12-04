@@ -913,3 +913,9 @@ Botão **🧮** no topo do painel, em qualquer tela. Faz soma, subtração, mult
 - **Porcentagem:** `200 + 10%` dá 220 (acrescenta 10% de 200); `200 − 10%` dá 180; `200 × 10%` dá 20.
 - Depois do resultado, é só continuar a conta (`× 1,1`) sem digitar o número de novo.
 - **📋 Copiar resultado** para colar em outro campo. O histórico guarda as últimas contas e, ao tocar numa delas, ela volta para a tela.
+
+## 👕 Uniformes da equipe
+
+Em **Equipe → Editar** de cada funcionário: camisa, calça, calçado e outras medidas (bota, jaqueta, boné...). Os números aparecem no cartão dele. O botão **👕 Uniformes** (no alto da Equipe) mostra a tabela de todos os ativos, o **total por tamanho para encomendar** (ex.: 2× M, 1× G) e quem ainda está sem número; dá para copiar a lista ou enviar pelo WhatsApp.
+
+**1ª vez:** rode no Supabase (SQL Editor) o bloco "Equipe: números do uniforme" do fim do `supabase.sql`.
