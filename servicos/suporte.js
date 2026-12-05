@@ -10,6 +10,12 @@
   var D = { cli: [], cob: [], cha: [] };
   var F = { cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos" };
 
+  // Módulos que o dono pode liberar a cada cliente (Hoje, Dados da empresa e Lixeira são fixos). Mantenha igual ao ABAS do GEDia.
+  var MODS = [["agenda", "📅 Agenda"], ["clientes", "👥 Clientes"], ["caixaserv", "📊 Caixa da empresa"], ["estoque", "📦 Estoque"], ["pedidos", "📋 Pedidos"], ["calculadora", "🧮 Calculadora"],
+    ["compras", "🧾 Compras"], ["ferramentas", "🧰 Ferramentas"], ["equipe", "Equipe"], ["contratos", "📜 Contratos"], ["propostas", "📑 Propostas prontas"], ["orcamentos", "Orçamentos"],
+    ["docs", "📁 Documentos da firma"], ["impostos", "🧾 Impostos e dívidas"], ["faturamento", "💼 Notas e resultado"], ["socios", "👔 Sócios"], ["parceiros", "🤝 Parceiros"],
+    ["relatorios", "Relatórios"], ["precos", "💲 Preços"], ["veiculos", "🚗 Veículos"], ["ponto", "Ponto"], ["pagamentos", "💰 Pagamentos"]];
+  var COTAS = { basico: 10, medio: 15, completo: null };   // quantos módulos escolhidos por plano (completo = todos); acima disso: R$ 30/mês cada
   var STATUS_CLI = { implantacao: "Em implantação", ativo: "Ativo", pausado: "Pausado", cancelado: "Cancelado" };
   var COR_CLI = { implantacao: "atencao", ativo: "bom", pausado: "", cancelado: "critico" };
   var STATUS_CHA = { aberto: "Aberto", andamento: "Em andamento", resolvido: "Resolvido" };
@@ -182,7 +188,10 @@
       '<div class="grade"><div><label for="ec-teste">Fim do teste grátis (10 dias)</label><input id="ec-teste" type="date"></div><div><label for="ec-lib">Cortesia: liberado até</label><input id="ec-lib" type="date"></div></div>' +
       '<p class="mudo peq">Sem pagamento, o app trava 5 dias depois do fim do teste, ou 5 dias depois do vencimento de uma mensalidade. Pagou, destrava na hora. A cortesia libera o app mesmo com atraso, até a data escolhida.</p>' +
       (novo ? "" : '<div class="cartao" id="ec-asaas" style="background:var(--fundo,#f6f7f9)"></div>') +
-      '<label for="ec-mod">Módulos ligados</label><input id="ec-mod" maxlength="600" placeholder="Ex.: Notas e resultado, Sócios">' +
+      '<h3>🧩 Módulos do cliente</h3><label for="ec-pid">Plano do GEDia</label><select id="ec-pid"><option value="">Padrão do arquivo do cliente (não controlar aqui)</option><option value="basico">Básico — 10 módulos</option><option value="medio">Médio — 15 módulos</option><option value="completo">Completo — todos</option></select>' +
+      '<div id="ec-mods" class="grade" style="margin-top:8px">' + MODS.map(function (m) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0"><input type="checkbox" style="width:auto" data-mod="' + m[0] + '"> ' + esc(m[1]) + "</label>"; }).join("") + "</div>" +
+      '<p class="mudo peq" id="ec-modinfo"></p><p class="mudo peq">Hoje, Dados da empresa e Lixeira são de todos e não contam. Só você libera módulos: o cliente não altera. Ao salvar, o app dele atualiza sozinho na próxima abertura.</p>' +
+      '<label for="ec-mod">Observação sobre módulos</label><input id="ec-mod" maxlength="600" placeholder="Ex.: Sócios liberado como cortesia">' +
       '<h3>✅ Implantação</h3><div id="ec-ck">' + CHECK.map(function (k) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:6px 0"><input type="checkbox" style="width:auto" data-ck="' + k[0] + '"> ' + esc(k[1]) + "</label>"; }).join("") + "</div>" +
       '<label for="ec-obs">Anotações</label><textarea id="ec-obs" rows="3" maxlength="3000"></textarea>' +
       (novo ? "" : '<h3>💬 Mensagens prontas</h3><select id="ec-ms">' + ms.map(function (m, i) { return '<option value="' + i + '">' + esc(m[0]) + "</option>"; }).join("") + '</select><textarea id="ec-mt" rows="5"></textarea>' +
@@ -239,6 +248,21 @@
         }).catch(falhou);
       };
     }
+    $("#ec-pid", el).value = x.plano_id || "";
+    $$("[data-mod]", el).forEach(function (cb) { cb.checked = (x.modulos_lista || []).indexOf(cb.dataset.mod) >= 0; });
+    function contaMods() {
+      var pid = $("#ec-pid", el).value, marc = $$("[data-mod]", el).filter(function (cb) { return cb.checked; }).length, cota = COTAS[pid];
+      $("#ec-mods", el).style.display = pid ? "" : "none";
+      if (pid === "completo") $$("[data-mod]", el).forEach(function (cb) { cb.checked = true; });
+      $$("[data-mod]", el).forEach(function (cb) { cb.disabled = pid === "completo"; });
+      var info = $("#ec-modinfo", el);
+      if (!pid) { info.textContent = "Sem plano marcado aqui, vale o plano do arquivo do cliente."; info.style.color = ""; return; }
+      if (cota === null || cota === undefined) { info.textContent = "Todos os módulos liberados (inclusive os novos)."; info.style.color = ""; return; }
+      var extra = Math.max(0, marc - cota);
+      info.textContent = marc + " de " + cota + " módulos" + (extra ? " — " + extra + " a mais: +" + A.dinheiro(extra * 30) + "/mês (R$ 30 cada)" : "");
+      info.style.color = extra ? "var(--atencao)" : "";
+    }
+    $("#ec-pid", el).onchange = contaMods; $("#ec-mods", el).addEventListener("change", contaMods); contaMods();
     $("#ec-cancelar", el).onclick = function () { j.fechar(); };
     $("#ec-salvar", el).onclick = function () {
       var nome = $("#ec-nome", el).value.trim();
@@ -253,6 +277,11 @@
         mensalidade: num($("#ec-mens", el).value), taxa_setup: num($("#ec-setup", el).value), vencimento_dia: dia, entrada: nulo($("#ec-ent", el).value),
         teste_ate: nulo($("#ec-teste", el).value), liberado_ate: nulo($("#ec-lib", el).value),
         modulos: nulo($("#ec-mod", el).value), obs: nulo($("#ec-obs", el).value), checklist: ck };
+      var pidv = $("#ec-pid", el).value;
+      if (pidv || x.plano_id) {   // só mexe nestas colunas quando o dono usa os módulos (evita erro se o SQL ainda não foi rodado)
+        dados.plano_id = pidv || null;
+        dados.modulos_lista = pidv ? $$("[data-mod]", el).filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.dataset.mod; }) : null;
+      }
       var cancelaAsaas = !novo && dados.status === "cancelado" && x.status !== "cancelado" && !!x.asaas_subscription_id;
       if (cancelaAsaas && !A.confirmar("Cancelar " + x.nome + "? O app dele será travado e a cobrança automática no Asaas será encerrada (as cobranças em aberto são removidas; as já pagas ficam).")) return;
       var b = this; A.ocupado(b, true, "Salvando...");
