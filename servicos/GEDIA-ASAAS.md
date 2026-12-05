@@ -21,3 +21,10 @@ Fluxo: o dono cadastra o cliente (com CNPJ/CPF, mensalidade e fim do teste) → 
 - 1ª cobrança vence no **fim do teste grátis**; as próximas, todo mês no mesmo dia (o app grava esse dia em "Vence todo dia").
 - Nada é cobrado pelo app: quem cobra é o Asaas; o app só cria a assinatura e recebe o aviso de pagamento.
 - Mudou o valor? Altere também no Asaas (a assinatura vive lá). Cancelou? Na ficha, mude a Situação para Cancelado e salve: o app trava e a assinatura é encerrada no Asaas sozinha (cobranças em aberto removidas; as pagas ficam). É preciso republicar a função de cobrança (dynamic-endpoint) com o código novo.
+
+## 🎁 Campanha de indicação
+- Cada cliente tem um link próprio (ficha do cliente > 🎁 Indicação > Copiar link). Quem abre o link preenche nome, empresa e WhatsApp e vira um contato na aba **🎁 Indicações**.
+- Você toca em **Chamar** (WhatsApp) e, se fechar, em **Criar ficha do cliente**: a ficha já nasce marcada com quem indicou.
+- Quando o indicado paga a **1ª mensalidade** (a implantação não conta), quem indicou ganha **+1 mês grátis**, sem limite (acumula). Acontece sozinho, tanto por pagamento no Asaas quanto por baixa manual.
+- Para usar o mês grátis: ficha de quem indicou > **Usar 1 mês grátis**. A função remove a próxima cobrança em aberto no Asaas e avança a assinatura 1 mês. Republique a função `dynamic-endpoint` com o código novo e **teste no Sandbox antes de usar em produção**.
+- SQL: `suporte-gedia-indicacao.sql` (banco da AGE). Página pública: `indicar.html`.

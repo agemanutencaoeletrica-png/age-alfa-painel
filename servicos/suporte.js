@@ -7,7 +7,7 @@
   // nome da Edge Function de cobrança como foi publicada no Supabase da AGE (o código dela é o gedia-funcoes/gedia-cobrar.ts)
   var FN_COBRAR = "dynamic-endpoint";
   var app = $("#app"), sb = null;
-  var D = { cli: [], cob: [], cha: [] };
+  var D = { cli: [], cob: [], cha: [], ind: [] };
   var F = { cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos" };
 
   // Módulos que o dono pode liberar a cada cliente (Hoje, Dados da empresa e Lixeira são fixos). Mantenha igual ao ABAS do GEDia.
@@ -76,12 +76,13 @@
     return Promise.all([
       q(sb.from("gedia_clientes").select("*").order("nome")).catch(function (e) { D.sem = true; falhou(e); return []; }),
       q(sb.from("gedia_cobrancas").select("*").order("vencimento", { ascending: false }).limit(3000)).catch(function () { return []; }),
-      q(sb.from("gedia_chamados").select("*").order("aberto_em", { ascending: false }).limit(2000)).catch(function () { return []; })
-    ]).then(function (r) { D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; });
+      q(sb.from("gedia_chamados").select("*").order("aberto_em", { ascending: false }).limit(2000)).catch(function () { return []; }),
+      q(sb.from("gedia_indicacoes").select("*").order("criado_em", { ascending: false }).limit(1000)).catch(function () { D.semInd = true; return []; })
+    ]).then(function (r) { D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; D.ind = r[3]; });
   }
 
   // ---------- estrutura ----------
-  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"]];
+  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"], ["indicacoes", "🎁 Indicações"]];
   function montar() {
     app.innerHTML = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Suporte ' + PRODUTO + '</div><div class="sub">Gestão dos clientes</div></div>' +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="index.html" id="b-painel">↩ Painel AGE</a>' +
@@ -96,16 +97,41 @@
   function rota() {
     var h = location.hash.slice(1) || "resumo";
     if (!ABAS.some(function (a) { return a[0] === h; })) h = "resumo";
-    var aberto = D.cha.filter(function (c) { return c.status !== "resolvido"; }).length, atr = D.cob.filter(atrasada).length;
+    var aberto = D.cha.filter(function (c) { return c.status !== "resolvido"; }).length, atr = D.cob.filter(atrasada).length, novosLeads = D.ind.filter(function (l) { return l.status === "lead"; }).length;
     $("#abas").innerHTML = ABAS.map(function (a) {
       return '<a href="#' + a[0] + '" class="' + (a[0] === h ? "ativa" : "") + '">' + a[1] +
         (a[0] === "chamados" && aberto ? '<span class="cont">' + aberto + "</span>" : "") +
-        (a[0] === "cobrancas" && atr ? '<span class="cont">' + atr + "</span>" : "") + "</a>";
+        (a[0] === "cobrancas" && atr ? '<span class="cont">' + atr + "</span>" : "") +
+        (a[0] === "indicacoes" && novosLeads ? '<span class="cont">' + novosLeads + "</span>" : "") + "</a>";
     }).join("");
     var c = $("#conteudo");
     c.innerHTML = D.sem ? '<div class="aviso erro">As tabelas do Suporte ainda não existem. No Supabase: SQL Editor → cole o conteúdo do arquivo <b>suporte-gedia.sql</b> → Run. Depois toque em ↻.</div>' : "";
     var d = document.createElement("div"); c.appendChild(d);
-    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados })[h](d);
+    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados, indicacoes: vIndicacoes })[h](d);
+  }
+
+  // ---------- indicações ----------
+  var ST_IND = { lead: "Novo contato", cliente: "Virou cliente", pago: "Pagou (mês grátis dado)", descartado: "Descartado" };
+  function vIndicacoes(c) {
+    if (D.semInd) { c.innerHTML = '<div class="aviso erro">Rode no Supabase o arquivo <b>suporte-gedia-indicacao.sql</b> e toque em ↻.</div>'; return; }
+    var com = D.cli.filter(function (x) { return (Number(x.meses_gratis) || 0) > 0; });
+    c.innerHTML = '<div class="cab-secao"><h2>🎁 Indicações</h2></div>' +
+      (com.length ? '<div class="cartao"><b>Meses grátis a usar</b>' + com.map(function (x) { return '<div class="linha peq" style="margin-top:4px"><span>' + esc(x.nome) + '</span><span class="dir"><b>' + x.meses_gratis + "</b> mês(es)</span></div>"; }).join("") + '<p class="mudo peq" style="margin:6px 0 0">Para usar: abra o cliente (aba Clientes) e toque em “Usar 1 mês grátis”.</p></div>' : "") +
+      (D.ind.length ? D.ind.map(function (l) {
+        return '<div class="cartao" data-ind="' + esc(l.id) + '"><div class="linha"><b>' + esc(l.nome) + (l.empresa ? " · " + esc(l.empresa) : "") + '</b><span class="dir selo ' + (l.status === "pago" ? "bom" : l.status === "lead" ? "atencao" : "") + '">' + esc(ST_IND[l.status] || l.status) + "</span></div>" +
+          '<div class="mudo peq">Indicado por ' + esc(cliNome(l.indicador_id)) + " · " + esc(l.whatsapp) + " · " + A.dataSimples(String(l.criado_em).slice(0, 10)) + "</div>" +
+          (l.status === "lead" ? '<div class="acoes"><a class="botao zap peq" target="_blank" rel="noopener" href="' + esc(A.linkZap(l.whatsapp, "Olá, " + l.nome.split(" ")[0] + "! Aqui é da AGE. Você pediu informações sobre o GEDia por indicação de " + cliNome(l.indicador_id) + ". Posso te explicar rapidinho?")) + '">📲 Chamar</a><button class="peq prim" data-ficha>➕ Criar ficha do cliente</button><button class="peq" data-desc>Descartar</button></div>' : "") + "</div>";
+      }).join("") : '<div class="cartao vazio">Nenhuma indicação ainda. Copie o link de cada cliente na ficha dele (seção 🎁 Indicação).</div>');
+    $$("[data-ind]", c).forEach(function (el) {
+      var l = porId(D.ind, el.dataset.ind);
+      if ($("[data-desc]", el)) $("[data-desc]", el).onclick = function () { q(sb.from("gedia_indicacoes").update({ status: "descartado" }).eq("id", l.id)).then(function () { l.status = "descartado"; rota(); }).catch(falhou); };
+      if ($("[data-ficha]", el)) $("[data-ficha]", el).onclick = function () {
+        var b = this; A.ocupado(b, true, "Criando...");
+        q(sb.from("gedia_clientes").insert({ nome: l.empresa || l.nome, responsavel: l.nome, whatsapp: l.whatsapp, origem: "Indicação de " + cliNome(l.indicador_id), indicado_por: l.indicador_id, status: "implantacao" }).select().single()).then(function (n) {
+          return q(sb.from("gedia_indicacoes").update({ status: "cliente", indicado_id: n.id }).eq("id", l.id)).then(function () { return carregar(); }).then(function () { A.avisar("Ficha criada. Complete os dados do cliente.", "ok"); rota(); editarCliente(porId(D.cli, n.id)); });
+        }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    });
   }
 
   // ---------- resumo ----------
@@ -188,6 +214,9 @@
       '<div class="grade"><div><label for="ec-teste">Fim do teste grátis (10 dias)</label><input id="ec-teste" type="date"></div><div><label for="ec-lib">Cortesia: liberado até</label><input id="ec-lib" type="date"></div></div>' +
       '<p class="mudo peq">Sem pagamento, o app trava 5 dias depois do fim do teste, ou 5 dias depois do vencimento de uma mensalidade. Pagou, destrava na hora. A cortesia libera o app mesmo com atraso, até a data escolhida.</p>' +
       (novo ? "" : '<div class="cartao" id="ec-asaas" style="background:var(--fundo,#f6f7f9)"></div>') +
+      '<h3>🎁 Indicação</h3><label for="ec-ipor">Indicado por</label><select id="ec-ipor"><option value="">— ninguém —</option>' +
+      D.cli.filter(function (h) { return h.id !== x.id; }).map(function (h) { return '<option value="' + esc(h.id) + '">' + esc(h.nome) + "</option>"; }).join("") + "</select>" +
+      (novo ? "" : '<div class="cartao" id="ec-ind" style="background:var(--fundo,#f6f7f9)"></div>') +
       '<h3>🧩 Módulos do cliente</h3><label for="ec-pid">Plano do GEDia</label><select id="ec-pid"><option value="">Padrão do arquivo do cliente (não controlar aqui)</option><option value="basico">Básico — 10 módulos</option><option value="medio">Médio — 15 módulos</option><option value="completo">Completo — todos</option></select>' +
       '<div id="ec-mods" class="grade" style="margin-top:8px">' + MODS.map(function (m) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0"><input type="checkbox" style="width:auto" data-mod="' + m[0] + '"> ' + esc(m[1]) + "</label>"; }).join("") + "</div>" +
       '<p class="mudo peq" id="ec-modinfo"></p><p class="mudo peq">Hoje, Dados da empresa e Lixeira são de todos e não contam. Só você libera módulos: o cliente não altera. Ao salvar, o app dele atualiza sozinho na próxima abertura.</p>' +
@@ -224,6 +253,23 @@
         };
       };
       pintarAsaas();
+      var pintarInd = function () {
+        var link = x.codigo_indicacao ? new URL("indicar.html?r=" + x.codigo_indicacao, location.href).href : "", saldo = Number(x.meses_gratis) || 0;
+        var msg = "Olá! Conheça o GEDia, o sistema de gestão que uso na minha empresa. Faça o teste grátis por 10 dias: " + link;
+        $("#ec-ind", el).innerHTML = '<b>Link de indicação de ' + esc(x.nome) + "</b>" + (link ? '<p class="peq" style="word-break:break-all;margin:6px 0">' + esc(link) + '</p><div class="acoes"><button id="ec-ind-c">📋 Copiar link</button><a class="botao zap" id="ec-ind-z" target="_blank" rel="noopener" href="' + esc(A.linkZap("", msg)) + '">📲 Mensagem pronta</a></div>' : '<p class="mudo peq">Rode o suporte-gedia-indicacao.sql no Supabase para gerar o link.</p>') +
+          '<p style="margin:10px 0 4px"><b>🎁 Meses grátis acumulados: ' + saldo + '</b></p>' +
+          (saldo > 0 ? '<button id="ec-ind-u"' + (x.asaas_subscription_id ? "" : " disabled") + '>Usar 1 mês grátis (pular próxima cobrança)</button>' + (x.asaas_subscription_id ? "" : '<p class="mudo peq">Ative a cobrança automática para usar.</p>') : '<p class="mudo peq" style="margin:0">Cada indicado que pagar a 1ª mensalidade soma +1 mês.</p>');
+        if ($("#ec-ind-c", el)) $("#ec-ind-c", el).onclick = function () { copiar(link); };
+        if ($("#ec-ind-u", el)) $("#ec-ind-u", el).onclick = function () {
+          var b = this; if (!A.confirmar("Usar 1 mês grátis de " + x.nome + "? A próxima cobrança em aberto será removida no Asaas e a assinatura avança 1 mês.")) return;
+          A.ocupado(b, true, "Aplicando no Asaas...");
+          sb.functions.invoke(FN_COBRAR, { body: { cliente_id: x.id, acao: "usar_credito" } }).then(function (r) {
+            if (r.error) { var c = r.error.context; return (c && c.json ? c.json() : Promise.resolve({})).then(function (jj) { throw new Error(jj.erro || r.error.message || "Falha ao falar com o Asaas."); }); }
+            return carregar().then(function () { A.avisar("Mês grátis aplicado: cobrança de " + A.dataSimples(r.data.pulada) + " removida", "ok"); j.fechar(); rota(); });
+          }).catch(function (e) { A.ocupado(b, false); A.avisar(e.message, "erro"); });
+        };
+      };
+      pintarInd();
       var pre = function () {
         var m = ms[Number($("#ec-ms", el).value)];
         $("#ec-mt", el).value = m[1];
@@ -248,6 +294,7 @@
         }).catch(falhou);
       };
     }
+    $("#ec-ipor", el).value = x.indicado_por || "";
     $("#ec-pid", el).value = x.plano_id || "";
     $$("[data-mod]", el).forEach(function (cb) { cb.checked = (x.modulos_lista || []).indexOf(cb.dataset.mod) >= 0; });
     function contaMods() {
@@ -282,6 +329,7 @@
         dados.plano_id = pidv || null;
         dados.modulos_lista = pidv ? $$("[data-mod]", el).filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.dataset.mod; }) : null;
       }
+      if ($("#ec-ipor", el).value !== (x.indicado_por || "")) dados.indicado_por = $("#ec-ipor", el).value || null;   // só quando muda (evita erro se o SQL de indicação ainda não foi rodado)
       var cancelaAsaas = !novo && dados.status === "cancelado" && x.status !== "cancelado" && !!x.asaas_subscription_id;
       if (cancelaAsaas && !A.confirmar("Cancelar " + x.nome + "? O app dele será travado e a cobrança automática no Asaas será encerrada (as cobranças em aberto são removidas; as já pagas ficam).")) return;
       var b = this; A.ocupado(b, true, "Salvando...");
