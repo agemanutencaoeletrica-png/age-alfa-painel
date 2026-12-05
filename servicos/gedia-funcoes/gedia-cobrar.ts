@@ -57,9 +57,12 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
       const saldo = Number(cli.meses_gratis) || 0;
       if (saldo < 1) return resp({ erro: "Este cliente não tem mês grátis para usar." }, 422);
       const hojeStr = deps.hoje() as string;
-      const aberta = await asaas("GET", "/subscriptions/" + sub + "/payments?status=PENDING");
-      const prox = (aberta.data || []).filter((p: any) => String(p.dueDate) >= hojeStr).sort((a: any, b: any) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
-      if (!prox) return resp({ erro: "Não há cobrança futura em aberto para pular. Toque em Sincronizar cobranças e tente de novo." }, 422);
+      const todas = await asaas("GET", "/subscriptions/" + sub + "/payments?limit=100");
+      const prox = (todas.data || []).filter((p: any) => p.status === "PENDING" && !p.deleted && String(p.dueDate) >= hojeStr).sort((a: any, b: any) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
+      if (!prox) {
+        const vistas = (todas.data || []).slice(0, 6).map((p: any) => String(p.dueDate) + " " + p.status).join("; ") || "nenhuma cobrança";
+        return resp({ erro: "Não há cobrança futura em aberto para pular (no Asaas: " + vistas + "). Só dá para pular uma cobrança que ainda não foi paga." }, 422);
+      }
       const { data: gasto } = await db.from("gedia_clientes").update({ meses_gratis: saldo - 1 }).eq("id", cli.id).eq("meses_gratis", saldo).select("id");
       if (!gasto || !gasto.length) return resp({ erro: "O saldo mudou. Atualize a tela e tente de novo." }, 409);
       const venc = String(prox.dueDate);
