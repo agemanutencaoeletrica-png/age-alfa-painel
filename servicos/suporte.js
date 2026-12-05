@@ -14,7 +14,7 @@
   var MODS = [["agenda", "📅 Agenda"], ["clientes", "👥 Clientes"], ["caixaserv", "📊 Caixa da empresa"], ["estoque", "📦 Estoque"], ["pedidos", "📋 Pedidos"], ["calculadora", "🧮 Calculadora"],
     ["compras", "🧾 Compras"], ["ferramentas", "🧰 Ferramentas"], ["equipe", "Equipe"], ["contratos", "📜 Contratos"], ["propostas", "📑 Propostas prontas"], ["orcamentos", "Orçamentos"],
     ["docs", "📁 Documentos da firma"], ["impostos", "🧾 Impostos e dívidas"], ["faturamento", "💼 Notas e resultado"], ["socios", "👔 Sócios"], ["parceiros", "🤝 Parceiros"],
-    ["relatorios", "Relatórios"], ["precos", "💲 Preços"], ["veiculos", "🚗 Veículos"], ["ponto", "Ponto"], ["pagamentos", "💰 Pagamentos"]];
+    ["relatorios", "Relatórios"], ["precos", "💲 Preços"], ["veiculos", "🚗 Veículos"], ["ponto", "Ponto"], ["pagamentos", "💰 Pagamentos"], ["acessos", "🔑 Acessos"], ["catalogo", "🪑 Catálogo"]];
   var COTAS = { basico: 10, medio: 15, completo: null };   // quantos módulos escolhidos por plano (completo = todos); acima disso: R$ 30/mês cada
   var STATUS_CLI = { implantacao: "Em implantação", ativo: "Ativo", pausado: "Pausado", cancelado: "Cancelado" };
   var COR_CLI = { implantacao: "atencao", ativo: "bom", pausado: "", cancelado: "critico" };
