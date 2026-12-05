@@ -28,3 +28,7 @@ Fluxo: o dono cadastra o cliente (com CNPJ/CPF, mensalidade e fim do teste) → 
 - Quando o indicado paga a **1ª mensalidade** (a implantação não conta), quem indicou ganha **+1 mês grátis**, sem limite (acumula). Acontece sozinho, tanto por pagamento no Asaas quanto por baixa manual.
 - Para usar o mês grátis: ficha de quem indicou > **Usar 1 mês grátis**. A função remove a próxima cobrança em aberto no Asaas e avança a assinatura 1 mês. Republique a função `dynamic-endpoint` com o código novo e **teste no Sandbox antes de usar em produção**.
 - SQL: `suporte-gedia-indicacao.sql` (banco da AGE). Página pública: `indicar.html`.
+
+### 🎁 Mês grátis automático
+
+Quando o indicado paga a 1ª mensalidade, o webhook (`clever-processor`) dá o crédito a quem indicou (gatilho do banco) e chama a função de cobrança (`dynamic-endpoint`) com o cabeçalho interno `x-gedia-interno` (= `ASAAS_WEBHOOK_TOKEN`), que remove a próxima cobrança em aberto e avança a assinatura 1 mês. Se não houver cobrança em aberto no momento, o crédito fica no saldo e é aplicado quando nascer a próxima cobrança. O botão manual continua como reserva. Se o nome da função de cobrança for diferente de `dynamic-endpoint`, cadastre o segredo `GEDIA_FN_COBRAR` no Supabase. **Publique de novo as duas funções** (`gedia-cobrar.ts` e `gedia-asaas-webhook.ts`).
