@@ -7,8 +7,8 @@
   // nome da Edge Function de cobrança como foi publicada no Supabase da AGE (o código dela é o gedia-funcoes/gedia-cobrar.ts)
   var FN_COBRAR = "dynamic-endpoint";
   var app = $("#app"), sb = null;
-  var D = { cli: [], cob: [], cha: [], ind: [] };
-  var F = { cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos" };
+  var D = { cli: [], cob: [], cha: [], ind: [], ctr: [] };
+  var F = { cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos", ctrSt: "assinado", ctrCli: "" };
 
   // Módulos que o dono pode liberar a cada cliente (Hoje, Dados da empresa e Lixeira são fixos). Mantenha igual ao ABAS do GEDia.
   var MODS = [["agenda", "📅 Agenda"], ["clientes", "👥 Clientes"], ["caixaserv", "📊 Caixa da empresa"], ["estoque", "📦 Estoque"], ["pedidos", "📋 Pedidos"], ["calculadora", "🧮 Calculadora"],
@@ -77,12 +77,13 @@
       q(sb.from("gedia_clientes").select("*").order("nome")).catch(function (e) { D.sem = true; falhou(e); return []; }),
       q(sb.from("gedia_cobrancas").select("*").order("vencimento", { ascending: false }).limit(3000)).catch(function () { return []; }),
       q(sb.from("gedia_chamados").select("*").order("aberto_em", { ascending: false }).limit(2000)).catch(function () { return []; }),
-      q(sb.from("gedia_indicacoes").select("*").order("criado_em", { ascending: false }).limit(1000)).catch(function () { D.semInd = true; return []; })
-    ]).then(function (r) { D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; D.ind = r[3]; });
+      q(sb.from("gedia_indicacoes").select("*").order("criado_em", { ascending: false }).limit(1000)).catch(function () { D.semInd = true; return []; }),
+      q(sb.from("gedia_contratos").select("*").order("gerado_em", { ascending: false }).limit(2000)).catch(function () { D.semCtr = true; return []; })
+    ]).then(function (r) { D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; D.ind = r[3]; D.ctr = r[4]; });
   }
 
   // ---------- estrutura ----------
-  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"], ["indicacoes", "🎁 Indicações"]];
+  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"], ["indicacoes", "🎁 Indicações"], ["contratos", "📜 Contratos"]];
   function montar() {
     app.innerHTML = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Suporte ' + PRODUTO + '</div><div class="sub">Gestão dos clientes</div></div>' +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="index.html" id="b-painel">↩ Painel AGE</a>' +
@@ -107,7 +108,7 @@
     var c = $("#conteudo");
     c.innerHTML = D.sem ? '<div class="aviso erro">As tabelas do Suporte ainda não existem. No Supabase: SQL Editor → cole o conteúdo do arquivo <b>suporte-gedia.sql</b> → Run. Depois toque em ↻.</div>' : "";
     var d = document.createElement("div"); c.appendChild(d);
-    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados, indicacoes: vIndicacoes })[h](d);
+    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados, indicacoes: vIndicacoes, contratos: vContratos })[h](d);
   }
 
   // ---------- indicações ----------
@@ -181,6 +182,84 @@
         }).catch(function (e) { A.ocupado(b, false); falhou(e); });
       };
     });
+  }
+
+  // ---------- contratos de locação ----------
+  var ST_CTR = { enviado: "Aguardando assinatura", assinado: "Fechado (assinado)", cancelado: "Cancelado" };
+  var COR_CTR = { enviado: "atencao", assinado: "bom", cancelado: "critico" };
+  function modsDe(x) { var l = x.modulos_lista || []; return MODS.filter(function (m) { return l.indexOf(m[0]) >= 0; }); }
+  function fichaAge() { return D.cli.filter(function (x) { return String(x.nome).trim().toUpperCase() === "AGE"; })[0] || null; }
+  function numeroNovo() { var ano = hoje().slice(0, 4), n = D.ctr.filter(function (k) { return String(k.numero).indexOf("CT-" + ano + "-") === 0; }).length + 1; return "CT-" + ano + "-" + ("00" + n).slice(-3); }
+  function imprimirContrato(k) {
+    var w = window.open("", "_blank");
+    if (!w) { A.avisar("O navegador bloqueou a janela. Libere pop-ups para esta página.", "erro"); return; }
+    w.document.write(window.GEDIA_CONTRATO.html(window.GEDIA_CONTRATO.ler(k.texto), "Contrato " + k.numero + " - " + cliNome(k.cliente_id))); w.document.close();
+    setTimeout(function () { try { w.focus(); w.print(); } catch (e) { /* o usuário imprime pelo menu */ } }, 400);
+  }
+  function abrirContrato(k) {
+    var cli = porId(D.cli, k.cliente_id) || {};
+    var j = A.janela('<p class="mudo peq">' + esc(cliNome(k.cliente_id)) + " · " + esc(k.numero) + " · gerado em " + A.dataSimples(k.gerado_em) + (k.assinado_em ? " · assinado em " + A.dataSimples(k.assinado_em) : "") + '</p>' +
+      '<div class="acoes"><button class="prim" id="ct-pdf">🖨 Imprimir / salvar PDF</button><button id="ct-cp">📋 Copiar texto</button><a class="botao zap" id="ct-zap" target="_blank" rel="noopener">📲 Avisar o cliente</a></div>' +
+      '<div class="acoes" id="ct-st"></div>' +
+      '<pre style="white-space:pre-wrap;font:13px/1.5 inherit;font-family:inherit;margin-top:10px;max-height:46vh;overflow:auto" id="ct-tx"></pre>', { titulo: "📜 Contrato", larga: true, semRascunho: true });
+    var el = j.el;
+    $("#ct-tx", el).textContent = k.texto;
+    $("#ct-pdf", el).onclick = function () { imprimirContrato(k); };
+    $("#ct-cp", el).onclick = function () { copiar(k.texto); };
+    var msg = "Olá" + (cli.responsavel ? ", " + String(cli.responsavel).split(" ")[0] : "") + "! Segue o contrato de locação do GEDia (" + k.numero + ") para a sua leitura. Ele inclui a cláusula de suporte remoto. Se estiver de acordo, responda esta mensagem com: “Li e concordo com o contrato " + k.numero + "”. Qualquer dúvida, estou à disposição.";
+    $("#ct-zap", el).href = cli.whatsapp ? A.linkZap(cli.whatsapp, msg) : "#";
+    $("#ct-zap", el).onclick = function (ev) { if (!cli.whatsapp) { ev.preventDefault(); A.avisar("Cadastre o WhatsApp do cliente.", "erro"); } };
+    var pintarSt = function () {
+      var b = $("#ct-st", el);
+      b.innerHTML = (k.status === "enviado" ? '<label style="width:100%">Data da assinatura / aceite</label><input type="date" id="ct-data" style="max-width:180px"><button class="prim" id="ct-ass">✅ Marcar como assinado</button>' : "") +
+        (k.status !== "cancelado" ? '<button id="ct-can">⛔ Cancelar contrato</button>' : "") + (k.status !== "assinado" ? '<button id="ct-del">🗑 Apagar</button>' : "");
+      if ($("#ct-data", el)) $("#ct-data", el).value = hoje();
+      var mudar = function (dados, ok) { q(sb.from("gedia_contratos").update(dados).eq("id", k.id)).then(function () { Object.assign(k, dados); A.avisar(ok, "ok"); j.fechar(); rota(); }).catch(falhou); };
+      if ($("#ct-ass", el)) $("#ct-ass", el).onclick = function () { var d = $("#ct-data", el).value; if (!d) { A.avisar("Informe a data.", "erro"); return; } F.ctrSt = "assinado"; mudar({ status: "assinado", assinado_em: d }, "Contrato fechado"); };
+      if ($("#ct-can", el)) $("#ct-can", el).onclick = function () { if (A.confirmar("Cancelar este contrato? O texto continua guardado.")) mudar({ status: "cancelado" }, "Contrato cancelado"); };
+      if ($("#ct-del", el)) $("#ct-del", el).onclick = function () { if (!A.confirmar("Apagar este contrato? Não tem volta.")) return; q(sb.from("gedia_contratos").delete().eq("id", k.id)).then(function () { D.ctr = D.ctr.filter(function (z) { return z.id !== k.id; }); A.avisar("Apagado", "ok"); j.fechar(); rota(); }).catch(falhou); };
+    };
+    pintarSt();
+  }
+  function novoContrato() {
+    var ops = D.cli.filter(function (x) { return x.status !== "cancelado" && String(x.nome).trim().toUpperCase() !== "AGE"; });
+    if (!ops.length) { A.avisar("Cadastre um cliente primeiro.", "erro"); return; }
+    var j = A.janela('<label for="nc-cli">Cliente</label><select id="nc-cli">' + ops.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nome) + "</option>"; }).join("") + '</select>' +
+      '<div id="nc-av"></div><p class="mudo peq">O contrato é montado com os dados da ficha (valores, plano, módulos, datas) e a cláusula de suporte remoto. Confira o texto antes de enviar.</p>' +
+      '<div class="acoes"><button class="prim" id="nc-ok">📜 Gerar contrato</button></div>', { titulo: "Novo contrato de locação", semRascunho: true });
+    var el = j.el;
+    var montar = function () { var x = porId(D.cli, $("#nc-cli", el).value); return window.GEDIA_CONTRATO.gerar(x, fichaAge(), modsDe(x), { numero: numeroNovo() }); };
+    var aviso = function () {
+      var r = montar(), ag = fichaAge();
+      $("#nc-av", el).innerHTML = (r.pendencias.length ? '<div class="aviso erro">Faltam dados na ficha (aparecem como [PREENCHER] no texto): ' + esc(r.pendencias.join(", ")) + ". Complete a ficha antes de enviar ao cliente.</div>" : "") +
+        (ag ? "" : '<div class="aviso erro">Cadastre uma ficha chamada “AGE” com o CNPJ e o endereço da AGE para preencher a parte contratada.</div>');
+    };
+    $("#nc-cli", el).onchange = aviso; aviso();
+    $("#nc-ok", el).onclick = function () {
+      var b = this, x = porId(D.cli, $("#nc-cli", el).value), r = montar();
+      A.ocupado(b, true, "Gerando...");
+      q(sb.from("gedia_contratos").insert({ cliente_id: x.id, numero: numeroNovo(), texto: r.texto, status: "enviado", gerado_em: hoje() }).select().single()).then(function (n) {
+        D.ctr.unshift(n); F.ctrSt = "enviado"; j.fechar(); rota(); abrirContrato(n);
+      }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    };
+  }
+  function vContratos(c) {
+    if (D.semCtr) { c.innerHTML = '<div class="aviso erro">Rode no Supabase o arquivo <b>suporte-gedia-contratos.sql</b> e toque em ↻.</div>'; return; }
+    var lista = D.ctr.filter(function (k) { return (F.ctrSt === "todos" || k.status === F.ctrSt) && (!F.ctrCli || k.cliente_id === F.ctrCli); });
+    var fechados = {}; D.ctr.forEach(function (k) { if (k.status === "assinado") fechados[k.cliente_id] = 1; });
+    var sem = D.cli.filter(function (x) { return (x.status === "ativo" || x.status === "implantacao") && String(x.nome).trim().toUpperCase() !== "AGE" && !fechados[x.id]; });
+    c.innerHTML = '<div class="cab-secao"><h2>📜 Contratos</h2><button class="prim" id="ct-novo">➕ Novo contrato</button></div>' +
+      (sem.length ? '<div class="aviso">Sem contrato fechado: <b>' + sem.map(function (x) { return esc(x.nome); }).join(", ") + "</b></div>" : "") +
+      '<div class="grade"><div><label for="ct-fs">Mostrar</label><select id="ct-fs">' + [["assinado", "Fechados (assinados)"], ["enviado", "Aguardando assinatura"], ["cancelado", "Cancelados"], ["todos", "Todos"]].map(function (o) { return '<option value="' + o[0] + '"' + (F.ctrSt === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + '</select></div>' +
+      '<div><label for="ct-fc">Cliente</label><select id="ct-fc"><option value="">Todos</option>' + D.cli.map(function (x) { return '<option value="' + esc(x.id) + '"' + (F.ctrCli === x.id ? " selected" : "") + ">" + esc(x.nome) + "</option>"; }).join("") + "</select></div></div>" +
+      (lista.length ? lista.map(function (k) {
+        return '<div class="cartao" data-ct="' + esc(k.id) + '" style="cursor:pointer"><div class="linha"><b>' + esc(cliNome(k.cliente_id)) + '</b><span class="dir selo ' + COR_CTR[k.status] + '">' + esc(ST_CTR[k.status]) + "</span></div>" +
+          '<div class="mudo peq">' + esc(k.numero) + " · gerado em " + A.dataSimples(k.gerado_em) + (k.assinado_em ? " · assinado em " + A.dataSimples(k.assinado_em) : "") + "</div></div>";
+      }).join("") : '<div class="cartao vazio">Nenhum contrato neste filtro.</div>');
+    $("#ct-novo", c).onclick = novoContrato;
+    $("#ct-fs", c).onchange = function () { F.ctrSt = this.value; rota(); };
+    $("#ct-fc", c).onchange = function () { F.ctrCli = this.value; rota(); };
+    $$("[data-ct]", c).forEach(function (el) { el.onclick = function () { abrirContrato(porId(D.ctr, el.dataset.ct)); }; });
   }
 
   // ---------- resumo ----------
