@@ -33,6 +33,18 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
   try {
     let sub = cli.asaas_subscription_id as string | null;
     let dia: number | null = cli.vencimento_dia;
+    if (body.acao === "cancelar") {
+      // Encerra a recorrência no Asaas (isso também exclui as cobranças pendentes ou vencidas). Cobranças já pagas ficam.
+      if (!sub) return resp({ ok: true, cancelada: false, aviso: "Este cliente não tinha cobrança automática ativa." });
+      try { await asaas("DELETE", "/subscriptions/" + sub); }
+      catch (e: any) { if (e && e.status !== 404) throw e; }   // 404 = já tinha sido removida
+      const { data: abertas } = await db.from("gedia_cobrancas").select("id, gateway_id, pago_em").eq("cliente_id", cli.id);
+      const ids = (abertas || []).filter((c: any) => c.gateway_id && !c.pago_em).map((c: any) => c.id);
+      if (ids.length) { const { error } = await db.from("gedia_cobrancas").delete().in("id", ids); if (error) throw new Error(error.message); }
+      const { error: e2 } = await db.from("gedia_clientes").update({ asaas_subscription_id: null }).eq("id", cli.id);
+      if (e2) throw new Error(e2.message);
+      return resp({ ok: true, cancelada: true, removidas: ids.length });
+    }
     if (!sub) {
       const doc = digitos(cli.documento);
       if (doc.length !== 11 && doc.length !== 14) return resp({ erro: "Preencha o CPF ou CNPJ do cliente (11 ou 14 números) antes de ativar a cobrança." }, 422);

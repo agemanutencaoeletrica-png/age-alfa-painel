@@ -253,11 +253,21 @@
         mensalidade: num($("#ec-mens", el).value), taxa_setup: num($("#ec-setup", el).value), vencimento_dia: dia, entrada: nulo($("#ec-ent", el).value),
         teste_ate: nulo($("#ec-teste", el).value), liberado_ate: nulo($("#ec-lib", el).value),
         modulos: nulo($("#ec-mod", el).value), obs: nulo($("#ec-obs", el).value), checklist: ck };
+      var cancelaAsaas = !novo && dados.status === "cancelado" && x.status !== "cancelado" && !!x.asaas_subscription_id;
+      if (cancelaAsaas && !A.confirmar("Cancelar " + x.nome + "? O app dele será travado e a cobrança automática no Asaas será encerrada (as cobranças em aberto são removidas; as já pagas ficam).")) return;
       var b = this; A.ocupado(b, true, "Salvando...");
       q(novo ? sb.from("gedia_clientes").insert(dados).select().single() : sb.from("gedia_clientes").update(dados).eq("id", x.id).select().single()).then(function (n) {
         var i = D.cli.findIndex(function (h) { return h.id === n.id; }); if (i >= 0) D.cli[i] = n; else D.cli.push(n);
         D.cli.sort(function (a, b2) { return String(a.nome).localeCompare(String(b2.nome), "pt-BR"); });
-        j.fechar(); A.avisar("Salvo", "ok"); rota();
+        if (!cancelaAsaas) { j.fechar(); A.avisar("Salvo", "ok"); rota(); return; }
+        // cancelado: salvo primeiro (trava o app); agora encerra a assinatura no Asaas
+        return sb.functions.invoke(FN_COBRAR, { body: { cliente_id: x.id, acao: "cancelar" } }).then(function (r) {
+          if (r.error) { var c = r.error.context; return (c && c.json ? c.json() : Promise.resolve({})).then(function (jj) { throw new Error(jj.erro || r.error.message || "Falha ao falar com o Asaas."); }); }
+          return carregar().then(function () { j.fechar(); A.avisar("Cancelado: app travado e cobrança encerrada no Asaas", "ok"); rota(); });
+        }).catch(function (e) {
+          carregar().then(function () { j.fechar(); rota(); });
+          A.avisar("Cliente salvo como Cancelado, mas NÃO foi possível encerrar a cobrança no Asaas (" + e.message + "). Cancele a assinatura manualmente no Asaas: Cobranças > Assinaturas.", "erro");
+        });
       }).catch(function (e) { A.ocupado(b, false); falhou(e); });
     };
   }
