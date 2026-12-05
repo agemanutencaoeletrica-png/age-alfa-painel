@@ -20,4 +20,4 @@ Fluxo: o dono cadastra o cliente (com CNPJ/CPF, mensalidade e fim do teste) → 
 ## Regras
 - 1ª cobrança vence no **fim do teste grátis**; as próximas, todo mês no mesmo dia (o app grava esse dia em "Vence todo dia").
 - Nada é cobrado pelo app: quem cobra é o Asaas; o app só cria a assinatura e recebe o aviso de pagamento.
-- Mudou o valor ou cancelou? Altere/cancele também no Asaas (a assinatura vive lá).
+- Mudou o valor? Altere também no Asaas (a assinatura vive lá). Cancelou? Na ficha, mude a Situação para Cancelado e salve: o app trava e a assinatura é encerrada no Asaas sozinha (cobranças em aberto removidas; as pagas ficam). É preciso republicar a função de cobrança (dynamic-endpoint) com o código novo.
