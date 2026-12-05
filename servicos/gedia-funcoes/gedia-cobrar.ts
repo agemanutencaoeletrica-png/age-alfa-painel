@@ -13,16 +13,24 @@ function somaMes(d: string): string {
   return new Date(Date.UTC(a, m, Math.min(dia, ult))).toISOString().slice(0, 10);
 }
 
+function igual(a: string, b: string): boolean { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
+
 export async function handle(req: Request, env: any, deps: any): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return resp({ erro: "Use POST." }, 405);
-  const auth = req.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) return resp({ erro: "Entre no app primeiro." }, 401);
-  const ehAdmin = await deps.ehAdmin(auth);
-  if (!ehAdmin) return resp({ erro: "Sem permissão." }, 403);
+  // Chamada interna do webhook (aplica o mês grátis sozinho): vem com o mesmo token do webhook e só pode pedir "usar_credito".
+  const tokInt = req.headers.get("x-gedia-interno") || "";
+  const interno = !!env.ASAAS_WEBHOOK_TOKEN && !!tokInt && igual(tokInt, env.ASAAS_WEBHOOK_TOKEN);
+  if (!interno) {
+    const auth = req.headers.get("Authorization") || "";
+    if (!auth.startsWith("Bearer ")) return resp({ erro: "Entre no app primeiro." }, 401);
+    const ehAdmin = await deps.ehAdmin(auth);
+    if (!ehAdmin) return resp({ erro: "Sem permissão." }, 403);
+  }
 
   let body: any = {};
   try { body = await req.json(); } catch (_e) { return resp({ erro: "Pedido inválido." }, 400); }
+  if (interno && body.acao !== "usar_credito") return resp({ erro: "Sem permissão." }, 403);
   const db = deps.db;
   const { data: cli, error: e1 } = await db.from("gedia_clientes").select("*").eq("id", String(body.cliente_id || "")).maybeSingle();
   if (e1 || !cli) return resp({ erro: "Cliente não encontrado." }, 404);
@@ -113,7 +121,7 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
 if (typeof (globalThis as any).Deno !== "undefined" && (globalThis as any).Deno.serve) {
   const D: any = (globalThis as any).Deno;
   D.serve((req: Request) => {
-    const env: any = { ASAAS_API_KEY: D.env.get("ASAAS_API_KEY"), ASAAS_ENV: D.env.get("ASAAS_ENV") };
+    const env: any = { ASAAS_API_KEY: D.env.get("ASAAS_API_KEY"), ASAAS_ENV: D.env.get("ASAAS_ENV"), ASAAS_WEBHOOK_TOKEN: D.env.get("ASAAS_WEBHOOK_TOKEN") };
     const url = D.env.get("SUPABASE_URL"), anon = D.env.get("SUPABASE_ANON_KEY"), svc = D.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const db = createClient(url, svc);
     const deps = {
