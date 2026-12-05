@@ -112,17 +112,66 @@
   }
 
   // ---------- indicações ----------
+  // Uma aba só: contato → ficha → 1ª mensalidade paga → mês grátis ganho → mês grátis usado. Agrupado por quem indicou.
   var ST_IND = { lead: "Novo contato", cliente: "Virou cliente", pago: "Pagou (mês grátis dado)", descartado: "Descartado" };
+  var ST_CLI = { implantacao: "em implantação", ativo: "ativo", pausado: "pausado", cancelado: "cancelado" };
+  var OBS_GRATIS = "Mês grátis (indicação)";
+  function primeiroPago(cid) {
+    var d = D.cob.filter(function (h) { return h.cliente_id === cid && h.pago_em && Number(h.valor) > 0 && !/implanta/i.test(h.referencia || ""); }).map(function (h) { return h.pago_em; }).sort();
+    return d[0] || "";
+  }
+  function passo(ok, titulo, det) { return '<span class="selo ' + (ok ? "bom" : "") + '" style="' + (ok ? "" : "opacity:.55;") + '">' + (ok ? "✔ " : "○ ") + titulo + (det ? " · " + det : "") + "</span>"; }
   function vIndicacoes(c) {
     if (D.semInd) { c.innerHTML = '<div class="aviso erro">Rode no Supabase o arquivo <b>suporte-gedia-indicacao.sql</b> e toque em ↻.</div>'; return; }
-    var com = D.cli.filter(function (x) { return (Number(x.meses_gratis) || 0) > 0; });
+    var vinc = {}, itens = [];
+    D.ind.forEach(function (l) {
+      if (l.indicado_id) vinc[l.indicado_id] = 1;
+      if (l.status === "descartado") return;
+      itens.push({ ind: l.indicador_id, nome: l.empresa || l.nome, quem: l.nome, zap: l.whatsapp, lead: l, cli: l.indicado_id ? porId(D.cli, l.indicado_id) : null, data: String(l.criado_em).slice(0, 10) });
+    });
+    D.cli.forEach(function (x) { if (x.indicado_por && !vinc[x.id]) itens.push({ ind: x.indicado_por, nome: x.nome, quem: x.responsavel || "", zap: x.whatsapp || "", lead: null, cli: x, data: String(x.criado_em || "").slice(0, 10) }); });
+    itens.forEach(function (i) { i.pago = i.cli && i.cli.indicacao_creditada ? (primeiroPago(i.cli.id) || "ok") : ""; });
+    var grupos = {};
+    itens.forEach(function (i) { (grupos[i.ind] = grupos[i.ind] || []).push(i); });
+    var ids = Object.keys(grupos).sort(function (a, b) { return cliNome(a).localeCompare(cliNome(b)); });
+    var tGanhos = 0, tUsados = 0, tSaldo = 0;
+    var blocos = ids.map(function (id) {
+      var g = grupos[id], dono = porId(D.cli, id);
+      var ganhos = g.filter(function (i) { return i.pago; }).sort(function (a, b) { return String(a.pago).localeCompare(String(b.pago)); });
+      var usos = D.cob.filter(function (h) { return h.cliente_id === id && h.obs === OBS_GRATIS; }).sort(function (a, b) { return String(a.vencimento).localeCompare(String(b.vencimento)); });
+      var saldo = dono ? Number(dono.meses_gratis) || 0 : 0;
+      tGanhos += ganhos.length; tUsados += usos.length; tSaldo += saldo;
+      ganhos.forEach(function (i, n) { i.uso = usos[n] || null; });
+      g.sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
+      return '<div class="cartao"><div class="linha"><b>🎁 ' + esc(cliNome(id)) + '</b><span class="dir peq">' + g.length + " indicado(s) · ganhou <b>" + ganhos.length + "</b> · usou <b>" + usos.length + "</b> · saldo <b>" + saldo + "</b></span></div>" +
+        (saldo > 0 ? '<div class="acoes" style="margin-top:6px"><span class="mudo peq">O sistema aplica sozinho na próxima cobrança em aberto.</span><button class="peq" data-usar="' + esc(id) + '"' + (dono && dono.asaas_subscription_id ? "" : " disabled") + '>Aplicar agora</button></div>' + (dono && dono.asaas_subscription_id ? "" : '<div class="mudo peq">Sem cobrança automática ativa: aplica quando for ativada.</div>') : "") +
+        g.map(function (i) {
+          var l = i.lead, cli = i.cli;
+          var uso = i.uso ? "usado em " + esc(String(i.uso.referencia)) : (i.pago ? (saldo > 0 ? "a usar" : "") : "");
+          return '<div style="border-top:1px solid var(--borda,#0002);margin-top:8px;padding-top:8px"' + (l ? ' data-ind="' + esc(l.id) + '"' : "") + '><div class="linha"><b>' + esc(i.nome) + "</b>" + (i.quem && i.quem !== i.nome ? '<span class="mudo peq"> · ' + esc(i.quem) + "</span>" : "") + "</div>" +
+            '<div class="mudo peq">' + esc(i.zap) + (i.data ? " · " + A.dataSimples(i.data) : "") + (l ? "" : " · indicação direta (sem formulário)") + "</div>" +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + passo(true, "Contato") + passo(!!cli, "Ficha", cli ? ST_CLI[cli.status] || cli.status : "") +
+            passo(!!i.pago, "Pagou 1ª mensalidade", i.pago && i.pago !== "ok" ? A.dataSimples(i.pago) : "") + passo(!!i.uso, "Mês grátis", i.pago ? (i.uso ? uso : "ganho, " + (uso || "no saldo")) : "") + "</div>" +
+            (l && l.status === "lead" ? '<div class="acoes"><a class="botao zap peq" target="_blank" rel="noopener" href="' + esc(A.linkZap(l.whatsapp, "Olá, " + l.nome.split(" ")[0] + "! Aqui é da AGE. Você pediu informações sobre o GEDia por indicação de " + cliNome(l.indicador_id) + ". Posso te explicar rapidinho?")) + '">📲 Chamar</a><button class="peq prim" data-ficha>➕ Criar ficha do cliente</button><button class="peq" data-desc>Descartar</button></div>' : "") + "</div>";
+        }).join("") + "</div>";
+    });
+    var nLeads = itens.filter(function (i) { return i.lead && i.lead.status === "lead"; }).length;
     c.innerHTML = '<div class="cab-secao"><h2>🎁 Indicações</h2></div>' +
-      (com.length ? '<div class="cartao"><b>Meses grátis a usar</b>' + com.map(function (x) { return '<div class="linha peq" style="margin-top:4px"><span>' + esc(x.nome) + '</span><span class="dir"><b>' + x.meses_gratis + "</b> mês(es)</span></div>"; }).join("") + '<p class="mudo peq" style="margin:6px 0 0">Para usar: abra o cliente (aba Clientes) e toque em “Usar 1 mês grátis”.</p></div>' : "") +
-      (D.ind.length ? D.ind.map(function (l) {
-        return '<div class="cartao" data-ind="' + esc(l.id) + '"><div class="linha"><b>' + esc(l.nome) + (l.empresa ? " · " + esc(l.empresa) : "") + '</b><span class="dir selo ' + (l.status === "pago" ? "bom" : l.status === "lead" ? "atencao" : "") + '">' + esc(ST_IND[l.status] || l.status) + "</span></div>" +
-          '<div class="mudo peq">Indicado por ' + esc(cliNome(l.indicador_id)) + " · " + esc(l.whatsapp) + " · " + A.dataSimples(String(l.criado_em).slice(0, 10)) + "</div>" +
-          (l.status === "lead" ? '<div class="acoes"><a class="botao zap peq" target="_blank" rel="noopener" href="' + esc(A.linkZap(l.whatsapp, "Olá, " + l.nome.split(" ")[0] + "! Aqui é da AGE. Você pediu informações sobre o GEDia por indicação de " + cliNome(l.indicador_id) + ". Posso te explicar rapidinho?")) + '">📲 Chamar</a><button class="peq prim" data-ficha>➕ Criar ficha do cliente</button><button class="peq" data-desc>Descartar</button></div>' : "") + "</div>";
-      }).join("") : '<div class="cartao vazio">Nenhuma indicação ainda. Copie o link de cada cliente na ficha dele (seção 🎁 Indicação).</div>');
+      '<div class="grade">' + kpi("Indicados", itens.length) + kpi("Novos contatos", nLeads, nLeads ? "atencao" : "") + kpi("Viraram cliente", itens.filter(function (i) { return i.cli; }).length) + kpi("Já pagaram", itens.filter(function (i) { return i.pago; }).length, "bom") +
+      kpi("Meses ganhos", tGanhos) + kpi("Meses usados", tUsados) + kpi("Meses a usar", tSaldo, tSaldo ? "atencao" : "") + "</div>" +
+      '<p class="mudo peq">Fluxo: contato → ficha → pagou a 1ª mensalidade (quem indicou ganha +1 mês) → o mês grátis é aplicado sozinho na próxima cobrança.</p>' +
+      (blocos.length ? blocos.join("") : '<div class="cartao vazio">Nenhuma indicação ainda. Copie o link de cada cliente na ficha dele (seção 🎁 Indicação).</div>');
+    $$("[data-usar]", c).forEach(function (b) {
+      b.onclick = function () {
+        var dono = porId(D.cli, b.dataset.usar);
+        if (!A.confirmar("Aplicar 1 mês grátis de " + dono.nome + " agora? A próxima cobrança em aberto será removida no Asaas e a assinatura avança 1 mês.")) return;
+        A.ocupado(b, true, "Aplicando...");
+        sb.functions.invoke(FN_COBRAR, { body: { cliente_id: dono.id, acao: "usar_credito" } }).then(function (r) {
+          if (r.error) { var cx = r.error.context; return (cx && cx.json ? cx.json() : Promise.resolve({})).then(function (jj) { throw new Error(jj.erro || r.error.message || "Falha ao falar com o Asaas."); }); }
+          return carregar().then(function () { A.avisar("Mês grátis aplicado: cobrança de " + A.dataSimples(r.data.pulada) + " removida", "ok"); rota(); });
+        }).catch(function (e) { A.ocupado(b, false); A.avisar(e.message, "erro"); });
+      };
+    });
     $$("[data-ind]", c).forEach(function (el) {
       var l = porId(D.ind, el.dataset.ind);
       if ($("[data-desc]", el)) $("[data-desc]", el).onclick = function () { q(sb.from("gedia_indicacoes").update({ status: "descartado" }).eq("id", l.id)).then(function () { l.status = "descartado"; rota(); }).catch(falhou); };

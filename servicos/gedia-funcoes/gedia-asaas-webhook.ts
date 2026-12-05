@@ -15,7 +15,7 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
   const ev = String(b.event || ""), p = b.payment;
   if (!ev.startsWith("PAYMENT_") || !p || !p.id) return resp({ received: true });   // outros eventos: só confirma
   const db = deps.db;
-  const { data: cli, error: e1 } = await db.from("gedia_clientes").select("id").eq("asaas_subscription_id", String(p.subscription || "")).maybeSingle();
+  const { data: cli, error: e1 } = await db.from("gedia_clientes").select("id, indicado_por").eq("asaas_subscription_id", String(p.subscription || "")).maybeSingle();
   if (e1) return resp({ erro: e1.message }, 500);   // erro nosso: o Asaas tenta de novo
   if (!cli || !p.subscription) return resp({ received: true, ignorado: "cobrança sem assinatura do GEDia" });
 
@@ -33,6 +33,21 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
     r = await db.from("gedia_cobrancas").upsert(linha, { onConflict: "gateway_id", ignoreDuplicates: false });
   } else { return resp({ received: true }); }
   if (r && r.error) return resp({ erro: r.error.message }, 500);
+
+  // Mês grátis automático: quem indicou ganha o crédito (gatilho do banco) quando o indicado paga; aqui o crédito já é usado na próxima cobrança.
+  // Também tenta para o próprio cliente quando nasce uma cobrança nova (crédito que sobrou por falta de cobrança em aberto).
+  // Qualquer falha aqui NÃO derruba o aviso: o crédito fica no saldo e o botão manual da ficha continua valendo.
+  if (deps.aplicarCredito && (ev === "PAYMENT_RECEIVED" || ev === "PAYMENT_CONFIRMED" || ev === "PAYMENT_CREATED")) {
+    const alvos: string[] = [];
+    if (ev !== "PAYMENT_CREATED" && cli.indicado_por) alvos.push(cli.indicado_por);
+    alvos.push(cli.id);
+    for (const id of alvos) {
+      try {
+        const { data: a } = await db.from("gedia_clientes").select("meses_gratis, asaas_subscription_id").eq("id", id).maybeSingle();
+        if (a && Number(a.meses_gratis) > 0 && a.asaas_subscription_id) await deps.aplicarCredito(id);
+      } catch (_e) { /* fica no saldo */ }
+    }
+  }
   return resp({ received: true });
 }
 
@@ -41,6 +56,11 @@ if (typeof (globalThis as any).Deno !== "undefined" && (globalThis as any).Deno.
   D.serve((req: Request) => {
     const env: any = { ASAAS_WEBHOOK_TOKEN: D.env.get("ASAAS_WEBHOOK_TOKEN") };
     const db = createClient(D.env.get("SUPABASE_URL"), D.env.get("SUPABASE_SERVICE_ROLE_KEY"));
-    return handle(req, env, { db, hoje: () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10) });
+    // chama a função "gedia-cobrar" (publicada como dynamic-endpoint) com o token interno. Se o nome mudar, cadastre o segredo GEDIA_FN_COBRAR.
+    const urlCobrar = D.env.get("SUPABASE_URL") + "/functions/v1/" + (D.env.get("GEDIA_FN_COBRAR") || "dynamic-endpoint");
+    const aplicarCredito = async (cliente_id: string) => {
+      await fetch(urlCobrar, { method: "POST", headers: { "Content-Type": "application/json", "x-gedia-interno": D.env.get("ASAAS_WEBHOOK_TOKEN") || "" }, body: JSON.stringify({ cliente_id, acao: "usar_credito" }) });
+    };
+    return handle(req, env, { db, aplicarCredito, hoje: () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10) });
   });
 }
