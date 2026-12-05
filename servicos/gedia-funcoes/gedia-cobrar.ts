@@ -6,6 +6,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 const CORS: any = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 function resp(o: any, status = 200): Response { return new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } }); }
 const digitos = (t: any): string => String(t || "").replace(/\D/g, "");
+// "2026-12-31" -> "2027-01-31" (dia 31 em mês curto vira o último dia do mês)
+function somaMes(d: string): string {
+  const [a, m, dia] = d.slice(0, 10).split("-").map(Number);
+  const ult = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(a, m, Math.min(dia, ult))).toISOString().slice(0, 10);
+}
 
 export async function handle(req: Request, env: any, deps: any): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -44,6 +50,27 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
       const { error: e2 } = await db.from("gedia_clientes").update({ asaas_subscription_id: null }).eq("id", cli.id);
       if (e2) throw new Error(e2.message);
       return resp({ ok: true, cancelada: true, removidas: ids.length });
+    }
+    if (body.acao === "usar_credito") {
+      // Mês grátis por indicação: tira da fila a próxima cobrança em aberto e empurra a assinatura 1 mês. Gasta 1 crédito (meses_gratis).
+      if (!sub) return resp({ erro: "Ative a cobrança automática deste cliente antes de usar o mês grátis." }, 422);
+      const saldo = Number(cli.meses_gratis) || 0;
+      if (saldo < 1) return resp({ erro: "Este cliente não tem mês grátis para usar." }, 422);
+      const hojeStr = deps.hoje() as string;
+      const aberta = await asaas("GET", "/subscriptions/" + sub + "/payments?status=PENDING");
+      const prox = (aberta.data || []).filter((p: any) => String(p.dueDate) >= hojeStr).sort((a: any, b: any) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
+      if (!prox) return resp({ erro: "Não há cobrança futura em aberto para pular. Toque em Sincronizar cobranças e tente de novo." }, 422);
+      const { data: gasto } = await db.from("gedia_clientes").update({ meses_gratis: saldo - 1 }).eq("id", cli.id).eq("meses_gratis", saldo).select("id");
+      if (!gasto || !gasto.length) return resp({ erro: "O saldo mudou. Atualize a tela e tente de novo." }, 409);
+      const venc = String(prox.dueDate);
+      try { await asaas("DELETE", "/payments/" + prox.id); }
+      catch (e: any) { await db.from("gedia_clientes").update({ meses_gratis: saldo }).eq("id", cli.id); throw e; }   // nada mudou no Asaas: devolve o crédito
+      const nova = somaMes(venc);
+      try { await asaas("PUT", "/subscriptions/" + sub, { nextDueDate: nova, updatePendingPayments: false }); }
+      catch (e: any) { return resp({ erro: "A cobrança de " + venc + " foi removida no Asaas, mas a próxima data não foi ajustada (" + (e && e.message ? e.message : e) + "). Confira em Cobranças > Assinaturas no Asaas." }, 502); }
+      await db.from("gedia_cobrancas").delete().eq("gateway_id", prox.id);
+      await db.from("gedia_cobrancas").insert({ cliente_id: cli.id, referencia: venc.slice(0, 7), valor: 0, vencimento: venc, pago_em: hojeStr, obs: "Mês grátis (indicação)" });
+      return resp({ ok: true, pulada: venc, proxima: nova, saldo: saldo - 1 });
     }
     if (!sub) {
       const doc = digitos(cli.documento);

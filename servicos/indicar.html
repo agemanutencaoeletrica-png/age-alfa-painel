@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14325c">
+<title>GEDia · Gestão Empresarial em Dia</title>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<style>
+  :root { --fundo:#f3f5f8; --sup:#fff; --borda:#dde2ea; --texto:#18202c; --mudo:#5b6677; --prim:#14325c; --bom:#12813a; --erro:#c62828; }
+  @media (prefers-color-scheme: dark) { :root { --fundo:#0f131a; --sup:#171c25; --borda:#2b3240; --texto:#e7ebf1; --mudo:#a5aebd; --prim:#3d7be0; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+  main { max-width:460px; margin:0 auto; padding:24px 16px 40px; }
+  h1 { font-size:24px; margin:8px 0 4px; } .sub { color:var(--mudo); margin:0 0 16px; }
+  .cartao { background:var(--sup); border:1px solid var(--borda); border-radius:14px; padding:18px; }
+  ul { padding-left:20px; margin:8px 0 16px; } li { margin:4px 0; }
+  label { display:block; font-weight:700; font-size:14px; margin:12px 0 4px; }
+  input { width:100%; padding:12px; font-size:16px; border:1px solid var(--borda); border-radius:10px; background:var(--fundo); color:var(--texto); }
+  button { width:100%; margin-top:16px; padding:14px; font-size:16px; font-weight:800; border:0; border-radius:10px; background:var(--prim); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  .msg { margin-top:12px; padding:10px 12px; border-radius:10px; font-size:14px; } .erro { background:#fde7e7; color:var(--erro); } .ok { background:#e1f5e8; color:var(--bom); font-size:16px; }
+  .hp { position:absolute; left:-9999px; }
+  small { color:var(--mudo); display:block; margin-top:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GEDia</h1>
+  <p class="sub">Gestão Empresarial em Dia: clientes, agenda, caixa, estoque e pedidos no celular e no computador.</p>
+  <div class="cartao" id="cx">
+    <p id="quem" style="margin-top:0"></p>
+    <ul><li>10 dias de teste grátis</li><li>Instalação e suporte pela AGE</li><li>Você escolhe os módulos do seu plano</li></ul>
+    <form id="f" novalidate>
+      <label for="nome">Seu nome *</label><input id="nome" autocomplete="name" maxlength="160" required>
+      <label for="emp">Sua empresa</label><input id="emp" autocomplete="organization" maxlength="160">
+      <label for="zap">WhatsApp com DDD *</label><input id="zap" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required placeholder="(31) 99999-9999">
+      <input class="hp" id="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button id="b" type="submit">Quero conhecer</button>
+      <div id="m" role="status"></div>
+    </form>
+    <small>Usamos seu contato apenas para falar sobre o GEDia.</small>
+  </div>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  var cfg = window.AGE_CONFIG || {}, cod = "";
+  try { cod = (new URLSearchParams(location.search).get("r") || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20); } catch (e) {}
+  function rpc(nome, corpo) {
+    return fetch(cfg.SUPABASE_URL + "/rest/v1/rpc/" + nome, { method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY }, body: JSON.stringify(corpo) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.message || "Erro"); return j; }); });
+  }
+  var quem = document.getElementById("quem");
+  if (cod) rpc("gedia_indicador", { p_codigo: cod }).then(function (n) { if (n) quem.textContent = "Você foi indicado por " + n + "."; }).catch(function () {});
+  document.getElementById("f").onsubmit = function (ev) {
+    ev.preventDefault();
+    var m = document.getElementById("m"), b = document.getElementById("b");
+    var nome = document.getElementById("nome").value.trim(), zap = document.getElementById("zap").value.replace(/\D/g, "");
+    if (document.getElementById("site").value) return;   // robô
+    if (!cod) { m.className = "msg erro"; m.textContent = "Link de indicação incompleto. Peça o link de novo a quem indicou."; return; }
+    if (nome.length < 2 || zap.length < 10) { m.className = "msg erro"; m.textContent = "Preencha seu nome e o WhatsApp com DDD."; return; }
+    b.disabled = true; b.textContent = "Enviando...";
+    rpc("gedia_indicar", { p_codigo: cod, p_nome: nome, p_empresa: document.getElementById("emp").value.trim(), p_whatsapp: zap }).then(function () {
+      document.getElementById("cx").innerHTML = '<div class="msg ok">✅ Recebido! Vamos chamar você no WhatsApp em breve.</div>';
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = "Quero conhecer"; m.className = "msg erro";
+      m.textContent = /inválid/i.test(e.message) ? e.message : "Não foi possível enviar agora. Tente de novo em instantes.";
+    });
+  };
+})();
+</script>
+</body>
+</html>
