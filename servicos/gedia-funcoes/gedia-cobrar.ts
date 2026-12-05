@@ -64,8 +64,16 @@ export async function handle(req: Request, env: any, deps: any): Promise<Respons
     }
     // traz para o app as cobranças já geradas (com o link de pagamento)
     const lista = await asaas("GET", "/subscriptions/" + sub + "/payments");
-    const linhas = (lista.data || []).map((p: any) => ({ cliente_id: cli.id, referencia: String(p.dueDate).slice(0, 7), valor: p.value, vencimento: p.dueDate, link_pgto: p.invoiceUrl || null, gateway_id: p.id }));
-    if (linhas.length) { const { error } = await db.from("gedia_cobrancas").upsert(linhas, { onConflict: "gateway_id" }); if (error) throw new Error(error.message); }
+    const PAGAS = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+    const linhas = (lista.data || []).map((p: any) => {
+      const l: any = { cliente_id: cli.id, referencia: String(p.dueDate).slice(0, 7), valor: p.value, vencimento: p.dueDate, link_pgto: p.invoiceUrl || null, gateway_id: p.id };
+      if (PAGAS.indexOf(p.status) >= 0) l.pago_em = String(p.paymentDate || p.clientPaymentDate || deps.hoje()).slice(0, 10);   // já paga no Asaas: marca paga (também as pagas antes do webhook existir)
+      return l;
+    });
+    // pagas e em aberto vão em lotes separados: assim uma baixa manual feita no app não é desfeita pela sincronização
+    for (const lote of [linhas.filter((l: any) => l.pago_em), linhas.filter((l: any) => !l.pago_em)]) {
+      if (lote.length) { const { error } = await db.from("gedia_cobrancas").upsert(lote, { onConflict: "gateway_id" }); if (error) throw new Error(error.message); }
+    }
     return resp({ ok: true, assinatura: sub, vencimento_dia: dia, cobrancas: linhas.length, link: linhas.length ? linhas[0].link_pgto : null });
   } catch (e: any) {
     return resp({ erro: "Asaas: " + (e && e.message ? e.message : String(e)) }, 502);
