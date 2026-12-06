@@ -338,7 +338,7 @@
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
       return f.arrayBuffer();
     }).then(function (buf) { return window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise; }).then(function (doc) {
-      return doc.getPage(1).then(function (pg) {
+      return doc.getPage(Math.min(f.__pagina || 1, doc.numPages)).then(function (pg) {   // __pagina: um pedido de um PDF com vários (Bling)
         return pg.getTextContent().then(function (tc) {
           // junta os pedaços por linha (mesma altura na página)
           var linhas = [], ultY = null;
