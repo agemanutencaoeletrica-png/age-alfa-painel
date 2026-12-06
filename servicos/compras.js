@@ -1169,7 +1169,12 @@
       $(id).onchange = function () { filtro.periodo = $("#cp-per").value; filtro.area = $("#cp-area").value; filtro.de = $("#cp-de").value; filtro.ate = $("#cp-ate").value; ver(c, P); };
     });
     $("#cp-busca").oninput = function () { filtro.busca = this.value; listar(); };
-    $("#cp-nota").onclick = function () { $("#cp-arq").value = ""; $("#cp-arq").click(); };
+    $("#cp-nota").onclick = function () {
+      var arq = $("#cp-arq"); arq.value = "";
+      // no computador: lista de extensões (o filtro "image/*" faz a janela do Windows consultar todos os tipos de imagem e travar); no celular mantém a câmera/galeria
+      if (!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "")) arq.accept = ".pdf,.xml,.zip,.jpg,.jpeg,.png,.webp,.heic";
+      arq.click();
+    };
     $("#cp-arq").onchange = function () { if (this.files.length) receber({ arquivos: Array.prototype.slice.call(this.files), tipo: desp ? "despesa" : "" }, P); };
     // arrastar o arquivo para a tela (sem abrir a janela do Windows, que trava em pasta cheia)
     c.ondragover = function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) e.preventDefault(); };
