@@ -99,7 +99,7 @@
         .replace(/\s+\S$/, "").replace(/\s+/g, " ").trim();
     };
     var cand = ls.slice(0, iC > 0 ? iC + 1 : Math.min(10, ls.length)).map(limparNome).filter(function (x) {
-      return /[A-Za-zÀ-ú]{3,}\s+[A-Za-zÀ-ú]{2,}/.test(x) && !/age solu|destinat|remetente|protocolo|emitente|identifica|natureza|^\W*endere[cç]o|manuten[a-zà-ú]*\s+e?\s*eletric|eletricas e civil/i.test(x) &&
+      return (/[A-Za-zÀ-ú]{3,}\s+[A-Za-zÀ-ú]{2,}/.test(x) || /^[A-Za-zÀ-ú]{3,}\s+S\.A\.?$/.test(x)) && !/controle do fisco|age solu|destinat|remetente|protocolo|emitente|identifica|natureza|^\W*endere[cç]o|manuten[a-zà-ú]*\s+e?\s*eletric|eletricas e civil/i.test(x) &&
         !(proprio && x.replace(/\D/g, "").indexOf(proprio) >= 0);   // a linha da AGE (destinatário) não é a loja
     });
     // de preferência a linha com cara de razão social (LTDA, EIRELI...; depois COMÉRCIO, TINTAS, MATERIAIS...)
@@ -167,8 +167,8 @@
     // a foto traz sujeira nas colunas ("|", "[", "="); a coluna do total às vezes some: total = quantidade × unitário
     ls.forEach(function (x, i) {
       var l = x.replace(/[|\[\]“”"=_]/g, " ").replace(/\s+/g, " ").trim();
-      var md = l.match(/^\W*\d{3,14}\s+([A-Za-zÀ-ú].*?)\s+\d{8}(?!\d)(.*)$/);
-      var mu = md && md[2].match(/\b(UN|UND|PC|PCT|M|MT|KG|CX|RL|LT|L|GL|LATA|BD|PAR)\b(.*)$/i);
+      var md = l.match(/^\W*\d{3,14}\s+([A-Za-zÀ-ú].*?)\s+(?:\d{8}|\d{4}\.\d{2}\.\d{2})(?!\d)(.*)$/);   // NCM com ou sem pontos (4411.12.10)
+      var mu = md && md[2].match(/\b(UN|UND|PC|PCT|M|MT|KG|CX|RL|LT|L|GL|LATA|BD|PAR|CH|FL|JG|SC|CJ)\b(.*)$/i);
       var ns = mu ? (mu[2].match(/\d{1,3}(?:\.\d{3})*,\d{2,6}/g) || []).map(A.lerNumero) : [];
       if (ns.length < 2 || !(ns[0] > 0) || !(ns[1] > 0)) return;
       var qtd = ns[0], unit = ns[1], tot = null;
@@ -179,7 +179,7 @@
         if (razao >= 1 && razao <= 999 && Math.abs(razao - Math.round(razao)) < 0.005) { tot = unit; unit = qtd; qtd = Math.round(razao); }
       }
       if (tot === null) tot = Math.round(qtd * unit * 100) / 100;
-      r.itens.push({ item: md[1].replace(/\s+/g, " ").trim().slice(0, 120), qtd: qtd, un: mu[1].toLowerCase().replace("und", "un"), unit: unit, valor: tot });
+      r.itens.push({ item: md[1].replace(/\s+/g, " ").trim().slice(0, 120), qtd: qtd, un: mu[1].toLowerCase().replace("und", "un").replace(/^ch$/, "chapa").replace(/^fl$/, "folha"), unit: unit, valor: tot });
       ls[i] = "";
     });
     // orçamento de loja de tinta (Líder): "32156 EUCATEX ACQUA RESIST BRANCO FOSCO 18L L1 1,00 799,89 799,89 1" (código, descrição, unid., qtd, unitário, total, nº)
@@ -1169,8 +1169,19 @@
       $(id).onchange = function () { filtro.periodo = $("#cp-per").value; filtro.area = $("#cp-area").value; filtro.de = $("#cp-de").value; filtro.ate = $("#cp-ate").value; ver(c, P); };
     });
     $("#cp-busca").oninput = function () { filtro.busca = this.value; listar(); };
-    $("#cp-nota").onclick = function () { $("#cp-arq").value = ""; $("#cp-arq").click(); };
+    $("#cp-nota").onclick = function () {
+      var arq = $("#cp-arq"); arq.value = "";
+      // no computador: lista de extensões (o filtro "image/*" faz a janela do Windows consultar todos os tipos de imagem e travar); no celular mantém a câmera/galeria
+      if (!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "")) arq.accept = ".pdf,.xml,.zip,.jpg,.jpeg,.png,.webp,.heic";
+      arq.click();
+    };
     $("#cp-arq").onchange = function () { if (this.files.length) receber({ arquivos: Array.prototype.slice.call(this.files), tipo: desp ? "despesa" : "" }, P); };
+    // arrastar o arquivo para a tela (sem abrir a janela do Windows, que trava em pasta cheia)
+    c.ondragover = function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) e.preventDefault(); };
+    c.ondrop = function (e) {
+      var fs = e.dataTransfer && e.dataTransfer.files; if (!fs || !fs.length) return;
+      e.preventDefault(); receber({ arquivos: Array.prototype.slice.call(fs), tipo: desp ? "despesa" : "" }, P);
+    };
     $("#cp-mao").onclick = function () { formulario({ tipo: desp ? "despesa" : "" }); };
     $("#cp-reler").onclick = function () { atualizarAntigas(function () { if (P.atualizarAbas) P.atualizarAbas(); ver(c, P); }); };
     listar();
