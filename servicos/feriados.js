@@ -103,7 +103,7 @@
   }
 
   // ---------- tela ----------
-  function ver(ctx) {
+  function ver(ctx, arquivo) {
     if (ctx) P = ctx;
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Importe a planilha de horários de feriado que o cliente envia (colunas <b>LOJA, LOCAL, CIDADE, HORÁRIO FECHAMENTO</b>). A data e o nome do feriado vêm do título da planilha. ' +
       'Depois disso o app avisa você e a equipe: se é feriado, que horas a loja fecha e se está <b>aberta ou fechada</b> agora.</p>' +
@@ -145,8 +145,8 @@
       });
     }
     $("#fr-imp", el).onclick = function () { $("#fr-arq", el).value = ""; $("#fr-arq", el).click(); };
-    $("#fr-arq", el).onchange = function () {
-      var f = this.files && this.files[0]; if (!f) return;
+    var lerPlanilha = $("#fr-arq", el).onchange = function (ev, arq) {
+      var f = arq || (this.files && this.files[0]); if (!f) return;
       $("#fr-msg", el).textContent = "📖 Lendo a planilha...";
       lerArquivo(f).then(function (r) {
         if (!r.itens.length) { $("#fr-msg", el).innerHTML = '<span class="selo critico">não achei lojas nesta planilha</span>'; return; }
@@ -175,7 +175,9 @@
       };
     }
     desenhar();
+    if (arquivo) lerPlanilha.call($("#fr-arq", el), null, arquivo);
   }
+  function ehPlanilhaFeriado(f) { return lerArquivo(f).then(function (r) { return !!(r && r.itens && r.itens.length); }); }
 
-  window.AGE_FER = { ver: ver, carregar: carregar, selo: seloLoja, aviso: avisoHtml, preencher: preencher, daLoja: daLoja, lerMatriz: lerMatriz, hora: hora };
+  window.AGE_FER = { ver: ver, ehPlanilha: ehPlanilhaFeriado, carregar: carregar, selo: seloLoja, aviso: avisoHtml, preencher: preencher, daLoja: daLoja, lerMatriz: lerMatriz, hora: hora };
 })();

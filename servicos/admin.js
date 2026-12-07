@@ -697,6 +697,7 @@
   // menu = abas do app (menos as que você escondeu) + abas personalizadas + ⚙ Configurações (configuracoes.js)
   function abasMenu() { return window.AGE_CONF ? window.AGE_CONF.menu(ABAS) : ABAS; }
   window.AGE_ABAS_BASE = ABAS;
+  window.AGE_BH_HOOKS = { chamados: function (ini) { importarChamado(ini); }, lojas: function (f) { importarLojas(f); }, reconheceChamados: function (t) { var c = lerChamado(t); return !!(c.numero && c.detalhes) || lerListaChamados(t).length > 0; } };
   window.AGE_REDESENHAR_ABAS = function () { desenharAbas(location.hash.slice(1) || "hoje"); };
   // ☰ menu recolhido: só aparece ao tocar em Menu (ou fica sempre à mostra se você tocar em 📌 Fixar menu; vale neste aparelho)
   var CHAVE_MENU = "age_menu_fixo";
@@ -868,7 +869,7 @@
   }
   function verServicos(c) {
     var F = filtroServ;
-    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
+    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button class="prim" id="b-entrada">📥 Entrada de arquivos</button> <button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
@@ -884,7 +885,8 @@
     ["#fs-cat", "#fs-st", "#fs-func", "#fs-ordem"].forEach(function (s) { $(s).onchange = function () { lerFiltro(); listar(); }; });
     $("#fs-busca").oninput = function () { lerFiltro(); listar(); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
-    $("#b-chamado").onclick = importarChamado;
+    $("#b-chamado").onclick = function () { importarChamado(); };
+    $("#b-entrada").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-feriados").onclick = function () { if (window.AGE_FER) window.AGE_FER.ver(P); };
     if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso"), P, function () { if ($("#lista-serv")) listar(); });
     function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
@@ -1608,7 +1610,7 @@
     };
     desenhar();
   }
-  function importarChamado() {
+  function importarChamado(inicial) {
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Cole aqui quantas vezes quiser: <b>cada página</b> de <b>Meus chamados</b> ou de <b>Ordens de serviço</b> (selecione a tabela e Ctrl+C) ' +
       "e a tela <b>Detalhes</b> de um chamado (completa a descrição). Tudo vai para a caixa abaixo, sem repetir. Depois confira e lance.</p>" +
       (corteChamados() ? '<p class="peq mudo" style="margin:0 0 4px">⏭ Só entram chamados abertos a partir de <b>' + esc(A.dataSimples(corteChamados())) + "</b> (os retroativos são ignorados; os que já estão no app continuam sendo atualizados).</p>" : "") +
@@ -1620,8 +1622,8 @@
     // PDF exportado do portal (uma OS por linha): entra na mesma caixa; os abertos antes do corte só entram se você confirmar
     $("#ch-limpar", el).onclick = function () { j.fechar(); limparChamados(); };
     $("#ch-pdf", el).onclick = function () { $("#ch-pdf-arq", el).value = ""; $("#ch-pdf-arq", el).click(); };
-    $("#ch-pdf-arq", el).onchange = function () {
-      var fs = Array.prototype.slice.call(this.files || []);
+    $("#ch-pdf-arq", el).onchange = function (ev, arqs) {
+      var fs = arqs || Array.prototype.slice.call(this.files || []);
       if (!fs.length) return;
       if (!window.AGE_OSPDF) { A.avisar("Atualize o app (feche e abra) para ler PDF.", "erro"); return; }
       $("#ch-msg", el).textContent = "📖 Lendo o PDF...";
@@ -1742,6 +1744,12 @@
     }
     desenhar();
     $("#ch-txt", el).focus();
+    // entrada única (📥 Entrada de arquivos): processa na hora o que já veio lido
+    if (inicial) {
+      var tx = $("#ch-txt", el);
+      (inicial.textos || []).forEach(function (t) { tx.value = t; tx.oninput(); });
+      if ((inicial.pdfs || []).length) $("#ch-pdf-arq", el).onchange.call($("#ch-pdf-arq", el), null, inicial.pdfs);
+    }
   }
   // chamado que já virou serviço: troca o "o que fazer" pela descrição completa da tela Detalhes
   function atualizarJaLancados(b, sel, redesenhar) {

@@ -173,7 +173,7 @@
     });
   }
 
-  function novo(c) {
+  function novo(c, inicial) {
     var j = A.janela('<label for="av-txt">Cole o texto do aviso (e-mail, planilha ou WhatsApp)</label><textarea id="av-txt" rows="8" placeholder="Ex.: 10/12/2026  R$ 1.250,00  AGE SOLUÇÕES E MANUTENÇÕES ELÉTRICAS E CIVIL  12345  PIX"></textarea>' +
       '<div class="linha" style="gap:6px;margin:6px 0"><button id="av-arq">📷 Enviar print / PDF</button><input id="av-f" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.txt" multiple style="display:none"><span class="peq mudo" id="av-st"></span></div>' +
       '<div class="acoes"><button class="prim" id="av-ler">🔍 Ler e conferir</button><button id="av-x">Cancelar</button></div><div id="av-prev"></div>', { titulo: "📬 Novo aviso do BH", larga: true, fixa: true });
@@ -189,7 +189,7 @@
           .then(function (r) { txt.value += (txt.value ? "\n" : "") + (r.texto || ""); }, function (e) { A.avisar(A.msgErro(e), "erro"); });
       }, Promise.resolve()).then(function () { st.textContent = "Leitura pronta. Confira o texto e toque em Ler e conferir."; });
     };
-    $("#av-ler", el).onclick = function () {
+    var ler = $("#av-ler", el).onclick = function () {
       var rs = lerTexto($("#av-txt", el).value), prev = $("#av-prev", el);
       if (!rs.length) { prev.innerHTML = '<div class="aviso erro">Não encontrei linhas com valor, data ou nota. Cole a tabela como aparece no e-mail.</div>'; return; }
       var temAge = rs.some(function (r) { return r.age; });
@@ -215,7 +215,8 @@
           .then(function () { j.fechar(); ver(c, P); });
       };
     };
+    if (inicial) { $("#av-txt", el).value = inicial; ler(); }
   }
 
-  window.AGE_BH = { ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
+  window.AGE_BH = { reconhece: function (t) { return /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
 })();
