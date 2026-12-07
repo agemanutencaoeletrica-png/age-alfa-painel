@@ -17,6 +17,7 @@ if (!c.empresa || !c.empresa.nome) falta.push("empresa.nome");
 if (!c.supabase || !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(c.supabase.url || "")) falta.push("supabase.url");
 if (!c.supabase || !c.supabase.anonKey) falta.push("supabase.anonKey");
 if (/service_role/i.test(JSON.stringify(c)) || /eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(c.supabase && c.supabase.anonKey || "") && /"role"\s*:\s*"service_role"/.test(Buffer.from(String(c.supabase.anonKey).split(".")[1] || "", "base64").toString())) falta.push("a chave service_role NÃO pode ser usada (use a anon/publishable)");
+if (c.nfse && c.nfse.emissao && !/^[a-z0-9-]{1,60}$/.test(c.nfse.funcao || "nfse-emitir")) falta.push("nfse.funcao (nome da Edge Function: letras minúsculas, números e hífen)");
 if (falta.length) { console.error("Faltou/errado no arquivo do cliente:\n - " + falta.join("\n - ")); process.exit(1); }
 
 // config.js base (do painel) + o que muda para o parceiro
@@ -30,6 +31,7 @@ Object.assign(cfg, {
   IDENTIDADE: c.identidade || { cnpj: "", nomes: [], palavras: [] },
   BANCO_PADRAO: c.banco || "",
   CHAMADOS_DESDE: c.chamadosDesde || "",
+  NFSE_EMISSAO: c.nfse && c.nfse.emissao ? { funcao: c.nfse.funcao || "nfse-emitir" } : null,   // fase 2: emissão real pela Nuvem Fiscal (veja o README)
   BASE: null
 });
 cfg.EMPRESA = Object.assign({}, cfg.EMPRESA, c.empresa, { avaliacao: "", sitePintura: "", maps: "", facebook: "", instagram: "", telegram: "", fraseOrcamento: "" });

@@ -17,7 +17,33 @@ Sem nada da AGE: dados, banco, CNPJ, suporte GEDia e links ficam fora (o `gerar.
 
 Atualização: gere de novo e republique (o cache do app é por parceiro).
 
-## Fase 2 — emissão real de NFS-e (não iniciada)
-Precisa de: provedor de emissão (ex.: Nuvem Fiscal), certificado digital A1 de cada prestador, credenciais por parceiro
-guardadas no servidor (Edge Function do Supabase dele, nunca no app) e liberação de rede para o provedor.
-Até lá vale o fluxo da fase 1: preparar os dados e enviar ao contador.
+## Fase 2 — emissão real de NFS-e (Nuvem Fiscal)
+Opcional, por parceiro. Sem ligar, vale o fluxo da fase 1 (preparar os dados e enviar ao contador / Emissor Nacional).
+Ligado, o assistente de nota (orçamento › 🧾 Nota fiscal) ganha **🚀 Emitir pelo app** e **⚙️ Configuração e notas emitidas**.
+
+**Como funciona:** o app chama a Edge Function `nfse-emitir` no Supabase **do prestador**; só ela fala com a Nuvem Fiscal.
+Client ID/Secret ficam nos segredos da função. O certificado A1 e a senha da prefeitura são enviados pela tela de configuração
+direto para a Nuvem Fiscal (passam pela função, não ficam no banco nem no aparelho). Cada nota fica em `nfse_emitidas`
+com uma referência única: tocar duas vezes, ou a internet cair no meio, **não emite em dobro**.
+
+**Ligar para um parceiro:**
+1. O prestador cria a conta dele em nuvemfiscal.com.br e gera as credenciais de API (Client ID e Client Secret).
+2. No Supabase dele, SQL Editor: rodar `parceiros-bh/funcoes/nfse.sql` (depois do `supabase.sql`).
+3. Supabase › Edge Functions › nova função chamada **`nfse-emitir`**: colar o conteúdo de `parceiros-bh/funcoes/nfse-emitir.ts` e publicar.
+4. Supabase › Edge Functions › Secrets:
+   - `NUVEMFISCAL_CLIENT_ID`, `NUVEMFISCAL_CLIENT_SECRET`
+   - `NFSE_CNPJ` = CNPJ do prestador, só números (a função só emite por este CNPJ)
+   - `NUVEMFISCAL_ENV` = `sandbox` (padrão) ou `producao`
+   - `NFSE_AMBIENTE` = `homologacao` (padrão, nota de teste) ou `producao` (nota de verdade; só vale com `NUVEMFISCAL_ENV=producao`)
+   - `NFSE_PROVEDOR` = `padrao` (sistema da prefeitura, padrão) ou `nacional` (Sistema Nacional NFS-e) — confirmar com o contador/prefeitura
+5. Em `clientes/<slug>.json`: `"nfse": { "emissao": true, "funcao": "nfse-emitir" }`. Gerar de novo e republicar.
+6. No app: orçamento › 🧾 Nota fiscal › ⚙️ Configuração: (1) empresa, (2) Simples, série e **próximo número do RPS**, (3) certificado A1.
+   A tela mostra o provedor do município e o tipo de acesso que ele pede (certificado, login/senha ou token).
+7. **Testar em homologação** (emitir, consultar, PDF, cancelar). Só então trocar os segredos para produção.
+   Notas de teste não entram no resultado; nota de produção autorizada tem o botão **Registrar no resultado**.
+
+**Cuidados:** o próximo número do RPS só deve ser trocado se a prefeitura recusar por numeração (número repetido = nota recusada).
+Código do serviço, ISS e município de incidência continuam sendo conferência do contador.
+
+**Testes da função** (Nuvem Fiscal e banco simulados): `node --test parceiros-bh/funcoes/nfse-emitir.test.mjs` (Node 22.18+).
+Ainda **não foi testada contra a Nuvem Fiscal de verdade**: o primeiro teste real é o passo 7, em homologação.

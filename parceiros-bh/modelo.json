@@ -22,6 +22,10 @@
     "anonKey": ""
   },
   "chamadosDesde": "",
+  "nfse": {
+    "emissao": false,
+    "funcao": "nfse-emitir"
+  },
   "abas": [
     "hoje",
     "agenda",
