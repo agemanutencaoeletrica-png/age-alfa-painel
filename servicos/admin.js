@@ -783,7 +783,7 @@
       var aguard = S.orc.filter(function (o) { return o.status === "enviado"; });
       var visitasOrc = S.serv.filter(function (s) { return s.status === "aguardando"; }).length;
       var probl = S.obras.filter(function (o) { return problemaPortal(o.portal); }), reprov = probl.length, pend = pendencias();
-      var h = (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
+      var h = '<div id="fer-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
           var pr = o.portal.reprovado || o.portal.reclamacao, sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0];
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
@@ -829,6 +829,7 @@
           "</div>";
       });
       c.innerHTML = h;
+      if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso", c), P);
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });
@@ -866,7 +867,7 @@
   }
   function verServicos(c) {
     var F = filtroServ;
-    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div>' +
+    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
@@ -883,6 +884,8 @@
     $("#fs-busca").oninput = function () { lerFiltro(); listar(); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
     $("#b-chamado").onclick = importarChamado;
+    $("#b-feriados").onclick = function () { if (window.AGE_FER) window.AGE_FER.ver(P); };
+    if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso"), P, function () { if ($("#lista-serv")) listar(); });
     function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
 
     function passa(s) {
@@ -933,6 +936,7 @@
           '<span class="dir"><button class="peq" data-parte="' + o.id + '">+ Parte</button> <button class="peq" data-orc-obra="' + o.id + '">💲 Orçamento</button> ' +
           '<button class="peq" data-obra="' + o.id + '">Editar</button></span></div>' +
           (o.endereco ? '<div class="peq"><a href="' + A.linkEndereco(o.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(o.endereco) + "</a></div>" : "") +
+          seloFeriado(o) +
           (o.telefone || o.email ? '<div class="peq mudo">' + (o.telefone ? "📞 " + esc(o.telefone) + " " : "") + (o.email ? "✉ " + esc(o.email) : "") + "</div>" : "") +
           partes.map(function (s) {
             return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + (o.prefeitura_id ? "" : seloEtapa(s)) +
@@ -1862,13 +1866,18 @@
     };
   }
 
+  // feriado: a loja está aberta, já fechou ou fica fechada? (planilha importada em 📅 Feriados)
+  function seloFeriado(o) {
+    var l = o && o.loja_id && window.AGE_FER ? porId(S.lojas, o.loja_id) : null, t = l ? window.AGE_FER.selo(l) : "";
+    return t ? '<div style="margin:4px 0">' + t + "</div>" : "";
+  }
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
       '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) +
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
-      "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) +
+      "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
       (pendenciaChamado(o) ? '<div class="aviso" style="margin:6px 0">📌 <b>Pendente:</b> ' + esc(pendenciaChamado(o).txt) + "</div>" : "") +
       (o.portal && o.portal.reprovado ? '<div class="aviso erro" style="margin:6px 0">⚠️ <b>A loja reprovou a execução</b> em ' + esc(o.portal.reprovado.data || "") +
         (o.portal.reprovado.nota !== null && o.portal.reprovado.nota !== undefined ? " (nota " + esc(o.portal.reprovado.nota) + ")" : "") + (o.portal.reprovado.motivo ? ": “" + esc(o.portal.reprovado.motivo) + "”" : "") +
