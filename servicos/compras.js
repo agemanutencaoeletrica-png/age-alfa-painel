@@ -656,9 +656,46 @@
   // impressão digital (SHA-256) do arquivo: a mesma foto/arquivo escolhido duas vezes é recusado
   function hashArq(f) {
     if (!(window.crypto && crypto.subtle && f && f.arrayBuffer)) return Promise.resolve(null);
+    var hex = function (h) { return Array.prototype.map.call(new Uint8Array(h), function (x) { return x.toString(16).padStart(2, "0"); }).join(""); };
     return f.arrayBuffer().then(function (b) { return crypto.subtle.digest("SHA-256", b); }).then(function (h) {
-      return Array.prototype.map.call(new Uint8Array(h), function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+      if (!f.__pagina) return hex(h);
+      // um pedido (página) de um PDF com vários: impressão própria, para não recusar os outros pedidos do mesmo arquivo
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(hex(h) + ":p" + f.__pagina)).then(hex);
     }).catch(function () { return null; });
+  }
+  // PDF com vários pedidos (Bling: um pedido por página): cada pedido vira uma nota separada. PDF de um pedido só (ou nota de várias páginas) fica como está.
+  function separarPedidos(arquivos) {
+    var pdfs = (arquivos || []).some(function (f) { return /pdf/.test(f.type) || /\.pdf$/i.test(f.name || ""); });
+    if (!pdfs || !window.AGE_PAG || !AGE_PAG.carregarPdfjs) return Promise.resolve(arquivos);
+    return (arquivos || []).reduce(function (pr, f) {
+      return pr.then(function (saida) {
+        if (!(/pdf/.test(f.type) || /\.pdf$/i.test(f.name || "")) || f.__pagina) { saida.push(f); return saida; }
+        return AGE_PAG.carregarPdfjs().then(function () { return f.arrayBuffer(); })
+          .then(function (buf) { return window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise; })
+          .then(function (doc) {
+            if (doc.numPages < 2 || doc.numPages > 60) { saida.push(f); return saida; }
+            var achados = [], vistos = {}, ps = [];
+            for (var n = 1; n <= doc.numPages; n++) ps.push(n);
+            return ps.reduce(function (p2, n) {
+              return p2.then(function () {
+                return doc.getPage(n).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
+                  var t = tc.items.map(function (it) { return it.str; }).join(" ").replace(/\s+/g, " ");
+                  var m = t.match(/\bPedido\s+(\d{2,})\b/);
+                  if (m && !vistos[m[1]]) { vistos[m[1]] = 1; achados.push({ n: n, num: m[1] }); }
+                });
+              });
+            }, Promise.resolve()).then(function () {
+              if (achados.length < 2) { saida.push(f); return saida; }
+              var base = String(f.name || "pedidos.pdf").replace(/\.pdf$/i, "");
+              achados.forEach(function (a) {
+                var g = new File([f], base + " - pedido " + a.num + ".pdf", { type: "application/pdf" });
+                g.__pagina = a.n; saida.push(g);
+              });
+              return saida;
+            });
+          }).catch(function () { saida.push(f); return saida; });
+      });
+    }, Promise.resolve([]));
   }
   function receber(rc, ctx) {
     P = ctx;
@@ -669,6 +706,13 @@
         if (!fs.length) { A.avisar("O ZIP não tem fotos, PDF nem XML de nota.", "erro"); return; }
         receber(Object.assign({}, rc, { arquivos: fs }), ctx);
       }).catch(function (e) { A.avisar(A.msgErro(e), "erro"); });
+      return;
+    }
+    if (!rc.semPedidos && (rc.arquivos || []).length) {
+      separarPedidos(rc.arquivos).then(function (fs) {
+        if (fs.length !== rc.arquivos.length) A.avisar("📑 O PDF tem " + fs.length + " pedidos: leio um de cada vez.", "");
+        receber(Object.assign({}, rc, { arquivos: fs, semPedidos: true }), ctx);
+      });
       return;
     }
     var fila = (rc.arquivos || []).slice(0, 20);
@@ -1462,5 +1506,5 @@
     return porLoja[0] || (ns.length === 1 ? ns[0] : null);
   }
 
-  window.AGE_COMPRAS = { ver: ver, receber: receber, lerNota: lerNota, lerUmaNota: lerUmaNota, lerLista: lerLista, areaPelosItens: areaPelosItens, porArea: porArea, naoQuitadas: naoQuitadas, htmlAlerta: htmlAlerta, ligarAlerta: ligarAlerta, quitar: quitar, notaDoComprovante: notaDoComprovante, situacao: situacao };
+  window.AGE_COMPRAS = { ver: ver, receber: receber, separarPedidos: separarPedidos, lerNota: lerNota, lerUmaNota: lerUmaNota, lerLista: lerLista, areaPelosItens: areaPelosItens, porArea: porArea, naoQuitadas: naoQuitadas, htmlAlerta: htmlAlerta, ligarAlerta: ligarAlerta, quitar: quitar, notaDoComprovante: notaDoComprovante, situacao: situacao };
 })();
