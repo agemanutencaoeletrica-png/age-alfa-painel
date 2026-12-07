@@ -31,7 +31,7 @@
     }).observe(document.body, { childList: true, subtree: true });
   })();
 
-  var ABAS = [["hoje", "Hoje"], ["agenda", "📅 Agenda"], ["servicos", "Serviços"], ["executados", "✅ Executados"], ["prefeitura", "🏛️ Prefeitura"], ["rotas", "Rotas"], ["lojas", "Lojas"], ["ponto", "Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos das lojas"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["relatorios", "Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "Orçamentos"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Preços"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "Equipe"], ["lixeira", "🗑 Lixeira"]];
+  var ABAS = [["hoje", "Hoje"], ["agenda", "📅 Agenda"], ["servicos", "Serviços BH"], ["executados", "✅ Executados"], ["prefeitura", "🏛️ Prefeitura"], ["rotas", "Rotas"], ["lojas", "Lojas"], ["ponto", "Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos das lojas"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["relatorios", "Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "Orçamentos"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Preços"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "Equipe"], ["lixeira", "🗑 Lixeira"]];
   // ✍ corretor de português (acentos, erros comuns, espaços e pontuação): corretor.js. Corrige ao sair dos campos de texto livre
   function corrigirTexto(t) { return window.AGE_CORR.corrigir(t); }
   window.AGE_CORR.automatico("#eo2-obs, #eo2-pag, #eo2-prazo, [id^='ns-'][id$='-desc'], #ns-obs, #eo-obs, #es-desc, #dv-leg, #os-obs, #md-obs, #kc-obs, #kc-obj, #lc-obj, #lc-obs, .pp-tit, .pp-intro, .pp-esc, .pp-cond, .it-desc, #pa-obs, #en-msg", A.avisar);
@@ -866,7 +866,7 @@
   }
   function verServicos(c) {
     var F = filtroServ;
-    var h = '<div class="cab-secao"><h2>Serviços</h2><span><button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div>' +
+    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div>' +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
@@ -1358,7 +1358,7 @@
   // lista "Ordens de serviço" do portal (só OS da AGE): nº da OS, nº do chamado, prioridade, emissão, centro,
   // solicitante, tipo, coordenador, valor negociado e situação — cada OS ocupa várias linhas
   function lerListaOS(t) {
-    var re = /(?:^|\n)\s*(\d{3,8})[\t ]*\n\s*(\d{3,8})[\t ]*\n\s*(Normal|Alta|Urgente|Baixa|Emergencial|Cr[ií]tica)?[\t ]*\n?\s*(\d{2}\/\d{2}\/\d{4})\t+([LP]\s*\d{1,4})\t([^\n]*)\n\s*([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,30})/g, m, r = [], vistos = {};
+    var re = /(?:^|\n)\s*(\d{3,8})[\t ]*\n\s*(\d{3,8})[\t ]*\n\s*(Normal|Alta|Urgente|Baixa|Emergencial|Cr[ií]tica)?[\t ]*\n?\s*(\d{2}\/\d{2}\/\d{4})\t+((?:[LP]\s*)?\d{1,4})\t([^\n]*)\n\s*([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,30})/g, m, r = [], vistos = {};
     while ((m = re.exec(t))) {
       if (vistos[m[2]]) continue;
       vistos[m[2]] = 1;
@@ -1480,6 +1480,47 @@
     if (par) return { dup: par, txt: "⚠️ parece repetido: já existe na loja “" + resumoServ(par.serv, 50) + "” (" + A.STATUS[par.serv.status] + ")", cor: "critico" };
     return { ok: true, txt: lojaPorCodigo(c.centro || c.loja) ? "novo" : "novo · loja não cadastrada", cor: lojaPorCodigo(c.centro || c.loja) ? "bom" : "atencao" };
   }
+  // lista do portal com situação: cancelados saem da caixa (e, se já estavam no app sem serviço concluído, são apagados depois de você confirmar);
+  // finalizados são informados (os que estão abertos no app já foram marcados como concluídos acima)
+  function resumoPortal(itens, msg, redesenhar) {
+    var canc = itens.filter(function (c) { return /cancel/i.test(c.situacao || ""); });
+    var fin = itens.filter(function (c) { return !/cancel/i.test(c.situacao || "") && /finaliz|execut|conclu/i.test(c.situacao || ""); });
+    if (!canc.length && !fin.length) return;
+    var obrasDe = function (c) { return S.obras.filter(function (o) { return o.chamado === c.numero; }); };
+    var lista = function (ls) { return ls.map(function (c) { return esc(c.numero); }).join(", "); };
+    var html = "";
+    if (canc.length) {
+      gravarCaixa(lerCaixa().filter(function (c) { return !canc.some(function (x) { return x.numero === c.numero; }); }));
+      var apagar = [], guardados = [];
+      canc.forEach(function (c) {
+        obrasDe(c).forEach(function (o) {
+          var feito = S.serv.some(function (x) { return x.obra_id === o.id && x.status === "concluido"; });
+          (feito ? guardados : apagar).push({ o: o, c: c });
+        });
+      });
+      html += '<div class="peq" style="margin-top:6px">🗑 <b>' + canc.length + " cancelado" + (canc.length > 1 ? "s" : "") + " no portal</b> (" + lista(canc) + "): saíram da caixa" +
+        (apagar.length ? "; <b>" + apagar.length + " estava" + (apagar.length > 1 ? "m" : "") + " lançado" + (apagar.length > 1 ? "s" : "") + " no app</b>." : "; nenhum estava lançado no app.") + "</div>";
+      if (guardados.length) html += '<div class="peq mudo">⚠️ ' + guardados.length + " já tinha" + (guardados.length > 1 ? "m" : "") + " serviço concluído no app e foi mantido: " + guardados.map(function (g) { return esc(g.c.numero); }).join(", ") + ".</div>";
+      if (apagar.length && A.confirmar("Apagar do app " + apagar.length + " serviço(s) cancelado(s) no portal?\n\n" + apagar.map(function (g) { return "• chamado " + g.c.numero + " — " + g.o.cliente; }).join("\n") +
+        "\n\nO serviço e as partes dele são apagados (os registros de ponto e as fotos continuam guardados). Não vai para a lixeira.")) {
+        var ids = apagar.map(function (g) { return g.o.id; });
+        q(sb.from("obras").delete().in("id", ids)).then(function () {
+          S.serv = S.serv.filter(function (x) { return ids.indexOf(x.obra_id) < 0; });
+          S.obras = S.obras.filter(function (o) { return ids.indexOf(o.id) < 0; });
+          A.avisar("🗑 " + ids.length + " serviço(s) cancelado(s) apagado(s) do app.", "ok"); redesenhar();
+        }).catch(falhou);
+      } else if (apagar.length) html += '<div class="peq mudo">Os ' + apagar.length + " cancelados lançados no app foram mantidos (você não confirmou).</div>";
+    }
+    if (fin.length) {
+      var noApp = fin.filter(function (c) { return obrasDe(c).length; }), fora = fin.filter(function (c) { return !obrasDe(c).length; });
+      var foraAnt = fora.filter(retroativo), foraCx = fora.filter(function (c) { return !retroativo(c); });
+      html += '<div class="peq" style="margin-top:6px">✅ <b>' + fin.length + " finalizado" + (fin.length > 1 ? "s" : "") + " no portal</b> (" + lista(fin) + ")" +
+        (noApp.length ? ": " + noApp.length + " já estava" + (noApp.length > 1 ? "m" : "") + " no app (os abertos foram marcados como concluídos)" : "") +
+        (foraCx.length ? (noApp.length ? "; " : ": ") + foraCx.length + " não " + (foraCx.length > 1 ? "estão" : "está") + " no app: use <b>📥 Registrar finalizados no histórico</b> abaixo" : "") +
+        (foraAnt.length ? ((noApp.length || foraCx.length) ? "; " : ": ") + foraAnt.length + " (" + lista(foraAnt) + ") " + (foraAnt.length > 1 ? "são anteriores" : "é anterior") + " a " + esc(A.dataSimples(corteChamados())) + " e " + (foraAnt.length > 1 ? "ficaram" : "ficou") + " de fora" : "") + ".</div>";
+    }
+    if (msg) msg.insertAdjacentHTML("beforeend", html);
+  }
   function importarChamado() {
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Cole aqui quantas vezes quiser: <b>cada página</b> de <b>Meus chamados</b> ou de <b>Ordens de serviço</b> (selecione a tabela e Ctrl+C) ' +
       "e a tela <b>Detalhes</b> de um chamado (completa a descrição). Tudo vai para a caixa abaixo, sem repetir. Depois confira e lance.</p>" +
@@ -1549,6 +1590,7 @@
       var jaNoApp = lerCaixa().filter(function (c) { return c.portal && itens.some(function (it) { return it.numero === c.numero && it.portal; }) && S.obras.some(function (o) { return o.chamado === c.numero; }); });
       if (jaNoApp.length) atualizarJaLancados(null, jaNoApp, desenhar);
       desenhar();
+      resumoPortal(itens, $("#ch-msg", el), desenhar);
     };
     function desenhar() {
       $("#cx-rev", el).innerHTML = htmlRevisao(semConferir());
