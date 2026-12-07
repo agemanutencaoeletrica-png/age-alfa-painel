@@ -38,6 +38,13 @@
     ["Perfis e canais", "WhatsApp com mensagem pronta", "https://wa.me/5531988589772?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento.", 40]
   ];
 
+  // app dos parceiros do BH: começa só com o nome/CNPJ da própria empresa (nada da AGE)
+  if ((A.CFG && A.CFG.MODO) === "parceiro-bh") {
+    var E = A.CFG.EMPRESA || {};
+    PADRAO.length = 0; LINKS.length = 0;
+    [["Identificação", "Nome fantasia", E.nome || "", 10], ["Identificação", "CNPJ", String(E.documento || "").replace(/^CNPJ\s*/i, ""), 30], ["Banco", "Banco / agência / conta", A.CFG.BANCO_PADRAO || "", 10]]
+      .forEach(function (x) { if (x[2]) PADRAO.push(x); });
+  }
   function semT(e) { return /does not exist|schema cache|PGRST205|42P01/i.test(String((e && (e.message || e.code)) || e)); }
   function copiar(t, msg) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar(msg || "Copiado", "ok"); }, function () { window.prompt("Copie:", t); });
@@ -58,7 +65,7 @@
   function carregar(depois) {
     Promise.resolve(P.sb.from("empresa_dados").select("*").order("ordem").limit(500)).then(function (r) {
       if (r.error) throw r.error;
-      if (!(r.data || []).length) {
+      if (!(r.data || []).length && PADRAO.length) {
         // primeira vez: grava o que já sabemos da AGE
         return Promise.resolve(P.sb.from("empresa_dados").insert(PADRAO.map(function (x) { return { grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3] }; })).select()).then(function (r2) {
           if (r2.error && !/duplicate|unique|23505/i.test(String(r2.error.message || r2.error.code))) throw r2.error;

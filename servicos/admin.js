@@ -681,6 +681,7 @@
     A.ligarInstalar($("#b-instalar"));
     $("#b-sair").onclick = function () { sb.auth.signOut(); };
     $("#b-calc").onclick = function () { window.AGE_CALCR.abrir(); };
+    if (A.CFG.MODO === "parceiro-bh" && $("#b-suporte")) $("#b-suporte").style.display = "none";   // suporte do GEDia é só da AGE
     $("#b-trava").onclick = janelaTrava;
     atualizarBotaoTrava();
     $("#b-recarregar").onclick = function () {

@@ -11,7 +11,7 @@
   function guardarOpc(o) { try { localStorage.setItem(LOCAL_OPC, JSON.stringify(o)); } catch (e) { /* sem armazenamento */ } }
   function lerExtra() { try { return localStorage.getItem(LOCAL_EXTRA) || ""; } catch (e) { return ""; } }
   function guardarExtra(v) { try { localStorage.setItem(LOCAL_EXTRA, v); } catch (e) { /* sem armazenamento */ } }
-  var BANCO_PADRAO = "Itaú · agência 9748 · conta 99892-0";
+  var BANCO_PADRAO = (A.CFG && A.CFG.BANCO_PADRAO) || "";
 
   function din(v) { return A.dinheiro(Math.round((Number(v) || 0) * 100) / 100); }
   function nomeMes(m) { var d = new Date(m + "-15T12:00:00"); return d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); }
@@ -44,7 +44,7 @@
     var presta = (A.CFG && A.CFG.EMPRESA) || {};
     var razao = achar(emp, /identifica/i, /raz[ãa]o/i) || presta.nome || "AGE";
     var cnpj = achar(emp, /identifica/i, /^cnpj$/i) || String(presta.documento || "").replace(/^CNPJ\s*/i, "");
-    var im = achar(emp, /fiscal/i, /municipal/i), banco = achar(emp, /banco/i) || BANCO_PADRAO;
+    var im = achar(emp, /fiscal/i, /municipal/i), banco = achar(emp, /banco/i) || BANCO_PADRAO || "(informe o banco em Dados da empresa)";
     var pix = achar(emp, null, /pix/i);
     var gr = {}, ordem = [], total = 0;
     sel.forEach(function (x) { var k = x.lojaObj ? x.lojaObj.id : "n:" + x.loja; if (!gr[k]) { gr[k] = []; ordem.push(k); } gr[k].push(x); total += x.valor; });
