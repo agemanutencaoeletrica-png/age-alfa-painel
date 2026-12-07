@@ -1521,16 +1521,78 @@
     }
     if (msg) msg.insertAdjacentHTML("beforeend", html);
   }
+  // 🧹 limpeza: lê a lista do portal de novo (todas as páginas que você colar), compara com o que está lançado no app e apaga os cancelados
+  function limparChamados() {
+    var lidos = {};   // nº do chamado -> item lido do portal
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">Cole aqui <b>a lista completa</b> de <b>Ordens de serviço</b> do portal (cada página, com Ctrl+C na tabela), mesmo que os chamados já estejam lançados. ' +
+      "O app compara com o que está no app e mostra o que foi <b>cancelado no portal</b> e o que já está <b>marcado como cancelado aqui</b>, para você apagar. Só apaga depois de você marcar e confirmar.</p>" +
+      '<textarea id="lp-txt" rows="3" placeholder="Cole aqui (Ctrl+V)"></textarea><div id="lp-msg" class="peq" style="margin:4px 0"></div><div id="lp-res"></div>',
+      { titulo: "🧹 Limpar chamados cancelados", larga: true });
+    var el = j.el;
+    function obrasComServicos(o) { return S.serv.filter(function (x) { return x.obra_id === o.id; }); }
+    function candidatos() {
+      var r = [], vistos = {};
+      Object.keys(lidos).forEach(function (n) {
+        if (!/cancel/i.test(lidos[n].situacao || "")) return;
+        S.obras.filter(function (o) { return o.chamado === n; }).forEach(function (o) {
+          var sv = obrasComServicos(o), feito = sv.some(function (x) { return x.status === "concluido"; });
+          vistos[o.id] = 1; r.push({ o: o, motivo: "cancelado no portal", feito: feito });
+        });
+      });
+      // já marcados como cancelados no app (todos os serviços da obra cancelados)
+      S.obras.forEach(function (o) {
+        if (vistos[o.id] || !o.chamado) return;
+        var sv = obrasComServicos(o);
+        if (sv.length && sv.every(function (x) { return x.status === "cancelado"; })) { vistos[o.id] = 1; r.push({ o: o, motivo: "já cancelado no app", feito: false }); }
+      });
+      return r;
+    }
+    function desenhar() {
+      var ls = Object.keys(lidos).map(function (n) { return lidos[n]; });
+      var canc = ls.filter(function (c) { return /cancel/i.test(c.situacao || ""); }), fin = ls.filter(function (c) { return /finaliz/i.test(c.situacao || ""); });
+      var noApp = canc.filter(function (c) { return S.obras.some(function (o) { return o.chamado === c.numero; }); });
+      var cand = candidatos();
+      $("#lp-msg", el).innerHTML = ls.length ? '<span class="selo bom">✔ ' + ls.length + " chamado(s) lido(s)</span> · 🗑 " + canc.length + " cancelado(s) no portal (" + noApp.length + " lançado(s) no app) · ✅ " + fin.length + " finalizado(s)" : "";
+      if (!cand.length) { $("#lp-res", el).innerHTML = '<div class="cartao vazio">' + (ls.length ? "Nada para limpar: nenhum chamado cancelado está lançado no app." : "Cole a lista do portal acima. Se houver serviços já marcados como cancelados no app, eles aparecem aqui.") + "</div>"; return; }
+      $("#lp-res", el).innerHTML = '<div class="tabela-caixa"><table><thead><tr><th></th><th>Chamado</th><th>Cliente</th><th>Situação</th></tr></thead><tbody>' +
+        cand.map(function (g) {
+          return '<tr><td><input type="checkbox" data-lp="' + esc(g.o.id) + '"' + (g.feito ? " disabled" : " checked") + '></td><td><b>' + esc(g.o.chamado) + "</b></td><td>" + esc(g.o.cliente || "") + '</td><td class="peq">' + esc(g.motivo) +
+            (g.feito ? ' · <b>tem serviço concluído: mantido</b>' : "") + "</td></tr>";
+        }).join("") + '</tbody></table></div><div class="acoes"><button class="perigo" id="lp-apagar">🗑 Apagar os marcados</button></div>';
+      $("#lp-apagar", el).onclick = function () {
+        var ids = $$("[data-lp]", el).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.lp; });
+        if (!ids.length) { A.avisar("Marque o que quer apagar.", "erro"); return; }
+        if (!A.confirmar("Apagar " + ids.length + " serviço(s) cancelado(s)?\n\nO serviço e as partes dele são apagados (os registros de ponto e as fotos continuam guardados). Não vai para a lixeira.")) return;
+        var b = this; A.ocupado(b, true, "Apagando...");
+        q(sb.from("obras").delete().in("id", ids)).then(function () {
+          S.serv = S.serv.filter(function (x) { return ids.indexOf(x.obra_id) < 0; });
+          S.obras = S.obras.filter(function (o) { return ids.indexOf(o.id) < 0; });
+          gravarCaixa(lerCaixa().filter(function (c) { return !canc.some(function (x) { return x.numero === c.numero; }); }));
+          A.avisar("🗑 " + ids.length + " serviço(s) apagado(s).", "ok"); j.fechar(); rota();
+        }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    }
+    $("#lp-txt", el).oninput = function () {
+      var t = this.value; if (!t.trim()) return;
+      var it = lerListaChamados(t.replace(/\r/g, ""));
+      this.value = "";
+      if (!it.length) { $("#lp-msg", el).innerHTML = '<span class="selo critico">não reconheci chamados neste texto</span>'; return; }
+      it.forEach(function (c) { lidos[c.numero] = Object.assign(lidos[c.numero] || {}, c); });
+      desenhar();
+    };
+    desenhar();
+  }
   function importarChamado() {
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Cole aqui quantas vezes quiser: <b>cada página</b> de <b>Meus chamados</b> ou de <b>Ordens de serviço</b> (selecione a tabela e Ctrl+C) ' +
       "e a tela <b>Detalhes</b> de um chamado (completa a descrição). Tudo vai para a caixa abaixo, sem repetir. Depois confira e lance.</p>" +
       (corteChamados() ? '<p class="peq mudo" style="margin:0 0 4px">⏭ Só entram chamados abertos a partir de <b>' + esc(A.dataSimples(corteChamados())) + "</b> (os retroativos são ignorados; os que já estão no app continuam sendo atualizados).</p>" : "") +
-      '<div class="acoes" style="margin:0 0 6px"><button class="peq" id="ch-pdf">📄 Ler PDF das OS do portal</button><input type="file" id="ch-pdf-arq" accept=".pdf,application/pdf" multiple class="oculto"><span class="peq mudo">arquivo “Consulta de ordens de serviço” exportado do portal</span></div>' +
+      '<div class="acoes" style="margin:0 0 6px"><button class="peq" id="ch-pdf">📄 Ler PDF das OS do portal</button> <button class="peq" id="ch-limpar">🧹 Limpar cancelados</button><input type="file" id="ch-pdf-arq" accept=".pdf,application/pdf" multiple class="oculto"><span class="peq mudo">arquivo “Consulta de ordens de serviço” exportado do portal</span></div>' +
       '<textarea id="ch-txt" rows="3" placeholder="Cole aqui (Ctrl+V)"></textarea><div id="ch-msg" class="peq" style="margin-top:4px"></div><div id="cx-rev"></div><div id="cx"></div>',
       { titulo: "📋 Chamados do BH", larga: true, aoFechar: function () { if (/^(servicos|executados)$/.test(location.hash.slice(1))) rota(); } });
     var el = j.el;
     if (lerCaixa().some(retroativo)) gravarCaixa(lerCaixa().filter(function (c) { return !retroativo(c); }));   // retroativos que já estavam na caixa saem
     // PDF exportado do portal (uma OS por linha): entra na mesma caixa; os abertos antes do corte só entram se você confirmar
+    $("#ch-limpar", el).onclick = function () { j.fechar(); limparChamados(); };
     $("#ch-pdf", el).onclick = function () { $("#ch-pdf-arq", el).value = ""; $("#ch-pdf-arq", el).click(); };
     $("#ch-pdf-arq", el).onchange = function () {
       var fs = Array.prototype.slice.call(this.files || []);
