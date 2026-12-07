@@ -57,6 +57,7 @@
     [/^([a-zà-ÿ]{2,})coes$/, "$1ções"], [/^([a-zà-ÿ]{2,})cao$/, "$1ção"], [/^([a-zà-ÿ]{2,})soes$/, "$1sões"], [/^([a-zà-ÿ]{2,})sao$/, "$1são"],
     [/^([a-zà-ÿ]{2,})goes$/, "$1gões"], [/^([a-zà-ÿ]{2,})toes$/, "$1tões"], [/^([a-zà-ÿ]{2,})ao$/, "$1ão"], [/^([a-zà-ÿ]{2,})oes$/, "$1ões"],
     [/^([a-zà-ÿ]{3,})encia(s?)$/, "$1ência$2"], [/^([a-zà-ÿ]{3,})ancia(s?)$/, "$1ância$2"],
+    [/^([a-zà-ÿ]{3,})encia$/, "$1ência"], [/^([a-zà-ÿ]{3,})encias$/, "$1ências"], [/^istal([a-zà-ÿ]*)$/, "instal$1"],
     [/^([a-zà-ÿ]{2,})ivel$/, "$1ível"], [/^([a-zà-ÿ]{2,})iveis$/, "$1íveis"], [/^([a-zà-ÿ]{2,})avel$/, "$1ável"], [/^([a-zà-ÿ]{2,})aveis$/, "$1áveis"]
   ];
   // palavras que terminam assim mesmo, sem acento (não mexer)
@@ -76,6 +77,21 @@
     }
     if (novo === undefined || novo === b) return w;
     return caso(w, novo);
+  }
+  // MAIÚSCULA no começo do campo, de cada linha (sem mexer em tópicos • - ✓) e de cada frase (depois de . ! ?).
+  // Não mexe em endereços de internet / e-mails nem depois de abreviações comuns (etc., ex., av., sr., obs....)
+  var ABREV = { etc: 1, ex: 1, av: 1, sr: 1, sra: 1, srs: 1, dr: 1, dra: 1, obs: 1, tel: 1, pag: 1, pg: 1, apto: 1, apt: 1, cj: 1, bl: 1, lj: 1, esq: 1, cel: 1, nº: 1, no: 1, num: 1, r: 1, rs: 1, ltda: 1, cia: 1, vs: 1, aprox: 1, tec: 1, eng: 1, resp: 1 };
+  var ENDERECO = /^(https?:|www\.|\S*@)/i;
+  function maius(t) {
+    t = String(t === null || t === undefined ? "" : t);
+    t = t.replace(/(^|\n)([ \t]*[•\-–✓✔*]?[ \t]*)([a-zà-ÿ])/g, function (m, a, b, c, off, str) {
+      return ENDERECO.test(str.slice(off + m.length - 1)) ? m : a + b + c.toLocaleUpperCase("pt-BR");
+    });
+    return t.replace(/([.!?]["')]*[ \t]+)([a-zà-ÿ])/g, function (m, p, c, off, str) {
+      if (ENDERECO.test(str.slice(off + m.length - 1))) return m;
+      if (p.charAt(0) === ".") { var w = (str.slice(0, off).match(/([A-Za-zÀ-ÿºª]+)$/) || [])[1]; if (w && ABREV[w.toLowerCase()]) return m; }
+      return p + c.toLocaleUpperCase("pt-BR");
+    });
   }
   // corrige palavra a palavra mantendo MAIÚSCULAS / Primeira maiúscula; devolve o texto e a lista do que mudou
   function corrigir(t, op) {
@@ -103,8 +119,8 @@
     // primeira letra do campo e de cada linha em maiúscula (sem mexer em tópicos • - ✓)
     if (op && op.maiuscula) {
       antes = novo;
-      novo = novo.replace(/(^|\n)([ \t]*[•\-–✓✔*]?[ \t]*)([a-zà-ÿ])/g, function (m, a, b, c) { return a + b + c.toLocaleUpperCase("pt-BR"); });
-      if (novo !== antes) feitas.push("letra maiúscula no começo");
+      novo = maius(novo);
+      if (novo !== antes) feitas.push("letra maiúscula no começo da frase");
     }
     return { texto: novo, feitas: feitas };
   }
@@ -152,6 +168,24 @@
       var t = ev.target;
       if (t && t.matches && t.matches("input, textarea") && !excluido(t)) { t.setAttribute("spellcheck", "true"); t.setAttribute("lang", "pt-BR"); }
     });
+    // enquanto digita: a primeira letra do campo, da linha e da frase já vira maiúscula (o cursor fica onde estava)
+    document.addEventListener("input", function (ev) {
+      var t = ev.target;
+      if (!t || !t.matches || !t.matches("input, textarea") || t.readOnly || t.disabled || ev.isComposing || excluido(t)) return;
+      if (/^delete/.test(ev.inputType || "")) return;
+      var v = t.value, n = maius(v);
+      if (n === v || n.length !== v.length) return;
+      var a = t.selectionStart, b = t.selectionEnd;
+      // a palavra que ainda está sendo digitada fica como está (pode virar endereço www... ou e-mail); ao fechar a palavra, ela é conferida
+      if (a !== null && a === b) {
+        var ws = a; while (ws > 0 && /[A-Za-zÀ-ÿ0-9.@:\/_-]/.test(v.charAt(ws - 1))) ws--;
+        var fim = a; while (fim < v.length && /[A-Za-zÀ-ÿ0-9.@:\/_-]/.test(v.charAt(fim))) fim++;
+        var r = n.split(""); for (var i = ws; i < fim && i < r.length; i++) r[i] = v.charAt(i); n = r.join("");
+        if (n === v) return;
+      }
+      t.value = n;
+      try { t.setSelectionRange(a, b); } catch (e) { /* campo sem cursor */ }
+    });
     document.addEventListener("focusout", function (ev) {
       var t = ev.target;
       if (!t || !t.matches || !t.matches("input, textarea") || t.readOnly || t.disabled || excluido(t)) return;
@@ -162,7 +196,7 @@
       if (aviso && r.feitas.length) aviso("✍ Corrigido: " + r.feitas.slice(0, 6).join(", ") + (r.feitas.length > 6 ? " e mais " + (r.feitas.length - 6) : ""), "ok");
     });
   }
-  var API = { global: global, excluido: excluido, corrigir: corrigir, ligar: ligar, automatico: automatico, dicionario: DIC };
+  var API = { maius: maius, global: global, excluido: excluido, corrigir: corrigir, ligar: ligar, automatico: automatico, dicionario: DIC };
   if (typeof window !== "undefined") window.AGE_CORR = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();
