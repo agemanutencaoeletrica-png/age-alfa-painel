@@ -82,13 +82,14 @@
       itens = c && c.valor && Array.isArray(c.valor.itens) ? c.valor.itens : null;
       if (!itens) { try { itens = JSON.parse(localStorage.getItem(LOCAL) || "[]"); } catch (e) { itens = []; } }
     }).catch(function () { try { itens = JSON.parse(localStorage.getItem(LOCAL) || "[]"); } catch (e) { itens = []; } })
-      .then(function () { carregando = false; depois(); });
+      .then(function () { carregando = false; depois(); menu(); });
   }
+  function menu() { if (window.AGE_REDESENHAR_ABAS) window.AGE_REDESENHAR_ABAS(); }
   function gravar() {
     try { localStorage.setItem(LOCAL, JSON.stringify(itens)); } catch (e) { /* sem armazenamento */ }
     var d = { valor: { itens: itens }, atualizado_em: new Date().toISOString() };
     return Promise.resolve(existe ? P.sb.from("app_config").update(d).eq("chave", CH) : P.sb.from("app_config").insert(Object.assign({ chave: CH }, d)))
-      .then(function (r) { if (r && r.error) throw r.error; existe = true; });
+      .then(function (r) { if (r && r.error) throw r.error; existe = true; menu(); });
   }
 
   // ---------------- cruzamento com notas e chamados ----------------
@@ -218,5 +219,5 @@
     if (inicial) { $("#av-txt", el).value = inicial; ler(); }
   }
 
-  window.AGE_BH = { reconhece: function (t) { return /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
+  window.AGE_BH = { abertos: function () { return (itens || []).filter(function (i) { return !i.visto; }).length; }, reconhece: function (t) { return /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
 })();

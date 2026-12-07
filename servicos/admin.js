@@ -731,12 +731,14 @@
     var novos = S.rel.filter(function (r) { return !r.lido; }).length;
     var aPagar = window.AGE_COMPRAS && S.compras ? window.AGE_COMPRAS.naoQuitadas(S).length : 0;
     var aReceber = window.AGE_FAT ? window.AGE_FAT.aReceber(S).length : 0;
+    var avisosBH = window.AGE_BH && window.AGE_BH.abertos ? window.AGE_BH.abertos() : 0;
     var retornos = window.AGE_PROSP && S.prosp ? window.AGE_PROSP.retornarHoje(S).length : 0;
     $("#abas").innerHTML = abasMenu().map(function (a) {
       return '<a href="#' + a[0] + '" class="' + (a[0] === atual ? "ativa" : "") + '">' + a[1] +
         (a[0] === "relatorios" && novos ? '<span class="cont">' + novos + "</span>" : "") +
         (a[0] === "compras" && aPagar ? '<span class="cont" title="Notas não quitadas">' + aPagar + "</span>" : "") +
         (a[0] === "faturamento" && aReceber ? '<span class="cont" style="background:var(--atencao)" title="Notas de serviço a receber">' + aReceber + "</span>" : "") +
+        (a[0] === "avisosbh" && avisosBH ? '<span class="cont" style="background:var(--atencao)" title="Avisos do BH em aberto (pagamentos a conferir e pedidos de nota)">' + avisosBH + "</span>" : "") +
         (a[0] === "prospeccao" && retornos ? '<span class="cont" style="background:var(--atencao)" title="Empresas para retornar hoje">' + retornos + "</span>" : "") + "</a>";
     }).join("");
     // celular: a barra desliza de lado; a aba aberta fica sempre à vista
