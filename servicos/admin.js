@@ -731,14 +731,14 @@
   function desenharAbas(atual) {
     var novos = S.rel.filter(function (r) { return !r.lido; }).length;
     var aPagar = window.AGE_COMPRAS && S.compras ? window.AGE_COMPRAS.naoQuitadas(S).length : 0;
-    var aReceber = window.AGE_FAT ? window.AGE_FAT.aReceber(S).length : 0;
+    var aReceber = (window.AGE_FAT ? window.AGE_FAT.aReceber(S).length : 0) + (window.AGE_BOLETOS ? window.AGE_BOLETOS.contar() : 0);
     var avisosBH = window.AGE_BH && window.AGE_BH.abertos ? window.AGE_BH.abertos() : 0;
     var retornos = window.AGE_PROSP && S.prosp ? window.AGE_PROSP.retornarHoje(S).length : 0;
     $("#abas").innerHTML = abasMenu().map(function (a) {
       return '<a href="#' + a[0] + '" class="' + (a[0] === atual ? "ativa" : "") + '">' + a[1] +
         (a[0] === "relatorios" && novos ? '<span class="cont">' + novos + "</span>" : "") +
         (a[0] === "compras" && aPagar ? '<span class="cont" title="Notas não quitadas">' + aPagar + "</span>" : "") +
-        (a[0] === "faturamento" && aReceber ? '<span class="cont" style="background:var(--atencao)" title="Notas de serviço a receber">' + aReceber + "</span>" : "") +
+        (a[0] === "faturamento" && aReceber ? '<span class="cont" style="background:var(--atencao)" title="Notas de serviço a receber e boletos vencidos ou perto de vencer">' + aReceber + "</span>" : "") +
         (a[0] === "avisosbh" && avisosBH ? '<span class="cont" style="background:var(--atencao)" title="Avisos do BH em aberto (pagamentos a conferir e pedidos de nota)">' + avisosBH + "</span>" : "") +
         (a[0] === "prospeccao" && retornos ? '<span class="cont" style="background:var(--atencao)" title="Empresas para retornar hoje">' + retornos + "</span>" : "") + "</a>";
     }).join("");
@@ -787,7 +787,7 @@
       var aguard = S.orc.filter(function (o) { return o.status === "enviado"; });
       var visitasOrc = S.serv.filter(function (s) { return s.status === "aguardando"; }).length;
       var probl = S.obras.filter(function (o) { return problemaPortal(o.portal); }), reprov = probl.length, pend = pendencias();
-      var h = '<div id="fer-aviso"></div><div id="bh-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
+      var h = '<div id="fer-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
           var pr = o.portal.reprovado || o.portal.reclamacao, sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0];
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
@@ -835,6 +835,7 @@
       c.innerHTML = h;
       if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso", c), P);
       if (window.AGE_BH) window.AGE_BH.aviso($("#bh-aviso", c), P);
+      if (window.AGE_BOLETOS) window.AGE_BOLETOS.aviso($("#bl-aviso", c), P);
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });

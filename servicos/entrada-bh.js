@@ -17,6 +17,7 @@
   // texto solto: avisos de pagamento/nota ou chamados
   function porTexto(t) {
     var H = window.AGE_BH_HOOKS || {};
+    if (window.AGE_BOLETOS && window.AGE_BOLETOS.reconhece(t)) return "boletos";
     if (window.AGE_BH && window.AGE_BH.reconhece(t)) return "avisos";
     if (H.reconheceChamados && H.reconheceChamados(t)) return "chamados";
     return "";
@@ -64,7 +65,7 @@
     });
   }
 
-  var ROT = { chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"],
+  var ROT = { chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"], boletos: ["🏦", "Boletos", "guardar e avisar do vencimento"],
     feriados: ["📅", "Feriados e horários", "aviso para você e a equipe"], lojas: ["🏪", "Lojas", "dados atualizados das lojas"], "": ["❓", "Não reconheci", ""] };
 
   function abrir(ctx) {
@@ -112,6 +113,7 @@
         var g = grupos[k] || [];
         j.fechar();
         if (k === "chamados") window.AGE_BH_HOOKS.chamados({ pdfs: g.filter(function (r) { return r.pdf; }).map(function (r) { return r.f; }), textos: g.filter(function (r) { return !r.pdf; }).map(function (r) { return r.texto; }) });
+        else if (k === "boletos") window.AGE_BOLETOS.importar(P, g.map(function (r) { return r.f; }).filter(Boolean), function () { if (window.AGE_FAT && window.AGE_FAT.abrirBoletos) window.AGE_FAT.abrirBoletos(); if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
         else if (k === "avisos") window.AGE_BH.abrir(P, g.map(function (r) { return r.texto; }).join("\n"));
         else if (k === "feriados") { window.AGE_FER.ver(P, g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " planilha(s) de feriado: importe uma de cada vez.", "erro"); }
         else if (k === "lojas") { window.AGE_BH_HOOKS.lojas(g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " arquivo(s) de lojas: importe um de cada vez.", "erro"); }
