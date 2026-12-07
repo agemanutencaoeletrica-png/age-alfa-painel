@@ -20,9 +20,15 @@
   var RE_VAL = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d)/;
   var RE_DATA = /(?:^|[^\d])(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?(?![\d,])/;
   var RE_FORMA = /\b(PIX|DEPOSITO|BOLETO|TED|DOC|TRANSFERENCIA|DADOS)\b/;
+  // linha do próprio prestador: CNPJ ou nome (config.js → IDENTIDADE; padrão = AGE)
   function ehAge(t) {
-    var s = sa(t);
-    return /17\.?134\.?491/.test(s) || /\bAGE\b/.test(s) && /(SOLUC|MANUT|ELETRIC|PINTUR)/.test(s) || /\bAGE (SOLUCOES|ELETRICA|PINTURA|MANUTENCAO)/.test(s);
+    var s = sa(t), id = (A.CFG && A.CFG.IDENTIDADE) || {}, cnpj = String(id.cnpj || "").replace(/\D/g, "");
+    if (cnpj.length === 14 && s.replace(/\D/g, "").indexOf(cnpj) >= 0) return true;
+    var nomes = (id.nomes || []).map(function (n) { return sa(n).trim(); }).filter(Boolean), pal = (id.palavras || []).map(sa).filter(Boolean);
+    return nomes.some(function (n) {
+      var re = new RegExp("\\b" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
+      return re.test(s) && (!pal.length || pal.some(function (w) { return s.indexOf(w) >= 0; }));
+    });
   }
   function isoDe(dd, mm, aa) {
     var d = Number(dd), m = Number(mm), a = aa ? Number(aa) : new Date().getFullYear();

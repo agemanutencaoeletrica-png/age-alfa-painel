@@ -3,7 +3,13 @@
 (function () {
   "use strict";
   var SITUACAO = /\b(Pendente|Aprovada|Or[cç]ada|Reprovada|Finalizada|Executada|Conclu[ií]da|Cancelada|Em atendimento|Em execu[cç][aã]o)\b/i;
-  var EH_AGE = /17\.134\.491|\bage\b/i;
+  // prestador desta instalação (config.js → IDENTIDADE): CNPJ ou nome; padrão = AGE
+  var EH_AGE = (function () {
+    var id = (window.AGE_CONFIG || {}).IDENTIDADE || {}, p = [];
+    var c = String(id.cnpj || "").replace(/\D/g, ""); if (c.length === 14) p.push(c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1\\.$2\\.$3")); 
+    (id.nomes || []).forEach(function (n) { n = String(n).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); if (n) p.push("\\b" + n + "\\b"); });
+    return p.length ? new RegExp(p.join("|"), "i") : /17\.134\.491|\bage\b/i;
+  })();
   function isoDeBR(d) { var m = String(d || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; }
   // valor do portal em formato americano ("1,800.00") ou brasileiro ("1.800,00")
   function numero(v) {

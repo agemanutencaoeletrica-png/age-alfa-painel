@@ -36,6 +36,8 @@
   }
   // devolve o menu: as abas fixas do app (menos as escondidas) + as personalizadas + ⚙ Configurações
   function menu(base) {
+    var perm = (window.AGE_CONFIG || {}).ABAS_PERMITIDAS;
+    if (Array.isArray(perm)) base = base.filter(function (a) { return perm.indexOf(a[0]) >= 0; });   // app dos parceiros: só estas abas
     var m = base.filter(function (a) { return FIXAS[a[0]] || ocultas.indexOf(a[0]) < 0; });
     abas.forEach(function (t) { m.push(["x-" + t.id, (t.icone || "📋") + " " + t.nome]); });
     m.push(["config", "⚙ Configurações"]);

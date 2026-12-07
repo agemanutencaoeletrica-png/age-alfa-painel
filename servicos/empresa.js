@@ -4,7 +4,7 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var P = null, dados = null, semTabela = false, filtro = "";
-  var GRUPOS = ["Identificação", "Fiscal", "Endereço e contato", "Banco", "Contador e responsável técnico", "Outros"];
+  var GRUPOS = ["Identificação", "Fiscal", "Endereço e contato", "Banco", "Contador e responsável técnico", "Sites e links", "Perfis e canais", "Outros"];
   // o que já sabemos da AGE (entra sozinho na primeira vez; depois tudo é editável)
   var PADRAO = [
     ["Identificação", "Nome fantasia", "AGE Elétrica e Pintura", 10],
@@ -23,17 +23,49 @@
     ["Contador e responsável técnico", "Contador", "Altaca Contabilidade", 10],
     ["Contador e responsável técnico", "Responsável técnica (projetos)", "Ana Carolina Silva Castro, Engenheira Eletricista, CREA-MG 0000238532D-MG", 20]
   ];
+  // links e canais de divulgação: entram também em quem já tinha a lista (só os que ainda não existem)
+  var LINKS = [
+    ["Sites e links", "Pintura (serviços, obras, segurança/TI/manutenção)", "https://pintura.ageeletrica.com.br/", 10],
+    ["Sites e links", "Porteiro eletrônico, motor de portão e interfone", "https://pintura.ageeletrica.com.br/portaria/", 15],
+    ["Sites e links", "Elétrica", "https://ageeletrica.com.br/", 20],
+    ["Sites e links", "Vagas (Trabalhe conosco)", "https://pintura.ageeletrica.com.br/#trabalhe", 30],
+    ["Sites e links", "Anuncia Aí (apresentação e preços)", "https://agemanutencaoeletrica-png.github.io/anuncia-ai/", 40],
+    ["Sites e links", "Anuncia Aí (guia de empresas)", "https://agemanutencaoeletrica-png.github.io/anuncia-ai/guia.html", 50],
+    ["Sites e links", "Anuncia Aí (cadastro, 7 dias grátis)", "https://agemanutencaoeletrica-png.github.io/anuncia-ai/app.html", 60],
+    ["Perfis e canais", "Instagram", "https://www.instagram.com/ageeletricaepintura/", 10],
+    ["Perfis e canais", "Telegram (canal)", "https://t.me/ageeletricaepintura", 20],
+    ["Perfis e canais", "WhatsApp", "https://wa.me/5531988589772", 30],
+    ["Perfis e canais", "WhatsApp com mensagem pronta", "https://wa.me/5531988589772?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento.", 40]
+  ];
 
+  // app dos parceiros do BH: começa só com o nome/CNPJ da própria empresa (nada da AGE)
+  if ((A.CFG && A.CFG.MODO) === "parceiro-bh") {
+    var E = A.CFG.EMPRESA || {};
+    PADRAO.length = 0; LINKS.length = 0;
+    [["Identificação", "Nome fantasia", E.nome || "", 10], ["Identificação", "CNPJ", String(E.documento || "").replace(/^CNPJ\s*/i, ""), 30], ["Banco", "Banco / agência / conta", A.CFG.BANCO_PADRAO || "", 10]]
+      .forEach(function (x) { if (x[2]) PADRAO.push(x); });
+  }
   function semT(e) { return /does not exist|schema cache|PGRST205|42P01/i.test(String((e && (e.message || e.code)) || e)); }
   function copiar(t, msg) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar(msg || "Copiado", "ok"); }, function () { window.prompt("Copie:", t); });
     else window.prompt("Copie:", t);
   }
 
+  // grava os links que ainda não estão na lista (compara pelo endereço)
+  function faltamLinks() {
+    var tem = {}; dados.forEach(function (x) { tem[String(x.valor || "").trim()] = 1; });
+    var falta = LINKS.filter(function (x) { return !tem[x[2]]; });
+    if (!falta.length) return null;
+    return Promise.resolve(P.sb.from("empresa_dados").insert(falta.map(function (x) { return { grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3] }; })).select()).then(function (r) {
+      if (r.error) return null;
+      dados = dados.concat(r.data || []);
+    }, function () { return null; });
+  }
+
   function carregar(depois) {
     Promise.resolve(P.sb.from("empresa_dados").select("*").order("ordem").limit(500)).then(function (r) {
       if (r.error) throw r.error;
-      if (!(r.data || []).length) {
+      if (!(r.data || []).length && PADRAO.length) {
         // primeira vez: grava o que já sabemos da AGE
         return Promise.resolve(P.sb.from("empresa_dados").insert(PADRAO.map(function (x) { return { grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3] }; })).select()).then(function (r2) {
           if (r2.error && !/duplicate|unique|23505/i.test(String(r2.error.message || r2.error.code))) throw r2.error;
@@ -41,9 +73,9 @@
         });
       }
       return r;
-    }).then(function (r) { if (r.error) throw r.error; dados = r.data || []; semTabela = false; })
+    }).then(function (r) { if (r.error) throw r.error; dados = r.data || []; semTabela = false; return faltamLinks(); })
       .catch(function (e) {
-        dados = PADRAO.map(function (x, i) { return { id: "p" + i, grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3], padrao: true }; });
+        dados = PADRAO.concat(LINKS).map(function (x, i) { return { id: "p" + i, grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3], padrao: true }; });
         semTabela = semT(e); if (!semTabela) A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro");
       }).then(depois);
   }

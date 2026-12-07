@@ -1,0 +1,21 @@
+{
+  "slug": "exemplo-prestador",
+  "empresa": {
+    "nome": "Nome Fantasia do Prestador",
+    "documento": "CNPJ 00.000.000/0001-00",
+    "inscricoes": "IE ... · IM ...",
+    "telefone": "(31) 90000-0000",
+    "email": "contato@exemplo.com.br",
+    "endereco": "Rua Exemplo, 100 - Bairro",
+    "cidade": "Belo Horizonte - MG, 30000-000"
+  },
+  "identidade": {
+    "cnpj": "00000000000100",
+    "nomes": ["NOME COMO O BH ESCREVE"],
+    "palavras": []
+  },
+  "banco": "Banco · agência 0000 · conta 00000-0",
+  "supabase": { "url": "", "anonKey": "" },
+  "chamadosDesde": "",
+  "abas": ["hoje", "agenda", "servicos", "avisosbh", "executados", "lojas", "faturamento", "reserva", "caixaserv", "compras", "ficha", "relatorios", "clientes", "orcamentos", "propostas", "empresa", "equipe", "lixeira"]
+}

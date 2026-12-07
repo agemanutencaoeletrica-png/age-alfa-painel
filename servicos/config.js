@@ -8,6 +8,14 @@ window.AGE_CONFIG = {
   SUPABASE_URL: "https://upghiadxztkojeolkmhd.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_A48O8Jdg0fih1oTD8XK-wg_1ChzO1t8",  // chave pública (publishable)
 
+  // ---- App dos PARCEIROS do BH (veja ../parceiros-bh/README.md) ----
+  // MODO "parceiro-bh": mostra só as abas ABAS_PERMITIDAS, esconde o que é da AGE (suporte GEDia) e não cria os dados padrão da AGE.
+  MODO: "",
+  ABAS_PERMITIDAS: null,   // ex.: ["hoje","agenda","servicos","avisosbh","executados","lojas","faturamento","empresa","equipe"]
+  // como o BH escreve o NOME/CNPJ do prestador nas listas e PDFs (para achar as linhas e os chamados do próprio prestador)
+  IDENTIDADE: { cnpj: "17134491000166", nomes: ["AGE"], palavras: ["SOLUC", "MANUT", "ELETRIC", "PINTUR"] },
+  BANCO_PADRAO: "Itaú · agência 9748 · conta 99892-0",   // sai na mensagem ao contador quando não há banco em Dados da empresa
+
   // Ponto de partida padrão das rotas (opcional). Ex.: { nome: "Oficina AGE", lat: -19.93, lng: -44.05 }
   // Dica: no Google Maps, toque e segure no local e copie os números que aparecem.
   BASE: null,
