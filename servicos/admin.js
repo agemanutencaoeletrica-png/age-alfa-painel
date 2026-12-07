@@ -1414,8 +1414,12 @@
   function corteChamados() { return (A.CFG && A.CFG.CHAMADOS_DESDE) || ""; }
   function retroativo(c) {
     var d = isoDeBR(c.data), corte = corteChamados();
-    return !!(corte && d && d < corte && !S.obras.some(function (o) { return o.chamado === c.numero; }));
+    return !!(corte && d && d < corte && !liberados()[c.numero] && !S.obras.some(function (o) { return o.chamado === c.numero; }));
   }
+  // chamados anteriores ao corte que o dono mandou incluir mesmo assim (ex.: PDF das OS pendentes/aprovadas)
+  var CHAVE_LIB = "age_chamados_liberados";
+  function liberados() { try { return JSON.parse(localStorage.getItem(CHAVE_LIB) || "{}") || {}; } catch (e) { return {}; } }
+  function liberar(lista) { var l = liberados(); lista.forEach(function (c) { l[c.numero] = 1; }); try { localStorage.setItem(CHAVE_LIB, JSON.stringify(l)); } catch (e) { /* sem armazenamento: vale só agora */ } }
   function juntarNaCaixa(itens) {
     var cx = lerCaixa().slice().filter(function (c) { return !retroativo(c); }), novos = 0, atual = 0, antigos = 0, listaNovos = [], listaAntigos = [];
     itens.forEach(function (it) {
@@ -1480,10 +1484,30 @@
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Cole aqui quantas vezes quiser: <b>cada página</b> de <b>Meus chamados</b> ou de <b>Ordens de serviço</b> (selecione a tabela e Ctrl+C) ' +
       "e a tela <b>Detalhes</b> de um chamado (completa a descrição). Tudo vai para a caixa abaixo, sem repetir. Depois confira e lance.</p>" +
       (corteChamados() ? '<p class="peq mudo" style="margin:0 0 4px">⏭ Só entram chamados abertos a partir de <b>' + esc(A.dataSimples(corteChamados())) + "</b> (os retroativos são ignorados; os que já estão no app continuam sendo atualizados).</p>" : "") +
+      '<div class="acoes" style="margin:0 0 6px"><button class="peq" id="ch-pdf">📄 Ler PDF das OS do portal</button><input type="file" id="ch-pdf-arq" accept=".pdf,application/pdf" multiple class="oculto"><span class="peq mudo">arquivo “Consulta de ordens de serviço” exportado do portal</span></div>' +
       '<textarea id="ch-txt" rows="3" placeholder="Cole aqui (Ctrl+V)"></textarea><div id="ch-msg" class="peq" style="margin-top:4px"></div><div id="cx-rev"></div><div id="cx"></div>',
       { titulo: "📋 Chamados do BH", larga: true, aoFechar: function () { if (/^(servicos|executados)$/.test(location.hash.slice(1))) rota(); } });
     var el = j.el;
     if (lerCaixa().some(retroativo)) gravarCaixa(lerCaixa().filter(function (c) { return !retroativo(c); }));   // retroativos que já estavam na caixa saem
+    // PDF exportado do portal (uma OS por linha): entra na mesma caixa; os abertos antes do corte só entram se você confirmar
+    $("#ch-pdf", el).onclick = function () { $("#ch-pdf-arq", el).value = ""; $("#ch-pdf-arq", el).click(); };
+    $("#ch-pdf-arq", el).onchange = function () {
+      var fs = Array.prototype.slice.call(this.files || []);
+      if (!fs.length) return;
+      if (!window.AGE_OSPDF) { A.avisar("Atualize o app (feche e abra) para ler PDF.", "erro"); return; }
+      $("#ch-msg", el).textContent = "📖 Lendo o PDF...";
+      fs.reduce(function (pr, f) { return pr.then(function (acc) { return window.AGE_OSPDF.ler(f).then(function (l) { return acc.concat(l); }); }); }, Promise.resolve([])).then(function (itens) {
+        if (!itens.length) { $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; return; }
+        var r = juntarNaCaixa(itens), inc = 0;
+        if (r.listaAntigos.length && A.confirmar(r.listaAntigos.length + " chamado(s) são de antes de " + A.dataSimples(corteChamados()) + " (" + r.listaAntigos.map(function (c) { return c.numero; }).join(", ") + "). Incluir mesmo assim na caixa?")) {
+          liberar(r.listaAntigos); var r2 = juntarNaCaixa(r.listaAntigos); inc = r2.novos;
+        }
+        var ign = r.antigos - inc;
+        $("#ch-msg", el).innerHTML = '<span class="selo bom">✔ PDF lido: ' + itens.length + " chamado(s) — " + (r.novos + inc) + " novo(s) na caixa" + (r.atual ? ", " + r.atual + " já estava(m)" : "") + "</span>" +
+          (ign > 0 ? ' <span class="selo">⏭ ' + ign + " retroativo(s) ficaram de fora</span>" : "") + " Confira abaixo e lance.";
+        desenhar();
+      }).catch(function (e) { $("#ch-msg", el).innerHTML = '<span class="selo critico">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
+    };
     $("#ch-txt", el).oninput = function () {
       var t = this.value, c, itens = [];
       if (!t.trim()) return;
