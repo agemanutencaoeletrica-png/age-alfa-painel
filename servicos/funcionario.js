@@ -805,6 +805,15 @@
       }).filter(function (m) { return m.item; });
       var tipoServ = $("#fr-tipo", el).value.trim(), desc = $("#fr-desc", el).value.trim();
       var concl = $("#fr-concl", el).checked, orc = !concl && $("#fr-orc", el).checked;
+      // relatório com fotos do serviço e sem marcar nada: pergunta, para o chamado não ficar preso na lista
+      if (!concl && !orc && fotos.length && (!servicoPorId($("#fr-serv", el).value) || !servicoPorId($("#fr-serv", el).value).prefeitura) &&
+          A.confirmar("Esse serviço já foi CONCLUÍDO?\n\nOK = sim, concluído (sai da sua lista).\nCancelar = não, ainda vou continuar.")) {
+        $("#fr-concl", el).checked = true; concl = true;
+        if (pedeAssin()) {   // precisa da assinatura: mostra o quadro e deixa enviar de novo
+          $("#fr-orc", el).checked = false; mostrarAssin(true); atualizarListas();
+          $("#fr-erro", el).innerHTML = '<div class="aviso">Marcado como concluído. Falta a assinatura do responsável (ou marque “Responsável não está no local”). Depois toque em Enviar.</div>'; return;
+        }
+      }
       if (!tipoServ && !desc) { $("#fr-erro", el).innerHTML = '<div class="aviso erro">Escreva o tipo de serviço ou a descrição.</div>'; return; }
       var sPref = servicoPorId($("#fr-serv", el).value), pref = !!(sPref && sPref.prefeitura);
       if (pref && concl && !fotosAntes.length && !sPref.tem_fotos_antes) {
