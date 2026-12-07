@@ -8,6 +8,25 @@
   window.AGE_CORR.automatico("#fr-desc, #fp-obs, #ns-desc", A.avisar);
   window.AGE_CORR.global(A.avisar);
   var sb = null, TOKEN = null, D = null;
+  // 📅 feriados e horários das lojas (planilha do cliente): aviso na entrada e situação (aberta/fechada) em cada loja
+  var FER = [], ultimaChave = "";
+  function carregarFeriados() {
+    return Promise.resolve(sb.rpc("func_feriados", { p_token: TOKEN })).then(function (r) { if (r && !r.error && Array.isArray(r.data)) FER = r.data; }, function () { /* sem sinal ou SQL ainda não rodado: segue sem o aviso */ });
+  }
+  function chaveFer() { return JSON.stringify(FER) + "|" + Math.floor(Date.now() / 300000); }   // muda a cada 5 min: a situação "aberta agora" se atualiza
+  function seloFerLoja(id) {
+    var t = id && window.AGE_FERB ? window.AGE_FERB.selo(FER.filter(function (r) { return r.loja_id === id; })) : "";
+    return t ? '<div style="margin:6px 0">' + t + "</div>" : "";
+  }
+  function avisoFeriado() {
+    if (!FER.length || !window.AGE_FERB) return "";
+    var B = window.AGE_FERB, hoje = new Date(), h = B.iso(hoje), a = B.iso(new Date(hoje.getTime() + 86400000)), out = "";
+    [[h, "Hoje", "atencao"], [a, "Amanhã", ""]].forEach(function (x) {
+      var r = FER.filter(function (y) { return y.data === x[0]; })[0];
+      if (r) out += '<div class="aviso ' + x[2] + '" style="margin-top:8px">🎉 <b>' + x[1] + " (" + B.dm(x[0]) + ") é feriado" + (r.feriado ? ": " + esc(r.feriado) : "") + '</b><br><span class="peq">O horário das lojas muda. Veja se a loja está aberta ou fechada em cada serviço antes de ir.</span></div>';
+    });
+    return out;
+  }
 
   var TIPOS_SERVICO = {
     eletrica: ["Instalação de tomadas e interruptores", "Troca de disjuntor", "Montagem de quadro de distribuição", "Instalação de iluminação",
@@ -90,11 +109,11 @@
     }
     function atualizar() {
       if (!quieto()) return;
-      sb.rpc("func_dados", { p_token: TOKEN }).then(function (r) {
+      carregarFeriados().then(function () { return sb.rpc("func_dados", { p_token: TOKEN }); }).then(function (r) {
         if (r.error || !quieto()) return;
-        var igual = false; try { igual = JSON.stringify(r.data) === JSON.stringify(D); } catch (e) { /* redesenha */ }
+        var igual = false; try { igual = JSON.stringify(r.data) === JSON.stringify(D) && chaveFer() === ultimaChave; } catch (e) { /* redesenha */ }
         if (igual) return;   // nada mudou: a tela fica como está (não pisca nem sobe)
-        var y = window.pageYOffset || 0; D = r.data; desenhar(); window.AGE_ROLAGEM(y);
+        var y = window.pageYOffset || 0; D = r.data; ultimaChave = chaveFer(); desenhar(); window.AGE_ROLAGEM(y);
       }, function () { /* sem sinal: tenta depois */ });
     }
     setInterval(atualizar, 120000);
@@ -105,7 +124,7 @@
     return sb.rpc("func_dados", { p_token: TOKEN }).then(function (r) {
       if (r.error) throw r.error;
       D = r.data;
-      desenhar();
+      return carregarFeriados().then(function () { ultimaChave = chaveFer(); desenhar(); });
     }).catch(function (e) {
       var m = A.msgErro(e);
       if (/Link inválido/.test(m)) {
@@ -142,7 +161,7 @@
     var h = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Olá, ' + esc(f.nome.split(" ")[0]) + '</div>' +
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
-    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>";
+    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + avisoFeriado();
     h += '<div class="botoes-ponto">' +
       '<button class="bom" data-ponto="chegada"><span class="ic">📍</span>Chegada</button>' +
       '<button class="prim" data-ponto="servico"><span class="ic">📷</span>Foto do serviço</button>' +
@@ -158,7 +177,7 @@
         }).join("") + "</div>" +
         paradas.map(function (p, i) {
           return '<div class="rota-parada"><div class="n">' + (i + 1) + "</div><div><b>" + esc((p.codigo ? (p.tipo === "loja" ? "Loja " : "") + p.codigo + " – " : "") + p.nome) + "</b>" +
-            '<div class="peq mudo">' + esc([[p.endereco, p.numero].filter(Boolean).join(", "), p.bairro, p.cidade].filter(Boolean).join(" - ")) + "</div>" +
+            '<div class="peq mudo">' + esc([[p.endereco, p.numero].filter(Boolean).join(", "), p.bairro, p.cidade].filter(Boolean).join(" - ")) + "</div>" + seloFerLoja(p.loja_id) +
             '<div class="linha" style="margin-top:6px"><a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkNavegar(p)) + '">🧭 Ir (Google Maps)</a>' +
             '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(p)) + '">Waze</a></div></div></div>';
         }).join("") + "</div>";
@@ -214,7 +233,7 @@
         '<br><span class="peq">Tire fotos de <b>ANTES</b> e de <b>DEPOIS</b> e colha a assinatura do fiscal ao concluir.</span></div>' : "") +
       (s.prefeitura ? "" : etapaDe(s) === "orcamento" ? '<div class="aviso" style="margin:8px 0 0">📐 <b>ORÇAMENTO</b>: visita para orçar. Tire fotos do local e anote medidas e materiais. <b>Não execute</b> o serviço ainda.</div>' :
         '<div class="aviso" style="margin:8px 0 0;border-left-color:var(--bom)">🔧 <b>EXECUTAR O SERVIÇO</b>. Para concluir, tire as <b>fotos do serviço realizado</b>.</div>') +
-      '<h3 style="margin-top:8px">' + esc(s.cliente) + "</h3>" +
+      '<h3 style="margin-top:8px">' + esc(s.cliente) + "</h3>" + seloFerLoja(s.loja_id) +
       (s.referencia ? '<div class="peq">🔖 ' + esc(s.referencia) + "</div>" : "") +
       (s.endereco ? '<div class="peq"><a href="' + A.linkEndereco(s.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(s.endereco) + "</a></div>" : "") +
       (s.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s.telefone)) + '">📞 ' + esc(s.telefone) + "</a></div>" : "") +
