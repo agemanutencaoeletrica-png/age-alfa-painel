@@ -871,7 +871,7 @@
   }
   function verServicos(c) {
     var F = filtroServ;
-    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button class="prim" id="b-entrada">📥 Entrada de arquivos</button> <button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
+    var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button class="prim" id="b-entrada">📥 Entrada de arquivos</button> <button id="b-contador">📤 Contador</button> <button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
@@ -888,6 +888,7 @@
     $("#fs-busca").oninput = function () { lerFiltro(); listar(); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
     $("#b-chamado").onclick = function () { importarChamado(); };
+    $("#b-contador").onclick = function () { if (window.AGE_CONTADOR) window.AGE_CONTADOR.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-entrada").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-feriados").onclick = function () { if (window.AGE_FER) window.AGE_FER.ver(P); };
     if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso"), P, function () { if ($("#lista-serv")) listar(); });
