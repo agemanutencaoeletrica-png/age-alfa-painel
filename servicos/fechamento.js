@@ -167,5 +167,5 @@
     };
   }
 
-  window.AGE_FECH = { ver: ver, porLoja: porLoja };
+  window.AGE_FECH = { ver: ver, porLoja: porLoja, linhas: function (ctx) { P = ctx; return linhas(); } };
 })();
