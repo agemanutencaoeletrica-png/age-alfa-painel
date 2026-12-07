@@ -94,7 +94,7 @@
         var gs = ls.filter(function (x) { return x.grupo === g; }); if (!gs.length) return "";
         return '<h3 style="margin:14px 0 4px">' + esc(g) + '</h3><div class="cartao tabela-caixa"><table><tbody>' + gs.map(function (x) {
           return '<tr><td style="width:34%"><b>' + esc(x.rotulo) + '</b></td><td style="word-break:break-word">' + (/^https?:\/\//.test(x.valor || "") ? '<a href="' + esc(x.valor) + '" target="_blank" rel="noopener">' + esc(x.valor) + "</a>" : esc(x.valor || "—")) +
-            '</td><td style="white-space:nowrap"><button class="peq" data-em-cp="' + x.id + '">📋 Copiar</button>' + (semTabela ? "" : ' <button class="peq" data-em-ed="' + x.id + '">✏</button>') + "</td></tr>";
+            '</td><td style="white-space:nowrap"><button class="peq" data-em-cp="' + x.id + '">📋 Copiar</button>' + (semTabela ? "" : ' <button class="peq" data-em-ed="' + x.id + '">Editar</button>') + "</td></tr>";
         }).join("") + "</tbody></table></div>";
       }).join("") + (ls.length ? "" : '<div class="cartao vazio">Nada com essa busca.</div>');
     $("#em-busca", c).value = filtro;
