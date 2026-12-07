@@ -11,11 +11,42 @@
   },
   "identidade": {
     "cnpj": "00000000000100",
-    "nomes": ["NOME COMO O BH ESCREVE"],
+    "nomes": [
+      "NOME COMO O BH ESCREVE"
+    ],
     "palavras": []
   },
   "banco": "Banco · agência 0000 · conta 00000-0",
-  "supabase": { "url": "", "anonKey": "" },
+  "supabase": {
+    "url": "",
+    "anonKey": ""
+  },
   "chamadosDesde": "",
-  "abas": ["hoje", "agenda", "servicos", "avisosbh", "executados", "lojas", "faturamento", "reserva", "caixaserv", "compras", "ficha", "relatorios", "clientes", "orcamentos", "propostas", "empresa", "equipe", "lixeira"]
+  "abas": [
+    "hoje",
+    "agenda",
+    "servicos",
+    "avisosbh",
+    "executados",
+    "rotas",
+    "lojas",
+    "ponto",
+    "pagamentos",
+    "compras",
+    "faturamento",
+    "caixaserv",
+    "impostos",
+    "veiculos",
+    "relatorios",
+    "propostas",
+    "contratos",
+    "precos",
+    "calculadora",
+    "socios",
+    "ferramentas",
+    "empresa",
+    "docs",
+    "equipe",
+    "lixeira"
+  ]
 }
