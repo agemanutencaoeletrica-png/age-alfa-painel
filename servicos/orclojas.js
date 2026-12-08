@@ -65,7 +65,7 @@
   function ver(c, ctx) {
     P = ctx;
     var semTab = P.S.semOrcLoja;
-    c.innerHTML = '<div class="cab-secao"><h2>🏪 Orçamentos das lojas</h2><span><button class="prim" id="ol-lancar">📥 Lançar orçamento</button> <button id="ol-mao">✍️ Lançar à mão</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🏪 Orçamentos de materiais</h2><span><button class="prim" id="ol-lancar">📥 Lançar orçamento</button> <button id="ol-mao">✍️ Lançar à mão</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Lance aqui o <b>orçamento de cada loja</b> (PDF, foto ou XML; pode escolher vários). Cada um fica separado para você conferir os preços. ' +
       "Os materiais que ainda não estão no app entram sozinhos no acervo da 💲 tabela e todo preço fica no 📈 histórico.</p>" +
       (semTab ? '<div class="aviso">Para guardar os orçamentos separados, rode no Supabase o <b>supabase.sql</b> atualizado (tabela <b>orcamentos_loja</b>). Até lá, os materiais vão para o acervo normalmente.</div>' : "") +

@@ -292,9 +292,9 @@ Precisa rodar o **supabase.sql** de novo (cria a tabela de compras).
   pedágio, ferramentas; com o veículo) **· 💳 A pagar** (boleto/a prazo, com vencimento e botão ✔ Pago).
   Resumo **por loja**: tudo somado, com o que falta pagar em cada uma.
 
-## 🏪 Orçamentos das lojas (acervo de materiais e 📈 histórico de preços)
+## 🏪 Orçamentos de materiais (acervo de materiais e 📈 histórico de preços)
 
-- Aba **🏪 Orçamentos das lojas** → **📥 Lançar orçamento**: escolha o PDF (ou vários), a foto ou o XML da nota. O PDF e o XML
+- Aba **🏪 Orçamentos de materiais** → **📥 Lançar orçamento**: escolha o PDF (ou vários), a foto ou o XML da nota. O PDF e o XML
   **salvam sozinhos**; a foto passa antes pela conferência (a leitura de foto pode errar).
 - **Cada orçamento fica separado** (loja pelo CNPJ, nº, data, validade, total, itens e o arquivo da loja).
 - **✍️ Lançar à mão**: digite loja, nº, data e os itens (➕ acrescenta linha, ✕ tira). Quando o app **não acha os materiais**

@@ -58,7 +58,7 @@
     if ($("#pc-sem")) $("#pc-sem").onchange = function () { filtro.semPreco = this.checked; listar(); };
     var mudou = function () { ver(c, P); };
     $("#pc-novo").onclick = function () { editar(null, mudou); };
-    $("#pc-loja").onclick = function () { location.hash = "orclojas"; };   // área própria: 🏪 Orçamentos das lojas
+    $("#pc-loja").onclick = function () { location.hash = "orclojas"; };   // área própria: 🏪 Orçamentos de materiais
     if ($("#pc-base")) $("#pc-base").onclick = function () { carregarBase(filtro.cat, this, mudou); };
     if ($("#pc-base-mat")) $("#pc-base-mat").onclick = function () { carregarBase(filtro.cat, this, mudou, window.AGE_MATERIAIS_BASE); };
     $("#pc-ch").onclick = function () { verChamados(filtro.cat, mudou); };
