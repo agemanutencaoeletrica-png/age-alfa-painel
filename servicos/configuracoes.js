@@ -88,12 +88,29 @@
       };
     });
   }
+  // depois de mover: leva a tela até a aba movida e pisca a linha, para não perder de vista
+  function destacar(c, chave) {
+    var l = $$("#cf-menu [data-lin]", c).filter(function (r) { var i = $("[data-aba]", r); return i && i.dataset.aba === chave; })[0];
+    if (!l) return;
+    try { l.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { l.scrollIntoView(); }
+    l.style.transition = "background .6s"; l.style.background = "var(--prim-f, rgba(37,99,235,.18))";
+    setTimeout(function () { l.style.background = ""; }, 1400);
+  }
+  // ao arrastar perto da borda de cima/baixo, a tela rola sozinha (a lista é grande)
+  function rolarAoArrastar(ev) {
+    var y = ev.clientY, h = window.innerHeight, passo = 0;
+    if (y < 170) passo = -Math.max(8, (170 - y) / 5); else if (y > h - 110) passo = Math.max(8, (y - (h - 110)) / 4);
+    if (!passo) return;
+    var e = ev.target, alvo = null;
+    while (e && e !== document.body) { var cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 4) { alvo = e; break; } e = e.parentElement; }
+    if (alvo) alvo.scrollTop += passo; else window.scrollBy(0, passo);
+  }
   function listarMenu(c, base) {
     var el = $("#cf-menu", c); if (!el) return;
     var lista = listaCompleta(base);
     el.innerHTML = lista.map(function (a, i) {
       return '<div class="linha" draggable="' + (semTab || travada ? "false" : "true") + '" data-lin="' + i + '" style="gap:6px;margin:3px 0;align-items:center;padding:4px 6px;border:1px solid var(--borda);border-radius:8px">' +
-        '<span class="mudo" title="' + (travada ? "Ordem travada" : "Arraste para mudar de lugar") + '" style="cursor:' + (travada ? "default" : "grab") + '">' + (travada ? "🔒" : "⠿") + "</span>" + +
+        '<span class="mudo" title="' + (travada ? "Ordem travada" : "Arraste para mudar de lugar") + '" style="cursor:' + (travada ? "default" : "grab") + '">' + (travada ? "🔒" : "⠿") + "</span>" +
         '<label style="display:flex;gap:8px;align-items:center;flex:1;cursor:pointer"><input type="checkbox" data-aba="' + esc(a[0]) + '"' + (ocultas.indexOf(a[0]) < 0 ? " checked" : "") + (semTab || FIXAS[a[0]] ? " disabled" : "") + "> " + esc(a[1]) + "</label>" +
         '<button class="peq" data-sobe="' + i + '" title="Subir"' + (i === 0 || semTab || travada ? " disabled" : "") + '>↑</button><button class="peq" data-desce="' + i + '" title="Descer"' + (i === lista.length - 1 || semTab || travada ? " disabled" : "") + ">↓</button></div>";
     }).join("") + '<div class="acoes"><button class="' + (travada ? "peq" : "peq prim") + '" id="cf-trava"' + (semTab ? " disabled" : "") + '>' + (travada ? "🔓 Destravar para mudar a ordem" : "🔒 Travar a ordem (para não sair do lugar)") + '</button><button class="peq" id="cf-ordem-zerar"' + (ordem.length && !semTab && !travada ? "" : " disabled") + '>↩ Voltar à ordem original</button></div>' + (travada ? '<p class="peq mudo">Ordem travada: as abas não mudam de lugar até você destravar.</p>' : "");
@@ -101,15 +118,16 @@
       if (travada || de === para || para < 0 || para >= lista.length) return;
       var chaves = lista.map(function (a) { return a[0]; }), k = chaves.splice(de, 1)[0]; chaves.splice(para, 0, k);
       var antes = ordem; ordem = chaves;
-      gravarConfig("abas_ordem", chaves).then(function () { refazerMenu(); listarMenu(c, base); }).catch(function (e) { ordem = antes; erro(e); });
+      gravarConfig("abas_ordem", chaves).then(function () { refazerMenu(); listarMenu(c, base); destacar(c, k); }).catch(function (e) { ordem = antes; erro(e); });
     }
     $$("[data-sobe]", el).forEach(function (b) { b.onclick = function () { var i = Number(b.dataset.sobe); mover(i, i - 1); }; });
     $$("[data-desce]", el).forEach(function (b) { b.onclick = function () { var i = Number(b.dataset.desce); mover(i, i + 1); }; });
     var arrastando = null;
+    el.ondragover = function (ev) { ev.preventDefault(); rolarAoArrastar(ev); };
     $$("[data-lin]", el).forEach(function (r) {
       r.ondragstart = function (ev) { arrastando = Number(r.dataset.lin); try { ev.dataTransfer.setData("text/plain", String(arrastando)); ev.dataTransfer.effectAllowed = "move"; } catch (e) { /* ok */ } r.style.opacity = ".5"; };
       r.ondragend = function () { r.style.opacity = ""; };
-      r.ondragover = function (ev) { ev.preventDefault(); };
+      r.ondragover = function (ev) { ev.preventDefault(); rolarAoArrastar(ev); };
       r.ondrop = function (ev) { ev.preventDefault(); if (arrastando !== null) mover(arrastando, Number(r.dataset.lin)); arrastando = null; };
     });
     $("#cf-trava", el).onclick = function () {
