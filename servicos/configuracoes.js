@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, semTab = false, ocultas = [], abas = [], confExiste = {}, regs = [], filtro = "";
+  var P = null, semTab = false, ocultas = [], ordem = [], travada = false, abas = [], confExiste = {}, regs = [], filtro = "";
   var FIXAS = { hoje: 1, config: 1 };       // estas abas não podem ser escondidas
   var TIPOS = [["texto", "Texto"], ["numero", "Número"], ["valor", "Valor em R$"], ["data", "Data"], ["simnao", "Sim ou não"], ["lista", "Escolha de uma lista"]];
   var MODELOS = [
@@ -30,9 +30,9 @@
     ]).then(function (r) {
       if ((r[0] && r[0].error) || (r[1] && r[1].error)) throw (r[0].error || r[1].error);
       semTab = false; confExiste = {};
-      (r[0].data || []).forEach(function (x) { confExiste[x.chave] = true; if (x.chave === "abas_ocultas" && Array.isArray(x.valor)) ocultas = x.valor; });
+      (r[0].data || []).forEach(function (x) { confExiste[x.chave] = true; if (x.chave === "abas_ocultas" && Array.isArray(x.valor)) ocultas = x.valor; if (x.chave === "abas_ordem" && Array.isArray(x.valor)) ordem = x.valor; if (x.chave === "abas_trava") travada = !!(x.valor && x.valor.on); });
       abas = r[1].data || [];
-    }).catch(function (e) { semTab = semT(e); ocultas = []; abas = []; });
+    }).catch(function (e) { semTab = semT(e); ocultas = []; ordem = []; travada = false; abas = []; });
   }
   // devolve o menu: as abas fixas do app (menos as escondidas) + as personalizadas + ⚙ Configurações
   function menu(base) {
@@ -40,8 +40,20 @@
     if (Array.isArray(perm)) base = base.filter(function (a) { return perm.indexOf(a[0]) >= 0; });   // app dos parceiros: só estas abas
     var m = base.filter(function (a) { return FIXAS[a[0]] || ocultas.indexOf(a[0]) < 0; });
     abas.forEach(function (t) { m.push(["x-" + t.id, (t.icone || "📋") + " " + t.nome]); });
+    m = ordenar(m);
     m.push(["config", "⚙ Configurações"]);
     return m;
+  }
+  // ordem que o dono escolheu (chave abas_ordem): o que não está na lista (aba nova) fica depois, na ordem de sempre
+  function ordenar(lista) {
+    if (!ordem.length) return lista;
+    return lista.map(function (a, i) { var k = ordem.indexOf(a[0]); return { a: a, k: k < 0 ? 1e6 : k, i: i }; })
+      .sort(function (x, y) { return x.k - y.k || x.i - y.i; }).map(function (x) { return x.a; });
+  }
+  function listaCompleta(base) {
+    var l = base.filter(function (a) { return a[0] !== "config"; }).slice();
+    abas.forEach(function (t) { l.push(["x-" + t.id, (t.icone || "📋") + " " + t.nome]); });
+    return ordenar(l);
   }
   function gravarConfig(chave, valor) {
     var d = { chave: chave, valor: valor, atualizado_em: new Date().toISOString() };
@@ -57,7 +69,7 @@
       (semTab ? '<div class="aviso">Para usar as configurações e as abas personalizadas, rode no Supabase o texto do <b>configuracoes.sql</b> e atualize a página.</div>' : "") +
       '<div class="cartao"><h3 style="margin-top:0">➕ Minhas abas personalizadas</h3><p class="mudo peq">Crie uma aba nova sem programar: escolha o nome e os campos (texto, número, valor, data, sim/não, lista). Depois é só lançar, buscar, somar e exportar para planilha.</p>' +
       '<div id="cf-abas"></div><div class="acoes"><button class="prim" id="cf-nova"' + (semTab ? " disabled" : "") + '>➕ Criar aba nova</button></div></div>' +
-      '<div class="cartao"><h3 style="margin-top:0">🧩 Abas do menu</h3><p class="mudo peq">Desmarque as abas que você não usa para escondê-las. <b>Esconder não apaga nada</b>: os dados continuam guardados e a aba volta quando você marcar de novo.</p><div id="cf-menu"></div></div>';
+      '<div class="cartao"><h3 style="margin-top:0">🧩 Abas do menu</h3><p class="mudo peq">Organize do seu jeito: <b>arraste</b> (⠿) ou use as setas <b>↑ ↓</b> para mudar a ordem. Desmarque as abas que você não usa para escondê-las. <b>Esconder não apaga nada</b>: os dados continuam guardados e a aba volta quando você marcar de novo.</p><div id="cf-menu"></div></div>';
     $("#cf-nova", c).onclick = function () { editarAba(null, c); };
     listarAbas(c); listarMenu(c, base);
   }
@@ -78,9 +90,36 @@
   }
   function listarMenu(c, base) {
     var el = $("#cf-menu", c); if (!el) return;
-    el.innerHTML = base.filter(function (a) { return !FIXAS[a[0]]; }).map(function (a) {
-      return '<label style="display:flex;gap:8px;align-items:center;margin:4px 0;cursor:pointer"><input type="checkbox" data-aba="' + esc(a[0]) + '"' + (ocultas.indexOf(a[0]) < 0 ? " checked" : "") + (semTab ? " disabled" : "") + "> " + esc(a[1]) + "</label>";
-    }).join("");
+    var lista = listaCompleta(base);
+    el.innerHTML = lista.map(function (a, i) {
+      return '<div class="linha" draggable="' + (semTab || travada ? "false" : "true") + '" data-lin="' + i + '" style="gap:6px;margin:3px 0;align-items:center;padding:4px 6px;border:1px solid var(--borda);border-radius:8px">' +
+        '<span class="mudo" title="' + (travada ? "Ordem travada" : "Arraste para mudar de lugar") + '" style="cursor:' + (travada ? "default" : "grab") + '">' + (travada ? "🔒" : "⠿") + "</span>" + +
+        '<label style="display:flex;gap:8px;align-items:center;flex:1;cursor:pointer"><input type="checkbox" data-aba="' + esc(a[0]) + '"' + (ocultas.indexOf(a[0]) < 0 ? " checked" : "") + (semTab || FIXAS[a[0]] ? " disabled" : "") + "> " + esc(a[1]) + "</label>" +
+        '<button class="peq" data-sobe="' + i + '" title="Subir"' + (i === 0 || semTab || travada ? " disabled" : "") + '>↑</button><button class="peq" data-desce="' + i + '" title="Descer"' + (i === lista.length - 1 || semTab || travada ? " disabled" : "") + ">↓</button></div>";
+    }).join("") + '<div class="acoes"><button class="' + (travada ? "peq" : "peq prim") + '" id="cf-trava"' + (semTab ? " disabled" : "") + '>' + (travada ? "🔓 Destravar para mudar a ordem" : "🔒 Travar a ordem (para não sair do lugar)") + '</button><button class="peq" id="cf-ordem-zerar"' + (ordem.length && !semTab && !travada ? "" : " disabled") + '>↩ Voltar à ordem original</button></div>' + (travada ? '<p class="peq mudo">Ordem travada: as abas não mudam de lugar até você destravar.</p>' : "");
+    function mover(de, para) {
+      if (travada || de === para || para < 0 || para >= lista.length) return;
+      var chaves = lista.map(function (a) { return a[0]; }), k = chaves.splice(de, 1)[0]; chaves.splice(para, 0, k);
+      var antes = ordem; ordem = chaves;
+      gravarConfig("abas_ordem", chaves).then(function () { refazerMenu(); listarMenu(c, base); }).catch(function (e) { ordem = antes; erro(e); });
+    }
+    $$("[data-sobe]", el).forEach(function (b) { b.onclick = function () { var i = Number(b.dataset.sobe); mover(i, i - 1); }; });
+    $$("[data-desce]", el).forEach(function (b) { b.onclick = function () { var i = Number(b.dataset.desce); mover(i, i + 1); }; });
+    var arrastando = null;
+    $$("[data-lin]", el).forEach(function (r) {
+      r.ondragstart = function (ev) { arrastando = Number(r.dataset.lin); try { ev.dataTransfer.setData("text/plain", String(arrastando)); ev.dataTransfer.effectAllowed = "move"; } catch (e) { /* ok */ } r.style.opacity = ".5"; };
+      r.ondragend = function () { r.style.opacity = ""; };
+      r.ondragover = function (ev) { ev.preventDefault(); };
+      r.ondrop = function (ev) { ev.preventDefault(); if (arrastando !== null) mover(arrastando, Number(r.dataset.lin)); arrastando = null; };
+    });
+    $("#cf-trava", el).onclick = function () {
+      var novo = !travada;
+      gravarConfig("abas_trava", { on: novo }).then(function () { travada = novo; A.avisar(novo ? "Ordem travada." : "Ordem liberada.", "ok"); listarMenu(c, base); }).catch(erro);
+    };
+    if ($("#cf-ordem-zerar", el)) $("#cf-ordem-zerar", el).onclick = function () {
+      var antes = ordem; ordem = [];
+      gravarConfig("abas_ordem", []).then(function () { refazerMenu(); listarMenu(c, base); }).catch(function (e) { ordem = antes; erro(e); });
+    };
     $$("[data-aba]", el).forEach(function (i) {
       i.onchange = function () {
         var k = i.dataset.aba, novo = ocultas.filter(function (x) { return x !== k; });
