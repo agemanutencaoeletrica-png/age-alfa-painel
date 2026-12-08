@@ -31,7 +31,7 @@
     }).observe(document.body, { childList: true, subtree: true });
   })();
 
-  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos das lojas"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos dos clientes"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Preços"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["lixeira", "🗑 Lixeira"]];
+  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos de materiais"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos dos clientes"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Preços"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["lixeira", "🗑 Lixeira"]];
   // ✍ corretor de português (acentos, erros comuns, espaços e pontuação): corretor.js. Corrige ao sair dos campos de texto livre
   function corrigirTexto(t) { return window.AGE_CORR.corrigir(t); }
   window.AGE_CORR.automatico("#eo2-obs, #eo2-pag, #eo2-prazo, [id^='ns-'][id$='-desc'], #ns-obs, #eo-obs, #es-desc, #dv-leg, #os-obs, #md-obs, #kc-obs, #kc-obj, #lc-obj, #lc-obs, .pp-tit, .pp-intro, .pp-esc, .pp-cond, .it-desc, #pa-obs, #en-msg", A.avisar);
@@ -3885,7 +3885,7 @@
           '<input id="ln-busca" type="search" placeholder="🔍 Buscar loja ou material" style="margin-top:6px"><div id="ln-notas" style="max-height:30vh;overflow:auto;margin-top:6px"></div></details>' : "") +
         '<div id="ln-status" class="peq" style="margin-top:8px"></div><div id="ln-prev"></div>',
         { titulo: "📷 Ler nota ou orçamento da loja", larga: true });
-      var lidos = [], info = {}, arquivo = null;   // arquivo lido (orçamento da loja): fica guardado em 🏪 Orçamentos das lojas
+      var lidos = [], info = {}, arquivo = null;   // arquivo lido (orçamento da loja): fica guardado em 🏪 Orçamentos de materiais
       function status(t, tipo) { $("#ln-status", jn.el).innerHTML = t ? '<span style="color:var(--' + (tipo || "texto") + ')">' + esc(t) + "</span>" : ""; }
       var UN_NOTA = { und: "un", unid: "un", u: "un", pc: "pç", pca: "pç", peca: "pç", "peça": "pç", mt: "m", mts: "m", metro: "m", m2: "m²", rl: "rolo", rolos: "rolo", gl: "galão", galao: "galão", br: "barra", brs: "barra" };
       function mostrar(itens, inf) {
@@ -3972,9 +3972,9 @@
           .then(function (r) {
             listaPrecos();
             // repetido: os itens entram no orçamento do cliente, mas o orçamento da loja não é guardado de novo (nem mexe no acervo)
-            if (r.repetido) { A.avisar("⛔ Orçamento da loja repetido: já estava em 🏪 Orçamentos das lojas (lançado em " + A.dataSimples(String(r.repetido.criado_em || r.repetido.data).slice(0, 10)) + "). Não foi guardado de novo.", "ok"); return; }
+            if (r.repetido) { A.avisar("⛔ Orçamento da loja repetido: já estava em 🏪 Orçamentos de materiais (lançado em " + A.dataSimples(String(r.repetido.criado_em || r.repetido.data).slice(0, 10)) + "). Não foi guardado de novo.", "ok"); return; }
             A.avisar("💲 Acervo: " + (r.novos || r.atualizados ? r.novos + " material(is) novo(s), " + r.atualizados + " com preço atualizado" : "os materiais já estavam com este preço") +
-              (r.reg ? " · orçamento da loja guardado em 🏪 Orçamentos das lojas" : "") + ".", "ok");
+              (r.reg ? " · orçamento da loja guardado em 🏪 Orçamentos de materiais" : "") + ".", "ok");
           }).catch(function (e) { A.avisar("Os materiais entraram no orçamento, mas o acervo não salvou: " + A.msgErro(e), "erro"); });
       }
       function usarNota(c) { if (c) mostrar(c.itens, { loja: c.fornecedor, cnpj: c.cnpj || null, data: c.comprado_em, area: c.area, origem: "nota" }); }
