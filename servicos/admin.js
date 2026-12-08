@@ -31,7 +31,7 @@
     }).observe(document.body, { childList: true, subtree: true });
   })();
 
-  var ABAS = [["hoje", "Hoje"], ["agenda", "📅 Agenda"], ["servicos", "Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "Rotas"], ["lojas", "Lojas"], ["ponto", "Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos das lojas"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["relatorios", "Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "Orçamentos"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Preços"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "Equipe"], ["lixeira", "🗑 Lixeira"]];
+  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos das lojas"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Preços"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["lixeira", "🗑 Lixeira"]];
   // ✍ corretor de português (acentos, erros comuns, espaços e pontuação): corretor.js. Corrige ao sair dos campos de texto livre
   function corrigirTexto(t) { return window.AGE_CORR.corrigir(t); }
   window.AGE_CORR.automatico("#eo2-obs, #eo2-pag, #eo2-prazo, [id^='ns-'][id$='-desc'], #ns-obs, #eo-obs, #es-desc, #dv-leg, #os-obs, #md-obs, #kc-obs, #kc-obj, #lc-obj, #lc-obs, .pp-tit, .pp-intro, .pp-esc, .pp-cond, .it-desc, #pa-obs, #en-msg", A.avisar);
@@ -729,6 +729,15 @@
     document.addEventListener("click", function (ev) { var n = $("#abas"); if (n && n.classList.contains("aberto") && !ev.target.closest("#menu-wrap")) aplicarMenu(false); });
     document.addEventListener("keydown", function (ev) { var n = $("#abas"); if (ev.key === "Escape" && n && n.classList.contains("aberto") && !document.querySelector(".fundo-modal")) aplicarMenu(false); });
   }
+  // cor de cada grupo de abas no menu: dia a dia (azul), prefeitura/portais (roxo), dinheiro (verde), vendas (laranja), obra/técnico (azul-petróleo), empresa (rosa)
+  var COR_ABA = (function () {
+    var m = {};
+    [["#2563eb", "hoje agenda servicos avisosbh executados arqfotos rotas lojas ponto"], ["#7c3aed", "prefeitura cadcaixa"],
+     ["#15803d", "pagamentos casa compras orclojas faturamento caixaserv reserva impostos"], ["#c2410c", "prospeccao clientes orcamentos propostas contratos parceiros precos"],
+     ["#0e7490", "ficha custos calculadora lavajato veiculos ferramentas relatorios"], ["#be185d", "socios empresa docs equipe lixeira config"]]
+      .forEach(function (g) { g[1].split(" ").forEach(function (k) { m[k] = g[0]; }); });
+    return m;
+  })();
   function desenharAbas(atual) {
     var novos = S.rel.filter(function (r) { return !r.lido; }).length;
     var aPagar = window.AGE_COMPRAS && S.compras ? window.AGE_COMPRAS.naoQuitadas(S).length : 0;
@@ -736,7 +745,7 @@
     var avisosBH = window.AGE_BH && window.AGE_BH.abertos ? window.AGE_BH.abertos() : 0;
     var retornos = window.AGE_PROSP && S.prosp ? window.AGE_PROSP.retornarHoje(S).length : 0;
     $("#abas").innerHTML = abasMenu().map(function (a) {
-      return '<a href="#' + a[0] + '" class="' + (a[0] === atual ? "ativa" : "") + '">' + a[1] +
+      return '<a href="#' + a[0] + '" class="' + (a[0] === atual ? "ativa" : "") + '"' + (COR_ABA[a[0]] ? ' style="--c:' + COR_ABA[a[0]] + '"' : "") + ">" + a[1] +
         (a[0] === "relatorios" && novos ? '<span class="cont">' + novos + "</span>" : "") +
         (a[0] === "compras" && aPagar ? '<span class="cont" title="Notas não quitadas">' + aPagar + "</span>" : "") +
         (a[0] === "faturamento" && aReceber ? '<span class="cont" style="background:var(--atencao)" title="Notas de serviço a receber e boletos vencidos ou perto de vencer">' + aReceber + "</span>" : "") +
