@@ -950,7 +950,7 @@
     { g: "Documentos (aba Documentos)", t: "Certidão de registro e quitação da PJ no CREA (seção Obras)", v: "", s: "pendente", o: "O portal exige pelo menos uma das certidões (CREA ou CAU). Confirmar se a AGE tem registro PJ e anuidade em dia no CREA-MG. Se não tiver, é o item mais demorado." },
     { g: "Documentos (aba Documentos)", t: "RG do sócio", v: "", s: "pendente", o: "Foto ou digitalização, frente e verso, legível." },
     { g: "Para finalizar", t: "Salvar e Sair / enviar o cadastro", v: "", s: "pendente", o: "O botão fica cinza até todos os campos obrigatórios e documentos estarem preenchidos. Não é rascunho: terminar todas as abas antes." },
-    { g: "Para finalizar", t: "Endereço no app × cadastro", v: "", s: "corrigir", o: "O app ainda mostra R. das Canárias, 249 (Ibirité). O portal usa Rua das Petúnias, 1319 (BH). Definir o endereço correto." }
+    { g: "Para finalizar", t: "Endereço no app × cadastro", v: "R. das Petúnias, 1319 · Belo Horizonte/MG · 30690-020", s: "ok", o: "O app passa a mostrar o endereço do CNPJ (o mesmo do portal). R. das Canárias, 249 (Ibirité) é onde o dono mora e não é usado nos documentos." }
   ];
   var cfItens = null, cfExiste = false;
   function cfSalvar() {
