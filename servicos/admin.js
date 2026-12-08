@@ -836,6 +836,7 @@
       if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso", c), P);
       if (window.AGE_BH) window.AGE_BH.aviso($("#bh-aviso", c), P);
       if (window.AGE_BOLETOS) window.AGE_BOLETOS.aviso($("#bl-aviso", c), P);
+      if (window.AGE_PASTA) window.AGE_PASTA.auto(P);
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });
@@ -2408,13 +2409,14 @@
       $$("[data-exmodo]", c).forEach(function (b) { b.onclick = function () { F.modo = b.dataset.exmodo; verExecutados(c); }; });
       return;
     }
-    c.innerHTML = trocaModo + '<div class="cab-secao"><h2>✅ Serviços executados</h2></div>' +
+    c.innerHTML = trocaModo + '<div class="cab-secao"><h2>✅ Serviços executados</h2><span><button id="fx-pasta" title="Salvar as fotos numa pasta do computador (Chrome ou Edge)">📁 Fotos no computador</button></span></div>' +
       '<div class="filtros"><select id="fx-dias" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option><option value="">Tudo</option></select>' +
       '<select id="fx-cat" aria-label="Área"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fx-func" aria-label="Funcionário"><option value="">Todos os funcionários</option>' + S.func.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
       '<select id="fx-portal" aria-label="Portal"><option value="">Finalizados ou não no portal</option><option value="fin">✅ Finalizados no portal</option><option value="falta">⏳ Falta finalizar no portal</option></select>' +
       '<input id="fx-busca" type="search" placeholder="Buscar loja, cliente ou nº do chamado"></div><div id="fx-res"></div>';
     $$("[data-exmodo]", c).forEach(function (b) { b.onclick = function () { F.modo = b.dataset.exmodo; verExecutados(c); }; });
+    if ($("#fx-pasta")) $("#fx-pasta").onclick = function () { if (window.AGE_PASTA) window.AGE_PASTA.abrir(P); else A.avisar("Atualize a página (Ctrl+Shift+R).", "erro"); };
     $("#fx-dias").value = F.dias; $("#fx-cat").value = F.cat; $("#fx-func").value = F.func; $("#fx-busca").value = F.busca; $("#fx-portal").value = F.portal || "";
     ["#fx-dias", "#fx-cat", "#fx-func", "#fx-portal"].forEach(function (id) { $(id).onchange = function () { ler(); listar(); }; });
     $("#fx-busca").oninput = function () { ler(); listar(); };
