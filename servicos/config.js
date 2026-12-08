@@ -31,8 +31,8 @@ window.AGE_CONFIG = {
     inscricoes: "IE 20553960040 · IM 4694270019",   // inscrição estadual e municipal (saem no cabeçalho da proposta de projeto)
     telefone: "(31) 98858-9772",
     email: "agemanutencaoeletrica@gmail.com",
-    endereco: "R. das Canárias, 249 - Palmeiras",
-    cidade: "Ibirité - MG, 32421-250",
+    endereco: "R. das Petúnias, 1319",   // endereço do CNPJ (o mesmo do cadastro na Caixa Escolar)
+    cidade: "Belo Horizonte - MG, 30690-020",
     // link para o cliente avaliar a AGE no Google (Perfil da Empresa → Pedir avaliações)
     avaliacao: "https://g.page/r/CXdHVPjUS_tXEBM/review",
     sitePintura: "https://pintura.ageeletrica.com.br/",   // site de pintura industrial (repositório age-pintura)
