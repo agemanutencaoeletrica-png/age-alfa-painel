@@ -25,7 +25,7 @@
   function ver(c, ctx) {
     P = ctx;
     if (P.S.semPrecos) {
-      c.innerHTML = '<div class="cab-secao"><h2>💲 Tabela de preços</h2></div><div class="aviso">Para usar esta parte, rode no Supabase o <b>supabase.sql</b> atualizado (bloco <b>“Tabela de preços”</b>) e depois <code>notify pgrst, \'reload schema\';</code>' +
+      c.innerHTML = '<div class="cab-secao"><h2>💲 Tabela de preço de material</h2></div><div class="aviso">Para usar esta parte, rode no Supabase o <b>supabase.sql</b> atualizado (bloco <b>“Tabela de preços”</b>) e depois <code>notify pgrst, \'reload schema\';</code>' +
         (P.S.erroPrecos ? '<div class="peq mudo" style="margin-top:6px">Erro do banco: ' + esc(P.S.erroPrecos) + "</div>" : "") + "</div>";
       return;
     }
@@ -34,7 +34,7 @@
     var grupos = []; ls.forEach(function (x) { var g = x.grupo || "Outros"; if (grupos.indexOf(g) < 0) grupos.push(g); });
     if (filtro.grupo && grupos.indexOf(filtro.grupo) < 0) filtro.grupo = "";
     var faltam = ls.filter(function (x) { return preco(x) === null; }).length;
-    c.innerHTML = '<div class="cab-secao"><h2>💲 Tabela de preços</h2><span><button class="prim" id="pc-loja">🏪 Lançar orçamento da loja</button> <button id="pc-novo">➕ Novo serviço</button>' +
+    c.innerHTML = '<div class="cab-secao"><h2>💲 Tabela de preço de material</h2><span><button class="prim" id="pc-loja">🏪 Lançar orçamento da loja</button> <button id="pc-novo">➕ Novo serviço</button>' +
       (base ? ' <button id="pc-base">📥 Carregar ' + (filtro.cat === "pintura" ? "tabela ABRAPP 2026" : "lista de serviços elétricos") + "</button>" : "") +
       (baseMat ? ' <button id="pc-base-mat">📥 Carregar lista de materiais (' + baseMat.itens.length + ")</button>" : "") +
       ' <button id="pc-ch">📊 O que os chamados pedem</button></span></div>' +
