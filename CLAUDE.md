@@ -1,0 +1,56 @@
+# Instruções do projeto (lidas a cada sessão)
+
+Dono: AGE Elétrica e Pintura. Idioma: **português do Brasil**. Estilo pedido: profissional, objetivo, sincero,
+buscar o melhor resultado e **não cometer erros**. Não afirmar que algo funciona sem ter testado; dizer o que foi
+testado e o que não foi.
+
+## Como trabalhamos
+- O dono usa o app pelo celular/PC, faz o **merge das PRs** e **roda os SQLs** sozinho. Eu implemento, testo, empurro a
+  branch e abro a PR (via `gh api`, sem `gh pr`). Nunca criar PR sem o dono pedir ou já ser o combinado da tarefa.
+- Branch de trabalho: `claude/<assunto>`. Commits terminam com `Co-Authored-By` e `Claude-Session` (ver sistema).
+- Depois do merge o dono diz "Já fiz o merge, pode seguir": conferir `merged` e seguir para a próxima tarefa.
+- **Nunca** pedir nem guardar chaves secretas (service_role, tokens do Mercado Pago/Brevo/Asaas/Nuvem Fiscal). Elas ficam só nos
+  segredos do Supabase. A chave anon/publishable pode ficar nos `config.js`.
+- Dados pessoais e do cliente não vão para serviços externos.
+
+## `servicos/` — painel AGE (PWA estática, sem build)
+- Módulos em IIFE `window.AGE_*`; helper comum `window.AGE` (esc, $, $$, janela, avisar, confirmar, dinheiro, lerNumero…);
+  no admin o contexto é `P` (P.sb, P.S, P.q, P.rota…).
+- **Toda mudança em arquivo servido exige subir `CACHE` em `servicos/sw.js` (`age-servicos-vNNN`)**. Ao empilhar PRs há conflito
+  nessa linha: merge da main e ficar com o **maior** número.
+- Menu: lista `ABAS` e `COR_ABA` em `admin.js`; ordem/trava/ocultar em `configuracoes.js`. Nova aba = rota em `admin.js` + item em `ABAS`
+  (+ `ABAS_PERMITIDAS` dos parceiros se for liberar para eles).
+- Estado sem SQL novo: tabela `app_config` (chave/valor, RLS de admin). Chaves em uso: `cadastro_caixaescolar`, `abas_ordem`,
+  `abas_trava`, `abas_ocultas`, `bh_interessados`, `avisos_bh`, `boletos_bh`, `modelos_email`, `auditoria_ponto`, `reserva_config`.
+  Fotos no bucket `fotos` (`admin/...`).
+- Pasta de fotos no PC (File System Access API) precisa de gesto do usuário a cada sessão do navegador (banner "Liberar e salvar").
+- Suporte GEDia/SuperMec-BH: `suporte.html/js`; tabelas `gedia_*`, coluna `produto` ('gedia'|'supermec'); aba **Parceiros BH**
+  (interessados com data de retorno, R$ 300,00 de instalação + R$ 200,00/mês).
+- SQLs ficam em `servicos/*.sql` e são **rodados pelo dono**; ao criar um, avisar e dizer o nome do arquivo.
+
+## `parceiros-bh/` — kit dos parceiros do BH
+- Cada parceiro tem **o próprio Supabase** e o próprio link; `gerar.mjs` (um) e `gerar-todos.mjs` (lista `parceiros.json`) montam o app em `dist/`.
+- Modo `parceiro-bh` e `ABAS_PERMITIDAS` em `config.js`. Abas padrão do parceiro definidas pelo dono (ver `gerar.mjs`);
+  ficam só na AGE: Prefeitura, Cadastro Caixa Escolar, Orçamentos de materiais, Ficha da obra, Parceiros, Custo de obras, Reserva,
+  Contas de casa, Prospecção, Lava-jato, Tabela de preço, Suporte GEDia.
+- Para gerar o app de um parceiro: URL do Supabase + chave anon dele.
+
+## Como testar
+- Playwright (já instalado no ambiente) com Supabase simulado (stub) e `python3 -m http.server` na pasta. **Testar o HTML renderizado**
+  (um `+ +` já gerou "NaN" no menu). Dizer ao dono que o teste foi com dados simulados.
+
+## Decisões já tomadas (não reabrir sem motivo)
+- Endereço usado em documentos/propostas e Caixa Escolar: **R. das Petúnias, 1319, Belo Horizonte - MG, 30690-020** (confirmar CEP no Cartão CNPJ).
+  O endereço do site público ainda não foi alterado (pergunta em aberto).
+- Orçamentos: "📐 Orçamentos dos clientes" (serviço) e "🏪 Orçamentos de materiais" (lojas); a tabela se chama "💲 Tabela de preço de material".
+  Não criar outro módulo no lugar: o dono pediu **só trocar os nomes**.
+- Página de propaganda do porteiro eletrônico: `site/portaria/` (link em Dados da empresa → Sites e links).
+
+## Pendências conhecidas
+- Dono: conferir endereço em Dados da empresa; corrigir itens e anexar documentos no Cadastro Caixa Escolar (status do registro no CREA/CAU).
+- Parceiros BH: gerar o primeiro app quando o parceiro mandar URL + chave anon.
+- NFS-e (Nuvem Fiscal) fase 2: bloqueada/não iniciada.
+- Perguntas abertas ao dono: separar aba de preço de material vs. serviço; acesso de suporte separado para parceiros.
+
+## Outro projeto do dono
+`anuncia-ai` (repo separado, Supabase próprio): app de artes com assinatura (Mercado Pago). Tem o seu próprio `CLAUDE.md`.
