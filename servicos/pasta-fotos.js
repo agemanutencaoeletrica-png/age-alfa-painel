@@ -42,24 +42,30 @@
   }
   // lista de { caminho, pasta, arquivo }
   function tarefas(dias) {
-    var S = P.S, limite = dias ? Date.now() - dias * 864e5 : 0, out = [];
-    (S.serv || []).forEach(function (s) {
+    var S = P.S, limite = dias ? Date.now() - dias * 864e5 : 0, out = [], contPasta = {};
+    var ordem = (S.serv || []).slice().sort(function (a, b) { return String(a.criado_em).localeCompare(String(b.criado_em)) || String(a.id).localeCompare(String(b.id)); });
+    ordem.forEach(function (s) {
       if (s.status !== "concluido") return;
       var d = dataExec(s, S.rel || []); if (d.getTime() < limite) return;
       var o = P.porId(S.obras, s.obra_id) || {}, pasta = nomePasta(s, o, d);
       var rels = (S.rel || []).filter(function (x) { return x.servico_id === s.id; }).sort(function (a, b) { return String(a.criado_em).localeCompare(String(b.criado_em)); });
-      var cont = { antes: 0, servico: 0, orcamento: 0 };
+      var cont = contPasta[pasta] = contPasta[pasta] || { antes: 0, servico: 0, orcamento: 0 };
       var add = function (lista, tipo) {
         (lista || []).forEach(function (cam) {
           var m = String(cam).match(/\.([a-z0-9]{3,4})$/i), ext = m ? m[1].toLowerCase() : "jpg"; cont[tipo]++;
-          out.push({ caminho: cam, pasta: pasta, arquivo: tipo + "-" + (cont[tipo] < 10 ? "0" : "") + cont[tipo] + "." + ext });
+          var id = String(cam).replace(/\.[a-z0-9]{3,4}$/i, "").replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase();
+          out.push({ caminho: cam, pasta: pasta, id: id, arquivo: tipo + "-" + (cont[tipo] < 10 ? "0" : "") + cont[tipo] + "-" + id + "." + ext });
         });
       };
       rels.forEach(function (x) { if (x.orcamento) { add(x.fotos_antes, "orcamento"); add(x.fotos, "orcamento"); } else { add(x.fotos_antes, "antes"); add(x.fotos, "servico"); } });
     });
     return out;
   }
-  function existe(dir, nome) { return dir.getFileHandle(nome).then(function () { return true; }, function () { return false; }); }
+  // a foto já está na pasta? (procura pelo código curto dela no nome, mesmo que o número da sequência tenha mudado)
+  function existe(dir, t) {
+    var marca = "-" + t.id + ".";
+    return (async function () { try { for await (var e of dir.values()) { if (e.kind === "file" && e.name.indexOf(marca) >= 0) return true; } } catch (err) { /* sem listagem */ } return false; })();
+  }
   function salvar(raiz, lote, feito, prog) {
     // links assinados de 50 em 50
     var n = 0, ok = 0, falhas = 0;
@@ -73,7 +79,7 @@
               n++; if (prog) prog(n, lote.length);
               if (!us[t.caminho]) { falhas++; return null; }
               return raiz.getDirectoryHandle(t.pasta, { create: true }).then(function (dir) {
-                return existe(dir, t.arquivo).then(function (ja) {
+                return existe(dir, t).then(function (ja) {
                   if (ja) { feito[t.caminho] = 1; return null; }
                   return fetch(us[t.caminho]).then(function (rs) { if (!rs.ok) throw new Error("HTTP " + rs.status); return rs.blob(); }).then(function (b) {
                     return dir.getFileHandle(t.arquivo, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(b).then(function () { return w.close(); }); });
