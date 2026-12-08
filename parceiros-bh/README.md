@@ -15,6 +15,15 @@ Sem nada da AGE: dados, banco, CNPJ, suporte GEDia e links ficam fora (o `gerar.
 4. Publique a pasta (GitHub Pages/Netlify/Cloudflare Pages, um site por parceiro).
 5. Parceiro abre o link, instala no celular, e preenche “Dados da empresa”.
 
+## Vários parceiros de uma vez
+Em vez de um arquivo por parceiro, use uma lista só:
+1. Copie `parceiros.exemplo.json` para `parceiros.json` (este arquivo não vai para o GitHub) e preencha um item por prestador.
+2. Rode `node parceiros-bh/gerar-todos.mjs`.
+3. Quem já mandou a URL e a chave pública do Supabase é gerado em `parceiros-bh/dist/<slug>/`. Quem ainda não mandou aparece em "Faltam dados": preencha e rode de novo (os já gerados são refeitos sem problema).
+
+## Acompanhar os parceiros no app
+No **Suporte** (botão 🛟 do painel da AGE), a aba **🏪 Parceiros BH** reúne só os prestadores do BH: lista de **interessados** com data de retorno, mensagem de apresentação (instalação R$ 300,00 + R$ 200,00 por mês) e os parceiros já fechados. A aba Clientes mostra por padrão só os do GEDia.
+
 Atualização: gere de novo e republique (o cache do app é por parceiro).
 
 ## Fase 2 — emissão real de NFS-e (não iniciada)

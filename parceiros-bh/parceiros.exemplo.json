@@ -1,0 +1,20 @@
+[
+  {
+    "slug": "eletrica-silva",
+    "empresa": { "nome": "Elétrica Silva", "documento": "CNPJ 00.000.000/0001-00", "inscricoes": "", "telefone": "(31) 90000-0000", "email": "contato@exemplo.com.br", "endereco": "Rua Exemplo, 100 - Bairro", "cidade": "Belo Horizonte - MG, 30000-000" },
+    "identidade": { "cnpj": "00000000000100", "nomes": ["ELETRICA SILVA"], "palavras": [] },
+    "banco": "Banco · agência 0000 · conta 00000-0",
+    "supabase": { "url": "", "anonKey": "" },
+    "chamadosDesde": "",
+    "abas": []
+  },
+  {
+    "slug": "outro-prestador",
+    "empresa": { "nome": "Outro Prestador", "documento": "CNPJ 11.111.111/0001-11", "inscricoes": "", "telefone": "", "email": "", "endereco": "", "cidade": "" },
+    "identidade": { "cnpj": "11111111000111", "nomes": ["OUTRO PRESTADOR"], "palavras": [] },
+    "banco": "",
+    "supabase": { "url": "", "anonKey": "" },
+    "chamadosDesde": "",
+    "abas": []
+  }
+]

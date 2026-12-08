@@ -7,8 +7,8 @@
   // nome da Edge Function de cobrança como foi publicada no Supabase da AGE (o código dela é o gedia-funcoes/gedia-cobrar.ts)
   var FN_COBRAR = "dynamic-endpoint";
   var app = $("#app"), sb = null;
-  var D = { cli: [], cob: [], cha: [], ind: [], ctr: [] };
-  var F = { cliProd: "", cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos", ctrSt: "assinado", ctrCli: "" };
+  var D = { cli: [], cob: [], cha: [], ind: [], ctr: [], leads: [], leadsExiste: false };
+  var F = { cliProd: "gedia", cliSt: "ativos", cliBusca: "", cobSt: "receber", cobMes: "", chaSt: "abertos", ctrSt: "assinado", ctrCli: "" };
 
   // Módulos que o dono pode liberar a cada cliente (Hoje, Dados da empresa e Lixeira são fixos). Mantenha igual ao ABAS do GEDia.
   var MODS = [["agenda", "📅 Agenda"], ["clientes", "👥 Clientes"], ["caixaserv", "📊 Caixa da empresa"], ["estoque", "📦 Estoque"], ["pedidos", "📋 Pedidos"], ["calculadora", "🧮 Calculadora"],
@@ -81,12 +81,16 @@
       q(sb.from("gedia_cobrancas").select("*").order("vencimento", { ascending: false }).limit(3000)).catch(function () { return []; }),
       q(sb.from("gedia_chamados").select("*").order("aberto_em", { ascending: false }).limit(2000)).catch(function () { return []; }),
       q(sb.from("gedia_indicacoes").select("*").order("criado_em", { ascending: false }).limit(1000)).catch(function () { D.semInd = true; return []; }),
-      q(sb.from("gedia_contratos").select("*").order("gerado_em", { ascending: false }).limit(2000)).catch(function () { D.semCtr = true; return []; })
-    ]).then(function (r) { D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; D.ind = r[3]; D.ctr = r[4]; });
+      q(sb.from("gedia_contratos").select("*").order("gerado_em", { ascending: false }).limit(2000)).catch(function () { D.semCtr = true; return []; }),
+      q(sb.from("app_config").select("*").eq("chave", CH_LEADS)).catch(function () { return []; })
+    ]).then(function (r) {
+      D.cli = r[0]; D.cob = r[1]; D.cha = r[2]; D.ind = r[3]; D.ctr = r[4];
+      var c = r[5] && r[5][0]; D.leadsExiste = !!c; D.leads = c && c.valor && Array.isArray(c.valor.itens) ? c.valor.itens : [];
+    });
   }
 
   // ---------- estrutura ----------
-  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"], ["indicacoes", "🎁 Indicações"], ["contratos", "📜 Contratos"]];
+  var ABAS = [["resumo", "📊 Resumo"], ["clientes", "👥 Clientes"], ["bh", "🏪 Parceiros BH"], ["cobrancas", "💳 Cobranças"], ["chamados", "🛟 Chamados"], ["indicacoes", "🎁 Indicações"], ["contratos", "📜 Contratos"]];
   function montar() {
     app.innerHTML = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Suporte ' + PRODUTO + ' · SuperMec-BH</div><div class="sub">Gestão dos clientes do GEDia e dos Parceiros SuperMec-BH</div></div>' +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="index.html" id="b-painel">↩ Painel AGE</a>' +
@@ -101,17 +105,127 @@
   function rota() {
     var h = location.hash.slice(1) || "resumo";
     if (!ABAS.some(function (a) { return a[0] === h; })) h = "resumo";
-    var aberto = D.cha.filter(function (c) { return c.status !== "resolvido"; }).length, atr = D.cob.filter(atrasada).length, novosLeads = D.ind.filter(function (l) { return l.status === "lead"; }).length;
+    var aberto = D.cha.filter(function (c) { return c.status !== "resolvido"; }).length, atr = D.cob.filter(atrasada).length, novosLeads = D.ind.filter(function (l) { return l.status === "lead"; }).length, retBH = D.leads.filter(function (l) { return leadAberto(l) && l.retorno && l.retorno <= hoje(); }).length;
     $("#abas").innerHTML = ABAS.map(function (a) {
       return '<a href="#' + a[0] + '" class="' + (a[0] === h ? "ativa" : "") + '">' + a[1] +
         (a[0] === "chamados" && aberto ? '<span class="cont">' + aberto + "</span>" : "") +
         (a[0] === "cobrancas" && atr ? '<span class="cont">' + atr + "</span>" : "") +
-        (a[0] === "indicacoes" && novosLeads ? '<span class="cont">' + novosLeads + "</span>" : "") + "</a>";
+        (a[0] === "indicacoes" && novosLeads ? '<span class="cont">' + novosLeads + "</span>" : "") +
+        (a[0] === "bh" && retBH ? '<span class="cont" title="Interessados para retornar hoje ou atrasados">' + retBH + "</span>" : "") + "</a>";
     }).join("");
     var c = $("#conteudo");
     c.innerHTML = D.sem ? '<div class="aviso erro">As tabelas do Suporte ainda não existem. No Supabase: SQL Editor → cole o conteúdo do arquivo <b>suporte-gedia.sql</b> → Run. Depois toque em ↻.</div>' : "";
     var d = document.createElement("div"); c.appendChild(d);
-    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados, indicacoes: vIndicacoes, contratos: vContratos })[h](d);
+    ({ resumo: vResumo, clientes: vClientes, cobrancas: vCobrancas, chamados: vChamados, indicacoes: vIndicacoes, contratos: vContratos, bh: vBH })[h](d);
+  }
+
+  // ---------- 🏪 PARCEIROS BH: interessados (antes de virar cliente) e parceiros ativos, separados dos clientes do GEDia ----------
+  var CH_LEADS = "bh_interessados";           // guardado em app_config do banco da AGE (não precisa de SQL)
+  var PRECO_MENSAL = 200, PRECO_SETUP = 300;  // valores combinados para os parceiros do BH
+  var ST_LEAD = { interessado: "Interessado", negociando: "Negociando", fechado: "Virou parceiro", descartado: "Sem interesse" };
+  var COR_LEAD = { interessado: "atencao", negociando: "atencao", fechado: "bom", descartado: "" };
+  function leadAberto(l) { return l.status === "interessado" || l.status === "negociando"; }
+  function gravarLeads() {
+    try { localStorage.setItem("age_bh_interessados", JSON.stringify(D.leads)); } catch (e) { /* sem armazenamento */ }
+    var d = { valor: { itens: D.leads }, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(D.leadsExiste ? sb.from("app_config").update(d).eq("chave", CH_LEADS) : sb.from("app_config").insert(Object.assign({ chave: CH_LEADS }, d)))
+      .then(function (r) { if (r && r.error) throw r.error; D.leadsExiste = true; });
+  }
+  function foneZap(t) { var d = String(t || "").replace(/\D/g, ""); if (!d) return ""; return "https://wa.me/" + (d.length <= 11 ? "55" + d : d); }
+  function msgBH(nome, tipo) {
+    var n = (nome || "").split(" ")[0] || "tudo bem", din = function (v) { return A.dinheiro(v); };
+    if (tipo === "retorno") return "Olá, " + n + "! Tudo bem? Passando para saber se você conseguiu ver o app dos prestadores dos Supermercados BH que te apresentei. Posso te mostrar rapidinho como funciona? Instalação " + din(PRECO_SETUP) + " (uma vez) e " + din(PRECO_MENSAL) + " por mês.";
+    return "Olá, " + n + "! Aqui é da AGE Elétrica e Pintura. Montei um app para nós, prestadores dos Supermercados BH, controlarmos os chamados sem planilha nem papel:\n" +
+      "• Importa os chamados do portal do BH (é só colar a lista ou enviar o PDF)\n• Avisos de pagamento e pedidos de nota do BH num lugar só\n• Fotos dos serviços organizadas por loja, chamado e data\n" +
+      "• Agenda, rotas, lojas e ponto da equipe\n• Faturamento, notas e mensagem pronta para o seu contador\n\n" +
+      "Os dados ficam só no seu app (banco próprio): nada se mistura com outro prestador.\n\nValores: " + din(PRECO_SETUP) + " de instalação (uma vez) + " + din(PRECO_MENSAL) + " por mês.\nPosso te mostrar? É só me responder.";
+  }
+  function janelaMsg(nome, zapNum) {
+    var ms = [["Apresentação", msgBH(nome, "apresentacao")], ["Retorno (lembrar)", msgBH(nome, "retorno")]];
+    var j = A.janela('<select id="bm-ms">' + ms.map(function (m, i) { return '<option value="' + i + '">' + esc(m[0]) + "</option>"; }).join("") + '</select><textarea id="bm-t" rows="12"></textarea>' +
+      '<div class="acoes"><button id="bm-c">📋 Copiar</button><a class="botao zap" id="bm-z" target="_blank" rel="noopener">📲 WhatsApp</a></div>', { titulo: "💬 Mensagem para o prestador do BH", larga: true });
+    var el = j.el;
+    function mostrar() {
+      var t = ms[Number($("#bm-ms", el).value)][1]; $("#bm-t", el).value = t;
+      var base = foneZap(zapNum); $("#bm-z", el).href = (base || "https://wa.me/") + "?text=" + encodeURIComponent($("#bm-t", el).value);
+    }
+    $("#bm-ms", el).onchange = mostrar; $("#bm-t", el).oninput = function () { var base = foneZap(zapNum); $("#bm-z", el).href = (base || "https://wa.me/") + "?text=" + encodeURIComponent(this.value); };
+    $("#bm-c", el).onclick = function () { copiar($("#bm-t", el).value); };
+    mostrar();
+  }
+  function linhaLead(l) {
+    var r = l.retorno, d = r ? A.dataSimples(r) : "", cls = !r ? "" : r < hoje() ? "critico" : r === hoje() ? "atencao" : "bom";
+    return '<div class="cartao clic" data-lead="' + l.id + '"><div class="linha"><b>' + esc(l.empresa || l.nome) + '</b> <span class="selo ' + COR_LEAD[l.status] + '">' + ST_LEAD[l.status] + "</span>" +
+      '<span class="dir">' + (r ? '<span class="selo ' + cls + '">' + (r < hoje() ? "🔴 retornar (atrasado " + d + ")" : r === hoje() ? "🟠 retornar HOJE" : "📅 retornar " + d) + "</span>" : '<span class="mudo peq">sem data de retorno</span>') + "</span></div>" +
+      '<div class="mudo peq">' + esc([l.empresa ? l.nome : "", l.whatsapp, l.servico].filter(Boolean).join(" · ")) + (l.obs ? " — " + esc(String(l.obs).slice(0, 100)) : "") + "</div></div>";
+  }
+  function vBH(c) {
+    var abertos = D.leads.filter(leadAberto).sort(function (a, b) { return String(a.retorno || "9999").localeCompare(String(b.retorno || "9999")); });
+    var arquivados = D.leads.filter(function (l) { return !leadAberto(l); });
+    var parceiros = D.cli.filter(function (x) { return x.produto === "supermec" && x.status !== "cancelado"; });
+    var hojeRet = abertos.filter(function (l) { return l.retorno && l.retorno <= hoje(); }).length, mens = parceiros.filter(function (x) { return x.status === "ativo"; }).reduce(function (t, x) { return t + (Number(x.mensalidade) || 0); }, 0);
+    c.innerHTML = '<div class="cab-secao"><h2>🏪 Parceiros BH</h2><span><button class="prim" id="bh-novo">➕ Novo interessado</button> <button id="bh-msg">💬 Mensagem de apresentação</button></span></div>' +
+      '<p class="mudo peq">Todos os prestadores do BH num lugar só, separados dos clientes do GEDia. Instalação ' + A.dinheiro(PRECO_SETUP) + " + " + A.dinheiro(PRECO_MENSAL) + " por mês.</p>" +
+      '<div class="grade">' + kpi("Interessados", abertos.length, "") + kpi("Retornar hoje ou atrasados", hojeRet, hojeRet ? "critico" : "") + kpi("Parceiros", parceiros.length, "") + kpi("Mensalidade dos ativos", A.dinheiro(mens), "bom") + "</div>" +
+      '<h3>📞 Interessados (para retornar)</h3>' + (abertos.length ? abertos.map(linhaLead).join("") : '<p class="mudo">Nenhum interessado em aberto. Toque em ➕ Novo interessado para anotar quem você abordar.</p>') +
+      '<div class="cab-secao"><h3 style="margin:14px 0 4px">🏪 Parceiros</h3><button id="bh-novop">➕ Novo parceiro (já fechou)</button></div>' +
+      (parceiros.length ? parceiros.map(function (x) {
+        var ab = D.cha.filter(function (h) { return h.cliente_id === x.id && h.status !== "resolvido"; }).length, atr = D.cob.filter(function (h) { return h.cliente_id === x.id && atrasada(h); }).length;
+        var feitos = CHECK.filter(function (k) { return (x.checklist || {})[k[0]]; }).length;
+        return '<div class="cartao clic" data-cli="' + x.id + '"><div class="linha"><b>' + esc(x.nome) + '</b> <span class="selo ' + COR_CLI[x.status] + '">' + STATUS_CLI[x.status] + '</span><span class="dir mudo peq">' + (x.mensalidade ? A.dinheiro(x.mensalidade) + "/mês" : "") + "</span></div>" +
+          '<div class="mudo peq">' + esc([x.responsavel, x.whatsapp || x.telefone, x.email].filter(Boolean).join(" · ")) + '</div><div class="peq">' + (x.status === "implantacao" ? "Implantação: " + feitos + "/" + CHECK.length + " · " : "") +
+          (ab ? '<span class="selo atencao">' + ab + " chamado(s)</span> " : "") + (atr ? '<span class="selo critico">' + atr + " atrasada(s)</span>" : "") + "</div></div>";
+      }).join("") : '<p class="mudo">Nenhum parceiro ainda. Quando um interessado fechar, toque nele e em “✅ Virou parceiro”.</p>') +
+      (arquivados.length ? '<details style="margin-top:12px"><summary class="mudo">Arquivados (' + arquivados.length + ")</summary>" + arquivados.map(linhaLead).join("") + "</details>" : "");
+    $("#bh-novo", c).onclick = function () { editarLead(null); };
+    $("#bh-msg", c).onclick = function () { janelaMsg("", ""); };
+    $("#bh-novop", c).onclick = function () { editarCliente(null, { produto: "supermec", mensalidade: PRECO_MENSAL, taxa_setup: PRECO_SETUP }); };
+    $$("[data-lead]", c).forEach(function (el) { el.onclick = function () { editarLead(porId(D.leads, el.dataset.lead)); }; });
+    $$("[data-cli]", c).forEach(function (el) { el.onclick = function () { editarCliente(porId(D.cli, el.dataset.cli)); }; });
+  }
+  function editarLead(l) {
+    var novo = !l; l = l || { id: A.uuid(), status: "interessado", retorno: "", criado_em: new Date().toISOString() };
+    var j = A.janela('<label for="el-emp">Empresa do prestador</label><input id="el-emp" maxlength="160" placeholder="Ex.: Elétrica Silva">' +
+      '<div class="grade"><div><label for="el-nome">Contato (nome) *</label><input id="el-nome" maxlength="160"></div><div><label for="el-zap">WhatsApp</label><input id="el-zap" type="tel" maxlength="40"></div></div>' +
+      '<label for="el-serv">O que ele faz</label><input id="el-serv" maxlength="160" placeholder="Ex.: elétrica, hidráulica, refrigeração">' +
+      '<div class="grade"><div><label for="el-st">Situação</label><select id="el-st">' + Object.keys(ST_LEAD).map(function (k) { return '<option value="' + k + '">' + ST_LEAD[k] + "</option>"; }).join("") + '</select></div><div><label for="el-ret">Data para retornar</label><input id="el-ret" type="date"></div></div>' +
+      '<label for="el-obs">Anotações</label><textarea id="el-obs" rows="3" maxlength="1000" placeholder="Ex.: pediu para ver na semana que vem; tem 3 lojas no contrato"></textarea>' +
+      '<div class="acoes"><button class="prim" id="el-salvar">💾 Salvar</button><button id="el-msg">💬 Mensagem</button>' + (novo ? "" : '<button id="el-virou">✅ Virou parceiro</button><button class="perigo dir" id="el-apagar">🗑 Apagar</button>') + "</div>",
+      { titulo: novo ? "➕ Novo interessado" : "📞 " + (l.empresa || l.nome), larga: true, semRascunho: true });
+    var el = j.el;
+    $("#el-emp", el).value = l.empresa || ""; $("#el-nome", el).value = l.nome || ""; $("#el-zap", el).value = l.whatsapp || ""; $("#el-serv", el).value = l.servico || "";
+    $("#el-st", el).value = l.status; $("#el-ret", el).value = l.retorno || ""; $("#el-obs", el).value = l.obs || "";
+    function ler() {
+      l.empresa = $("#el-emp", el).value.trim(); l.nome = $("#el-nome", el).value.trim(); l.whatsapp = $("#el-zap", el).value.trim(); l.servico = $("#el-serv", el).value.trim();
+      l.status = $("#el-st", el).value; l.retorno = $("#el-ret", el).value; l.obs = $("#el-obs", el).value.trim();
+    }
+    function guardar() {
+      ler(); if (!l.nome && !l.empresa) { A.avisar("Escreva o nome do contato ou da empresa.", "erro"); return null; }
+      if (!l.nome) l.nome = l.empresa;
+      var i = D.leads.findIndex(function (x) { return x.id === l.id; }); if (i >= 0) D.leads[i] = l; else D.leads.unshift(l);
+      return gravarLeads();
+    }
+    $("#el-salvar", el).onclick = function () {
+      var p = guardar(); if (!p) return; var b = this; A.ocupado(b, true, "Salvando...");
+      p.then(function () { j.fechar(); A.avisar("Salvo", "ok"); rota(); }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    };
+    $("#el-msg", el).onclick = function () { ler(); janelaMsg(l.nome, l.whatsapp); };
+    if (!novo) {
+      $("#el-apagar", el).onclick = function () {
+        if (!A.confirmar("Apagar este interessado?")) return;
+        D.leads = D.leads.filter(function (x) { return x.id !== l.id; });
+        gravarLeads().then(function () { j.fechar(); A.avisar("Apagado", "ok"); rota(); }).catch(falhou);
+      };
+      $("#el-virou", el).onclick = function () {   // cria o parceiro (produto SuperMec-BH, com os valores combinados) e marca o interessado como fechado
+        ler(); if (!A.confirmar("Criar " + (l.empresa || l.nome) + " como parceiro do BH (instalação " + A.dinheiro(PRECO_SETUP) + " + " + A.dinheiro(PRECO_MENSAL) + "/mês)?")) return;
+        var b = this; A.ocupado(b, true, "Criando...");
+        q(sb.from("gedia_clientes").insert({ nome: l.empresa || l.nome, responsavel: l.nome, whatsapp: nulo(l.whatsapp), ramo: nulo(l.servico), origem: "Interessado (Parceiros BH)", produto: "supermec",
+          mensalidade: PRECO_MENSAL, taxa_setup: PRECO_SETUP, status: "implantacao", entrada: hoje(), checklist: {}, obs: nulo(l.obs) }).select().single()).then(function (n) {
+          D.cli.push(n); D.cli.sort(function (a, b2) { return String(a.nome).localeCompare(String(b2.nome), "pt-BR"); });
+          l.status = "fechado"; l.cliente_id = n.id; return gravarLeads();
+        }).then(function () { j.fechar(); A.avisar("Parceiro criado. Siga a lista de implantação na ficha dele.", "ok"); rota(); }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    }
   }
 
   // ---------- indicações ----------
@@ -324,8 +438,8 @@
     ];
   }
 
-  function editarCliente(x) {
-    var novo = !x; x = x || { status: "implantacao", checklist: {}, entrada: hoje() };
+  function editarCliente(x, pre) {
+    var novo = !x; x = x || Object.assign({ status: "implantacao", checklist: {}, entrada: hoje() }, pre || {});
     var ck = JSON.parse(JSON.stringify(x.checklist || {}));
     var ms = novo ? [] : msgs(x);
     var j = A.janela(
@@ -569,7 +683,7 @@
   function linhaCha(h) {
     return '<div class="cartao clic" data-cha="' + h.id + '"><div class="linha"><b>' + esc(h.titulo) + '</b> <span class="selo ' + COR_CHA[h.status] + '">' + STATUS_CHA[h.status] + "</span>" +
       (h.prioridade === "alta" ? ' <span class="selo critico">Alta</span>' : "") + '<span class="dir mudo peq">' + (h.aberto_em ? A.dataSimples(h.aberto_em.slice(0, 10)) : "") + "</span></div>" +
-      '<div class="mudo peq">' + esc(cliNome(h.cliente_id)) + (h.descricao ? " · " + esc(h.descricao.slice(0, 90)) : "") + "</div></div>";
+      '<div class="mudo peq">' + esc(cliNome(h.cliente_id)) + (porId(D.cli, h.cliente_id) && porId(D.cli, h.cliente_id).produto === "supermec" ? " · 🏪 SuperMec-BH" : "") + (h.descricao ? " · " + esc(h.descricao.slice(0, 90)) : "") + "</div></div>";
   }
   function vChamados(c) {
     var lista = D.cha.filter(function (h) { return F.chaSt === "todos" || (F.chaSt === "abertos" ? h.status !== "resolvido" : h.status === "resolvido"); });
