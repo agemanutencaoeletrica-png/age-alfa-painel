@@ -7,7 +7,7 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$;
   var P = null, ocupado = false;
-  var LOCAL_FEITOS = "age_pasta_feitos", LOCAL_CFG = "age_pasta_cfg";
+  var LOCAL_FEITOS = "age_pasta_feitos", LOCAL_CFG = "age_pasta_cfg", LOCAL_HASH = "age_pasta_hash";
 
   function suportado() { return !!window.showDirectoryPicker && !!window.indexedDB; }
   // ---------- lembrar a pasta (IndexedDB guarda o "atalho" da pasta) ----------
@@ -24,6 +24,15 @@
   function gravarCfg(o) { try { localStorage.setItem(LOCAL_CFG, JSON.stringify(o)); } catch (e) { /* sem armazenamento */ } }
   function feitos() { try { return JSON.parse(localStorage.getItem(LOCAL_FEITOS) || "{}") || {}; } catch (e) { return {}; } }
   function gravarFeitos(f) { try { localStorage.setItem(LOCAL_FEITOS, JSON.stringify(f)); } catch (e) { /* sem armazenamento */ } }
+  // impressão digital da foto (SHA-256): a mesma foto lançada em dois chamados do mesmo serviço vai uma vez só para a pasta
+  function hashes() { try { return JSON.parse(localStorage.getItem(LOCAL_HASH) || "{}") || {}; } catch (e) { return {}; } }
+  function gravarHashes(h) { try { localStorage.setItem(LOCAL_HASH, JSON.stringify(h)); } catch (e) { /* sem armazenamento */ } }
+  function impressao(blob) {
+    if (!window.crypto || !crypto.subtle) return Promise.resolve("");
+    return blob.arrayBuffer().then(function (b) { return crypto.subtle.digest("SHA-256", b); }).then(function (d) {
+      return Array.prototype.map.call(new Uint8Array(d), function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+    }).catch(function () { return ""; });
+  }
   function permissao(h, pedir) {
     var op = { mode: "readwrite" };
     return Promise.resolve(h.queryPermission(op)).then(function (p) { return p === "granted" || !pedir ? p : h.requestPermission(op); });
@@ -67,6 +76,7 @@
     return (async function () { try { for await (var e of dir.values()) { if (e.kind === "file" && e.name.indexOf(marca) >= 0) return true; } } catch (err) { /* sem listagem */ } return false; })();
   }
   function salvar(raiz, lote, feito, prog) {
+    var hs = hashes();
     // links assinados de 50 em 50
     var n = 0, ok = 0, falhas = 0;
     var blocos = []; for (var i = 0; i < lote.length; i += 50) blocos.push(lote.slice(i, i + 50));
@@ -82,15 +92,19 @@
                 return existe(dir, t).then(function (ja) {
                   if (ja) { feito[t.caminho] = 1; return null; }
                   return fetch(us[t.caminho]).then(function (rs) { if (!rs.ok) throw new Error("HTTP " + rs.status); return rs.blob(); }).then(function (b) {
-                    return dir.getFileHandle(t.arquivo, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(b).then(function () { return w.close(); }); });
-                  }).then(function () { feito[t.caminho] = 1; ok++; });
+                    return impressao(b).then(function (hx) {
+                      var chave = hx ? t.pasta + "|" + hx : "";
+                      if (chave && hs[chave]) { feito[t.caminho] = 1; return "repetida"; }   // mesma foto já está nesta pasta
+                      return dir.getFileHandle(t.arquivo, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(b).then(function () { return w.close(); }); }).then(function () { if (chave) hs[chave] = 1; return "gravada"; });
+                    });
+                  }).then(function (res) { if (res === "gravada") { feito[t.caminho] = 1; ok++; } });
                 });
               }).catch(function () { falhas++; });
             });
           }, Promise.resolve());
         });
       });
-    }, Promise.resolve()).then(function () { return { ok: ok, falhas: falhas }; });
+    }, Promise.resolve()).then(function () { gravarHashes(hs); return { ok: ok, falhas: falhas }; });
   }
   // salva o que ainda não foi salvo; devolve { ok, falhas, total }
   function sincronizar(h, prog) {
@@ -138,8 +152,8 @@
         st(r.ocupado ? "Já está salvando, aguarde." : !r.total ? "✅ Tudo em dia: nenhuma foto nova para salvar." : "✅ " + r.ok + " foto(s) salva(s)" + (r.falhas ? " · ⚠️ " + r.falhas + " não salvas (tente de novo)" : "") + ".");
       }).catch(function (e) { A.ocupado(b, false); st('<span style="color:var(--critico)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"); });
     };
-    $("#pf-refazer", el).onclick = function () { if (!A.confirmar("Salvar de novo todas as fotos do período? (as que já existem na pasta não são repetidas)")) return; gravarFeitos({}); st("Pronto: toque em Salvar agora."); };
-    $("#pf-desligar", el).onclick = function () { if (!A.confirmar("Desligar? As fotos já salvas ficam na pasta.")) return; gravarFeitos({}); gravarPasta(null).then(function () { j.fechar(); A.avisar("Desligado"); }); };
+    $("#pf-refazer", el).onclick = function () { if (!A.confirmar("Salvar de novo todas as fotos do período? (as que já existem na pasta não são repetidas)")) return; gravarFeitos({}); gravarHashes({}); st("Pronto: toque em Salvar agora."); };
+    $("#pf-desligar", el).onclick = function () { if (!A.confirmar("Desligar? As fotos já salvas ficam na pasta.")) return; gravarFeitos({}); gravarHashes({}); gravarPasta(null).then(function () { j.fechar(); A.avisar("Desligado"); }); };
   }
   // ao abrir o painel: se a pasta já está liberada, salva as fotos novas em silêncio
   function auto(ctx) {
