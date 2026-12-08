@@ -983,7 +983,7 @@
           return '<h4 style="margin:12px 0 4px">' + esc(g) + "</h4>" + cfItens.filter(function (i) { return i.g === g; }).map(function (i) {
             var st = CF_ST[i.s] || CF_ST.pendente;
             return '<div class="cartao clic" data-cf="' + i.id + '" style="cursor:pointer;margin:6px 0"><div class="linha"><b>' + esc(i.t) + '</b><span class="selo ' + st[1] + ' dir">' + st[0] + "</span></div>" +
-              (i.v ? '<div class="peq">' + esc(i.v) + "</div>" : "") + (i.o ? '<div class="peq mudo">' + esc(i.o) + "</div>" : "") + "</div>";
+              (i.v ? '<div class="peq">' + esc(i.v) + "</div>" : "") + (i.o ? '<div class="peq mudo">' + esc(i.o) + "</div>" : "") + ((i.a || []).length ? '<div class="peq">📎 ' + (i.a || []).length + " arquivo(s) anexado(s)</div>" : "") + "</div>";
           }).join("");
         }).join("") + "</details>";
       $$("[data-cf]", box).forEach(function (d) { d.onclick = function () { cfEditar(box, d.dataset.cf); }; });
@@ -995,8 +995,42 @@
     var j = A.janela('<label for="cf-s">Situação</label><select id="cf-s"><option value="ok">✔ Certo</option><option value="corrigir">✎ Corrigir</option><option value="pendente">⏳ Pendente</option></select>' +
       '<label for="cf-v">Valor no portal</label><input id="cf-v" maxlength="300">' +
       '<label for="cf-o">Observação</label><textarea id="cf-o" rows="4" maxlength="600"></textarea>' +
-      '<div class="acoes"><button class="prim" id="cf-salvar">Salvar</button></div>', { titulo: it.t });
+      '<label>Documentos anexados</label><div id="cf-arqs"></div><input type="file" id="cf-arq" multiple accept="image/*,application/pdf,.pdf" class="oculto">' +
+      '<div class="acoes"><button id="cf-anexar">📎 Anexar documento</button><button class="prim" id="cf-salvar">Salvar</button></div><div id="cf-msg" class="peq mudo"></div>', { titulo: it.t });
     var el = j.el;
+    it.a = it.a || [];
+    function listaArq() {
+      $("#cf-arqs", el).innerHTML = it.a.length ? it.a.map(function (x, k) {
+        return '<div class="linha" style="gap:8px"><span class="peq">📄 ' + esc(x.n) + '</span><button class="dir" data-ab="' + k + '">Abrir</button><button class="perigo" data-rm="' + k + '">Remover</button></div>';
+      }).join("") : '<div class="peq mudo">Nenhum arquivo anexado.</div>';
+      $$("[data-ab]", el).forEach(function (b) { b.onclick = function () {
+        var x = it.a[Number(b.dataset.ab)], w = window.open("", "_blank");
+        P.q(P.sb.storage.from("fotos").createSignedUrls([x.c], 600)).then(function (l) { var u = l && l[0] && l[0].signedUrl; if (w) { if (u) w.location = u; else w.close(); } if (!u) A.avisar("Arquivo não encontrado.", "erro"); })
+          .catch(function (e) { if (w) w.close(); P.falhou(e); });
+      }; });
+      $$("[data-rm]", el).forEach(function (b) { b.onclick = function () {
+        var x = it.a[Number(b.dataset.rm)];
+        if (!A.confirmar("Remover " + x.n + "?")) return;
+        it.a.splice(Number(b.dataset.rm), 1);
+        cfSalvar().then(function () { P.q(P.sb.storage.from("fotos").remove([x.c])).catch(function () { /* fica órfão */ }); listaArq(); cadForn(box); }).catch(P.falhou);
+      }; });
+    }
+    listaArq();
+    $("#cf-anexar", el).onclick = function () { $("#cf-arq", el).click(); };
+    $("#cf-arq", el).onchange = function () {
+      var fs = Array.prototype.slice.call(this.files || []); this.value = "";
+      if (!fs.length) return;
+      var msg = $("#cf-msg", el); msg.textContent = "Enviando...";
+      fs.reduce(function (pr, f) {
+        var ext = (String(f.name).match(/\.([A-Za-z0-9]{2,5})$/) || [0, "pdf"])[1].toLowerCase(), cam = "admin/cadastro-caixa/" + it.id + "-" + A.uuid() + "." + ext;
+        return pr.then(function () { return P.q(P.sb.storage.from("fotos").upload(cam, f, { contentType: f.type || (ext === "pdf" ? "application/pdf" : "application/octet-stream") })); })
+          .then(function () { it.a.push({ n: f.name, c: cam }); });
+      }, Promise.resolve()).then(function () {
+        if (it.s === "pendente") { it.s = "ok"; $("#cf-s", el).value = "ok"; }
+        return cfSalvar();
+      }).then(function () { msg.textContent = fs.length + " arquivo(s) anexado(s)."; listaArq(); cadForn(box); })
+        .catch(function (e) { msg.textContent = ""; cfSalvar().catch(function () {}); listaArq(); P.falhou(e); });
+    };
     $("#cf-s", el).value = it.s; $("#cf-v", el).value = it.v || ""; $("#cf-o", el).value = it.o || "";
     $("#cf-salvar", el).onclick = function () {
       var b = this; A.ocupado(b, true, "Salvando...");
