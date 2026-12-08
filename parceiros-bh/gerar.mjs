@@ -26,7 +26,7 @@ const cfg = JSON.parse(JSON.stringify(caixa.window.AGE_CONFIG));
 Object.assign(cfg, {
   MODO: "parceiro-bh",
   SUPABASE_URL: c.supabase.url, SUPABASE_ANON_KEY: c.supabase.anonKey,
-  ABAS_PERMITIDAS: c.abas && c.abas.length ? c.abas : ["hoje", "agenda", "servicos", "avisosbh", "executados", "arqfotos", "rotas", "lojas", "ponto", "pagamentos", "compras", "orclojas", "faturamento", "caixaserv", "ficha", "impostos", "prospeccao", "veiculos", "relatorios", "clientes", "orcamentos", "propostas", "contratos", "precos", "calculadora", "custos", "socios", "ferramentas", "empresa", "docs", "equipe", "lixeira"],
+  ABAS_PERMITIDAS: c.abas && c.abas.length ? c.abas : ["hoje", "agenda", "avisosbh", "lojas", "servicos", "equipe", "ferramentas", "veiculos", "rotas", "executados", "arqfotos", "relatorios", "ponto", "pagamentos", "clientes", "calculadora", "orcamentos", "propostas", "contratos", "empresa", "docs", "socios", "compras", "impostos", "faturamento", "caixaserv", "lixeira"],
   IDENTIDADE: c.identidade || { cnpj: "", nomes: [], palavras: [] },
   BANCO_PADRAO: c.banco || "",
   CHAMADOS_DESDE: c.chamadosDesde || "",
