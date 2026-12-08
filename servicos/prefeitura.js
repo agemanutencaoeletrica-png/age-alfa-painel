@@ -871,7 +871,7 @@
   // =================================================================
   function verPrefeituras(c) {
     var S = P.S;
-    c.innerHTML = '<div id="cf-card"></div><div class="cab-secao"><h3 style="margin:0">Prefeituras / órgãos</h3><button class="prim dir" id="pf-nova-p">+ Nova prefeitura</button></div>' +
+    c.innerHTML = '<div class="cab-secao"><h3 style="margin:0">Prefeituras / órgãos</h3><button class="prim dir" id="pf-nova-p">+ Nova prefeitura</button></div>' +
       (S.pref.length ? S.pref.map(function (p) {
         var nOS = S.obras.filter(function (o) { return o.prefeitura_id === p.id; }).length, nK = contratosDe(p.id).length;
         return '<div class="cartao clic" data-p="' + p.id + '" style="cursor:pointer' + (p.ativo ? "" : ";opacity:.6") + '"><div class="linha"><h3>🏛️ ' + esc(p.nome) + "</h3>" +
@@ -879,7 +879,6 @@
           '<div class="peq mudo">' + esc([p.cnpj ? "CNPJ " + p.cnpj : "", [p.cidade, p.uf].filter(Boolean).join("/"), p.contato, p.telefone, p.email].filter(Boolean).join(" · ")) + "</div></div>";
       }).join("") : '<div class="cartao vazio">Cadastre as prefeituras (ou outros órgãos públicos) que contratam a AGE.</div>');
     $("#pf-nova-p", c).onclick = function () { editarPrefeitura(null); };
-    cadForn($("#cf-card", c));
     $$("[data-p]", c).forEach(function (d) { d.onclick = function () { editarPrefeitura(d.dataset.p); }; });
   }
 
@@ -1327,5 +1326,5 @@
     };
   }
 
-  window.AGE_PREF = { ver: ver, avisosHoje: avisosHoje, lerPlanilha: lerPlanilha, totalMed: totalMed, totalProposta: totalProposta };
+  window.AGE_PREF = { cadastroCaixa: function (c, ctx) { P = ctx; c.innerHTML = '<div class="cab-secao"><h2>📋 Cadastro Caixa Escolar</h2></div><div id="cf-card"></div>'; cadForn($("#cf-card", c)); }, ver: ver, avisosHoje: avisosHoje, lerPlanilha: lerPlanilha, totalMed: totalMed, totalProposta: totalProposta };
 })();
