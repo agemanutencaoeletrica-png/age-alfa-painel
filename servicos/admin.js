@@ -1989,7 +1989,7 @@
       filtroPonto = { func: "", equipe: "", area: "", de: A.isoLocal(seg), ate: A.isoLocal(hoje) };
     }
     var F = filtroPonto;
-    c.innerHTML = '<div class="cab-secao"><h2>Cartão de ponto</h2><button id="bp-csv">⬇ Planilha (CSV)</button></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>Cartão de ponto</h2><span><button id="bp-aud" title="Ajustes feitos no ponto pelo responsável">📋 Histórico de ajustes</button> <button id="bp-csv">⬇ Planilha (CSV)</button></span></div>' +
       '<div class="filtros"><select id="fp-eq" aria-label="Equipe"><option value="">Todas as equipes</option><option value="eletrica">⚡ Equipe Elétrica</option><option value="pintura">🎨 Equipe Pintura</option></select><select id="fp-func" aria-label="Funcionário"><option value="">Todos os funcionários</option>' +
       S.func.filter(function (f) { return !F.equipe || f.area === F.equipe || f.area === "ambos"; }).map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
       '<select id="fp-area" aria-label="Serviço"><option value="">Serviço: todos</option><option value="eletrica">⚡ Elétrica</option><option value="pintura">🎨 Pintura</option></select>' +
@@ -2002,6 +2002,7 @@
     });
     var dias = [];
     $("#bp-csv").onclick = function () { baixarCsv(dias); };
+    $("#bp-aud").onclick = function () { if (window.AGE_PONTOAUD) window.AGE_PONTOAUD.historico(P, F.func || ""); else A.avisar("Atualize a página (Ctrl+Shift+R).", "erro"); };
 
     function carregar() {
       var l = $("#lista-ponto");
@@ -2059,11 +2060,20 @@
             (d.horas.emAberto ? '<span class="selo atencao">' + (d.dia === hojeIso ? "ainda trabalhando" : "sem saída") + "</span>" : "") +
             (d.semGps ? '<span class="selo critico">' + d.semGps + " sem GPS</span>" : "") +
             (d.horas.emAberto && d.dia !== hojeIso && d.chegada ? '<button class="peq" data-pt-saida="' + esc(d.dia + "|" + d.func) + '">➕ Lançar saída</button>' : "") +
+            '<button class="peq" data-pt-ajustar="' + esc(d.dia + "|" + d.func) + '" title="Conferir e corrigir chegada e saída (fica registrado)">🛠 Ajustar</button>' +
             '<span class="dir forte">' + A.duracao(d.horas.total) + "</span></div>" +
             '<div class="fotos">' + d.pontos.map(function (p) { return htmlFoto(p.foto, A.TIPO_PONTO[p.tipo] + " " + A.hora(p.criado_em)); }).join("") + "</div></div>";
         });
         l.innerHTML = h;
         hidratarFotos(l);
+        // auditoria: corrigir hora, acrescentar ou apagar registro lançado pelo responsável (com motivo e histórico)
+        $$("[data-pt-ajustar]", l).forEach(function (b) {
+          b.onclick = function () {
+            var par = b.dataset.ptAjustar.split("|"), d = dias.filter(function (x) { return x.dia === par[0] && x.func === par[1]; })[0];
+            if (!window.AGE_PONTOAUD) { A.avisar("Atualize a página (Ctrl+Shift+R).", "erro"); return; }
+            window.AGE_PONTOAUD.ajustar(P, par[0], par[1], d ? d.pontos : [], carregar);
+          };
+        });
         // esqueceu de bater a saída: o responsável lança a hora (fica marcado como lançado por você, sem foto)
         $$("[data-pt-saida]", l).forEach(function (b) {
           b.onclick = function () {
