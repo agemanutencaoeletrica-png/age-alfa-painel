@@ -282,6 +282,7 @@
 
   // ---------- fotos (pasta privada; links temporários de 1 hora) ----------
   function htmlFoto(caminho, etiqueta) {
+    if (/^manual\//.test(String(caminho))) return '<span class="selo atencao" title="Registro lançado pelo responsável, sem foto">✍ ' + esc(etiqueta || "Lançado pelo responsável") + "</span>";
     return '<button class="foto" data-foto="' + esc(caminho) + '" aria-label="Ver foto"><img alt=""><span class="et">' + esc(etiqueta || "") + "</span></button>";
   }
   function registrarInfoPonto(p) {
@@ -2025,7 +2026,7 @@
           var hr = calcHoras(ps, dia === hojeIso ? Date.now() : null);
           var ch = ps.filter(function (p) { return p.tipo === "chegada"; }), sa = ps.filter(function (p) { return p.tipo === "saida"; });
           var ars = ps.map(areaDe).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
-          return { dia: dia, func: ps[0].funcionario_id, areas: ars, area: ars.length === 1 ? ars[0] : ars.length ? "misto" : "", pontos: ps, horas: hr, chegada: ch[0], saida: sa[sa.length - 1], semGps: ps.filter(function (p) { return p.lat === null; }).length };
+          return { dia: dia, func: ps[0].funcionario_id, areas: ars, area: ars.length === 1 ? ars[0] : ars.length ? "misto" : "", pontos: ps, horas: hr, chegada: ch[0], saida: sa[sa.length - 1], semGps: ps.filter(function (p) { return p.lat === null && !/^manual\//.test(p.foto); }).length };
         }).sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : nomeFunc(a.func).localeCompare(nomeFunc(b.func)); });
 
         var todosDias = dias;
@@ -2057,11 +2058,36 @@
             '<span class="peq">Chegada <b>' + (d.chegada ? A.hora(d.chegada.criado_em) : "—") + "</b> · Saída <b>" + (d.saida ? A.hora(d.saida.criado_em) : "—") + "</b></span>" +
             (d.horas.emAberto ? '<span class="selo atencao">' + (d.dia === hojeIso ? "ainda trabalhando" : "sem saída") + "</span>" : "") +
             (d.semGps ? '<span class="selo critico">' + d.semGps + " sem GPS</span>" : "") +
+            (d.horas.emAberto && d.dia !== hojeIso && d.chegada ? '<button class="peq" data-pt-saida="' + esc(d.dia + "|" + d.func) + '">➕ Lançar saída</button>' : "") +
             '<span class="dir forte">' + A.duracao(d.horas.total) + "</span></div>" +
             '<div class="fotos">' + d.pontos.map(function (p) { return htmlFoto(p.foto, A.TIPO_PONTO[p.tipo] + " " + A.hora(p.criado_em)); }).join("") + "</div></div>";
         });
         l.innerHTML = h;
         hidratarFotos(l);
+        // esqueceu de bater a saída: o responsável lança a hora (fica marcado como lançado por você, sem foto)
+        $$("[data-pt-saida]", l).forEach(function (b) {
+          b.onclick = function () {
+            var par = b.dataset.ptSaida.split("|"), dia = par[0], fid = par[1];
+            var ch = dias.filter(function (x) { return x.dia === dia && x.func === fid; })[0];
+            if (!ch || !ch.chegada) return;
+            var j = A.janela('<p class="peq mudo" style="margin-top:0"><b>' + esc(nomeFunc(fid)) + "</b> · " + esc(A.dataSimples(dia)) + " · chegada às <b>" + A.hora(ch.chegada.criado_em) + "</b>. Informe a hora em que ele realmente saiu.</p>" +
+              '<label for="ls-hora">Hora da saída</label><input id="ls-hora" type="time">' +
+              '<label for="ls-obs">Observação</label><input id="ls-obs" value="Saída não registrada; lançada pelo responsável." maxlength="200">' +
+              '<div id="ls-erro"></div><div class="acoes"><button class="prim" id="ls-ok">Lançar saída</button></div>', { titulo: "➕ Lançar saída", semRascunho: true }), el = j.el;
+            $("#ls-ok", el).onclick = function () {
+              var hora = $("#ls-hora", el).value;
+              if (!hora) { $("#ls-erro", el).innerHTML = '<div class="aviso erro">Informe a hora da saída.</div>'; return; }
+              var quando = new Date(dia + "T" + hora + ":00");
+              if (isNaN(quando) || quando <= new Date(ch.chegada.criado_em)) { $("#ls-erro", el).innerHTML = '<div class="aviso erro">A saída precisa ser depois da chegada (' + esc(A.hora(ch.chegada.criado_em)) + ").</div>"; return; }
+              if (quando > new Date()) { $("#ls-erro", el).innerHTML = '<div class="aviso erro">A hora não pode estar no futuro.</div>'; return; }
+              A.ocupado(this, true, "Lançando...");
+              var btn = this;
+              q(sb.from("pontos").insert({ funcionario_id: fid, tipo: "saida", foto: "manual/" + A.uuid(), criado_em: quando.toISOString(), observacao: ($("#ls-obs", el).value.trim() || "Saída lançada pelo responsável.") }).select().single())
+                .then(function () { j.fechar(); A.avisar("Saída lançada", "ok"); carregar(); })
+                .catch(function (e) { A.ocupado(btn, false); falhou(e); });
+            };
+          };
+        });
       }).catch(function (e) { l.innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
     }
     carregar();
