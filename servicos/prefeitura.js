@@ -926,7 +926,120 @@
     };
   }
 
-// =================================================================
+  // =================================================================
+  // CADASTRO DE FORNECEDOR — Caixa Escolar MG (checklist: certo / corrigir / pendente)
+  // Guarda em app_config (chave cadastro_caixaescolar): não precisa rodar SQL.
+  // =================================================================
+  var CF_CH = "cadastro_caixaescolar", CF_LOCAL = "age_cad_caixaescolar";
+  var CF_ST = { ok: ["✔ Certo", "bom"], corrigir: ["✎ Corrigir", "atencao"], pendente: ["⏳ Pendente", "critico"] };
+  var CF_PADRAO = [
+    { g: "Dados cadastrais", t: "Razão social e nome fantasia", v: "AGE SOLUCOES E MANUTENCOES ELETRICAS E CIVIL ELETRICA CONS… / AGE Soluções e Manutenções Elétricas", s: "ok", o: "Vêm da Receita (campo travado no portal)." },
+    { g: "Dados cadastrais", t: "E-mail", v: "agemanutencaoeletrica@gmail.com", s: "ok", o: "" },
+    { g: "Dados cadastrais", t: "CNAE primário e secundário", v: "43.21-5 Instalações elétricas · 43.30-4 Obras de acabamento", s: "ok", o: "" },
+    { g: "Dados cadastrais", t: "Dados bancários", v: "Itaú Unibanco · Ag. 9748 · Conta 99892-0", s: "ok", o: "Confere com os dados bancários da empresa." },
+    { g: "Dados cadastrais", t: "Endereço", v: "CEP 30690-020 · Belo Horizonte/MG · “rua das petunias”, nº 1319 · compl. “casa”", s: "corrigir", o: "Escrever “Rua das Petúnias” (está minúsculo e sem acento). Conferir o CEP com o Cartão CNPJ." },
+    { g: "Dados cadastrais", t: "Celular comercial", v: "(31) 99367-1515", s: "corrigir", o: "O app tem (31) 98858-9772 como telefone da empresa. Confirmar qual número deve ficar no portal. Telefone comercial fixo está vazio (opcional)." },
+    { g: "Representante legal e sócio", t: "Representante legal", v: "AntonioCarlos da costa Henriques · CPF 056.818.026-71", s: "corrigir", o: "CPF certo. O nome está sem espaço entre “Antonio” e “Carlos” e com “costa” minúsculo; na aba Sócios o formulário mostra “Antônio Carlos”. Padronizar igual ao RG." },
+    { g: "Representante legal e sócio", t: "Sócio administrador", v: "Antônio Carlos · administrador: Sim · possui cônjuge: Sim", s: "ok", o: "Já aparece em Sócios Cadastrados." },
+    { g: "Representante legal e sócio", t: "Cônjuge", v: "ELAINE DE OLIVEIRA HENRIQUES COSTA · CPF 038.300.236-26", s: "ok", o: "" },
+    { g: "Documentos (aba Documentos)", t: "Cartão CNPJ", v: "", s: "pendente", o: "Receita Federal → Comprovante de Inscrição e de Situação Cadastral. Grátis, na hora." },
+    { g: "Documentos (aba Documentos)", t: "Declaração de vínculo", v: "", s: "pendente", o: "Link do Google Docs na tela do portal: fazer cópia, preencher, assinar e salvar em PDF. Ver se pede firma reconhecida." },
+    { g: "Documentos (aba Documentos)", t: "Comprovante de endereço da empresa", v: "", s: "pendente", o: "Conta recente do mesmo endereço do CNPJ (Rua das Petúnias, 1319). Se estiver no nome de outra pessoa, pode precisar de declaração ou contrato." },
+    { g: "Documentos (aba Documentos)", t: "CND Federal", v: "", s: "pendente", o: "Receita Federal → Certidões. Vale 180 dias. Pendência costuma ser DAS em atraso." },
+    { g: "Documentos (aba Documentos)", t: "CND Municipal (prestador de serviço)", v: "", s: "pendente", o: "Prefeitura de Belo Horizonte, inscrição municipal 4694270019. Se não sair online, pedir à Altaca." },
+    { g: "Documentos (aba Documentos)", t: "Certidão de registro e quitação da PJ no CREA (seção Obras)", v: "", s: "pendente", o: "O portal exige pelo menos uma das certidões (CREA ou CAU). Confirmar se a AGE tem registro PJ e anuidade em dia no CREA-MG. Se não tiver, é o item mais demorado." },
+    { g: "Documentos (aba Documentos)", t: "RG do sócio", v: "", s: "pendente", o: "Foto ou digitalização, frente e verso, legível." },
+    { g: "Para finalizar", t: "Salvar e Sair / enviar o cadastro", v: "", s: "pendente", o: "O botão fica cinza até todos os campos obrigatórios e documentos estarem preenchidos. Não é rascunho: terminar todas as abas antes." },
+    { g: "Para finalizar", t: "Endereço no app × cadastro", v: "", s: "corrigir", o: "O app ainda mostra R. das Canárias, 249 (Ibirité). O portal usa Rua das Petúnias, 1319 (BH). Definir o endereço correto." }
+  ];
+  var cfItens = null, cfExiste = false;
+  function cfSalvar() {
+    try { localStorage.setItem(CF_LOCAL, JSON.stringify(cfItens)); } catch (e) { /* sem armazenamento */ }
+    var d = { valor: { itens: cfItens }, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(cfExiste ? P.sb.from("app_config").update(d).eq("chave", CF_CH) : P.sb.from("app_config").insert(Object.assign({ chave: CF_CH }, d)))
+      .then(function (r) { if (r && r.error) throw r.error; cfExiste = true; });
+  }
+  function cfCarregar(depois) {
+    if (cfItens) { depois(); return; }
+    var pad = function () { cfItens = CF_PADRAO.map(function (x, i) { return Object.assign({ id: i + 1 }, x); }); };
+    var local = function () { try { var l = JSON.parse(localStorage.getItem(CF_LOCAL) || "null"); if (Array.isArray(l) && l.length) { cfItens = l; return; } } catch (e) { /* ignora */ } pad(); };
+    Promise.resolve(P.sb.from("app_config").select("*").eq("chave", CF_CH)).then(function (r) {
+      var c = !r.error && r.data && r.data[0];
+      cfExiste = !!c;
+      if (c && c.valor && Array.isArray(c.valor.itens)) cfItens = c.valor.itens; else local();
+    }).catch(local).then(depois);
+  }
+  function cadForn(box) {
+    if (!box) return;
+    cfCarregar(function () {
+      var n = { ok: 0, corrigir: 0, pendente: 0 };
+      cfItens.forEach(function (i) { if (n[i.s] !== undefined) n[i.s]++; });
+      var grupos = [];
+      cfItens.forEach(function (i) { if (grupos.indexOf(i.g) < 0) grupos.push(i.g); });
+      box.innerHTML = '<details class="cartao" open><summary style="cursor:pointer"><b>📋 Cadastro de fornecedor — Caixa Escolar MG</b> ' +
+        '<span class="selo bom">' + n.ok + " certo(s)</span> <span class=\"selo atencao\">" + n.corrigir + " a corrigir</span> <span class=\"selo critico\">" + n.pendente + " pendente(s)</span></summary>" +
+        '<p class="mudo peq">Toque em um item para mudar a situação ou anotar. O portal só deixa “Salvar e Sair” quando tudo estiver preenchido.</p>' +
+        grupos.map(function (g) {
+          return '<h4 style="margin:12px 0 4px">' + esc(g) + "</h4>" + cfItens.filter(function (i) { return i.g === g; }).map(function (i) {
+            var st = CF_ST[i.s] || CF_ST.pendente;
+            return '<div class="cartao clic" data-cf="' + i.id + '" style="cursor:pointer;margin:6px 0"><div class="linha"><b>' + esc(i.t) + '</b><span class="selo ' + st[1] + ' dir">' + st[0] + "</span></div>" +
+              (i.v ? '<div class="peq">' + esc(i.v) + "</div>" : "") + (i.o ? '<div class="peq mudo">' + esc(i.o) + "</div>" : "") + ((i.a || []).length ? '<div class="peq">📎 ' + (i.a || []).length + " arquivo(s) anexado(s)</div>" : "") + "</div>";
+          }).join("");
+        }).join("") + "</details>";
+      $$("[data-cf]", box).forEach(function (d) { d.onclick = function () { cfEditar(box, d.dataset.cf); }; });
+    });
+  }
+  function cfEditar(box, id) {
+    var it = cfItens.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!it) return;
+    var j = A.janela('<label for="cf-s">Situação</label><select id="cf-s"><option value="ok">✔ Certo</option><option value="corrigir">✎ Corrigir</option><option value="pendente">⏳ Pendente</option></select>' +
+      '<label for="cf-v">Valor no portal</label><input id="cf-v" maxlength="300">' +
+      '<label for="cf-o">Observação</label><textarea id="cf-o" rows="4" maxlength="600"></textarea>' +
+      '<label>Documentos anexados</label><div id="cf-arqs"></div><input type="file" id="cf-arq" multiple accept="image/*,application/pdf,.pdf" class="oculto">' +
+      '<div class="acoes"><button id="cf-anexar">📎 Anexar documento</button><button class="prim" id="cf-salvar">Salvar</button></div><div id="cf-msg" class="peq mudo"></div>', { titulo: it.t });
+    var el = j.el;
+    it.a = it.a || [];
+    function listaArq() {
+      $("#cf-arqs", el).innerHTML = it.a.length ? it.a.map(function (x, k) {
+        return '<div class="linha" style="gap:8px"><span class="peq">📄 ' + esc(x.n) + '</span><button class="dir" data-ab="' + k + '">Abrir</button><button class="perigo" data-rm="' + k + '">Remover</button></div>';
+      }).join("") : '<div class="peq mudo">Nenhum arquivo anexado.</div>';
+      $$("[data-ab]", el).forEach(function (b) { b.onclick = function () {
+        var x = it.a[Number(b.dataset.ab)], w = window.open("", "_blank");
+        P.q(P.sb.storage.from("fotos").createSignedUrls([x.c], 600)).then(function (l) { var u = l && l[0] && l[0].signedUrl; if (w) { if (u) w.location = u; else w.close(); } if (!u) A.avisar("Arquivo não encontrado.", "erro"); })
+          .catch(function (e) { if (w) w.close(); P.falhou(e); });
+      }; });
+      $$("[data-rm]", el).forEach(function (b) { b.onclick = function () {
+        var x = it.a[Number(b.dataset.rm)];
+        if (!A.confirmar("Remover " + x.n + "?")) return;
+        it.a.splice(Number(b.dataset.rm), 1);
+        cfSalvar().then(function () { P.q(P.sb.storage.from("fotos").remove([x.c])).catch(function () { /* fica órfão */ }); listaArq(); cadForn(box); }).catch(P.falhou);
+      }; });
+    }
+    listaArq();
+    $("#cf-anexar", el).onclick = function () { $("#cf-arq", el).click(); };
+    $("#cf-arq", el).onchange = function () {
+      var fs = Array.prototype.slice.call(this.files || []); this.value = "";
+      if (!fs.length) return;
+      var msg = $("#cf-msg", el); msg.textContent = "Enviando...";
+      fs.reduce(function (pr, f) {
+        var ext = (String(f.name).match(/\.([A-Za-z0-9]{2,5})$/) || [0, "pdf"])[1].toLowerCase(), cam = "admin/cadastro-caixa/" + it.id + "-" + A.uuid() + "." + ext;
+        return pr.then(function () { return P.q(P.sb.storage.from("fotos").upload(cam, f, { contentType: f.type || (ext === "pdf" ? "application/pdf" : "application/octet-stream") })); })
+          .then(function () { it.a.push({ n: f.name, c: cam }); });
+      }, Promise.resolve()).then(function () {
+        if (it.s === "pendente") { it.s = "ok"; $("#cf-s", el).value = "ok"; }
+        return cfSalvar();
+      }).then(function () { msg.textContent = fs.length + " arquivo(s) anexado(s)."; listaArq(); cadForn(box); })
+        .catch(function (e) { msg.textContent = ""; cfSalvar().catch(function () {}); listaArq(); P.falhou(e); });
+    };
+    $("#cf-s", el).value = it.s; $("#cf-v", el).value = it.v || ""; $("#cf-o", el).value = it.o || "";
+    $("#cf-salvar", el).onclick = function () {
+      var b = this; A.ocupado(b, true, "Salvando...");
+      it.s = $("#cf-s", el).value; it.v = $("#cf-v", el).value.trim(); it.o = $("#cf-o", el).value.trim();
+      cfSalvar().then(function () { j.fechar(); A.avisar("Salvo", "ok"); cadForn(box); }).catch(function (e) { A.ocupado(b, false); P.falhou(e); });
+    };
+  }
+
+  // =================================================================
   // LICITAÇÕES (participação da AGE) e DOCUMENTOS de habilitação
   // =================================================================
   var MODALIDADE = { pregao_eletronico: "Pregão eletrônico", pregao_presencial: "Pregão presencial", concorrencia: "Concorrência",
@@ -1247,5 +1360,5 @@
     };
   }
 
-  window.AGE_PREF = { ver: ver, avisosHoje: avisosHoje, lerPlanilha: lerPlanilha, totalMed: totalMed, totalProposta: totalProposta };
+  window.AGE_PREF = { cadastroCaixa: function (c, ctx) { P = ctx; c.innerHTML = '<div class="cab-secao"><h2>📋 Cadastro Caixa Escolar</h2></div><div id="cf-card"></div>'; cadForn($("#cf-card", c)); }, ver: ver, avisosHoje: avisosHoje, lerPlanilha: lerPlanilha, totalMed: totalMed, totalProposta: totalProposta };
 })();
