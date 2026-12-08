@@ -290,7 +290,7 @@
       var b = F.cliBusca.trim().toLowerCase();
       return !b || (x.nome + " " + (x.responsavel || "") + " " + (x.slug || "") + " " + (x.documento || "") + " " + (x.cidade || "") + " " + (x.ramo || "") + " " + (x.whatsapp || "") + " " + (x.telefone || "") + " " + (x.email || "")).toLowerCase().indexOf(b) >= 0;
     });
-    c.innerHTML = '<div class="cab-secao"><h2>Clientes ' + PRODUTO + '</h2><button class="prim" id="c-novo">➕ Novo cliente</button></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>Clientes</h2><button class="prim" id="c-novo">➕ Novo cliente</button></div>' +
       '<div class="linha" style="margin-bottom:10px"><input id="c-busca" placeholder="Buscar por nome, telefone, e-mail, cidade ou CNPJ" style="flex:1;min-width:180px" value="' + esc(F.cliBusca) + '">' +
       '<select id="c-prod" style="width:auto"><option value="">Todos os produtos</option>' + Object.keys(PRODUTOS).map(function (k) { return '<option value="' + k + '">' + PRODUTOS[k] + "</option>"; }).join("") + '</select>' +
       '<select id="c-st" style="width:auto"><option value="ativos">Todos (sem cancelados)</option>' + Object.keys(STATUS_CLI).map(function (k) { return '<option value="' + k + '">' + STATUS_CLI[k] + "</option>"; }).join("") + '<option value="todos">Todos</option></select></div>' +
@@ -316,7 +316,7 @@
     var nome = (x.responsavel || x.nome || "").split(" ")[0] || "tudo bem";
     var PR = prod(x), url = x.url_app || "(endereço do seu " + PR + ")";
     return [
-      ["Boas-vindas", "Olá, " + nome + "! Que bom ter você no " + PR + " (Gestão Empresarial em Dia). Vou te acompanhar na instalação, passo a passo. Segue o Manual do Cliente. Qualquer dúvida, é só me chamar aqui."],
+      ["Boas-vindas", "Olá, " + nome + "! Que bom ter você no " + PR + (PR === PRODUTO ? " (Gestão Empresarial em Dia)" : "") + ". Vou te acompanhar na instalação, passo a passo. Segue o Manual do Cliente. Qualquer dúvida, é só me chamar aqui."],
       ["Pedir URL e chave", "Olá, " + nome + "! Para ligar o seu " + PR + ", me envie, por favor:\n• URL do projeto (algo como https://xxxx.supabase.co)\n• Chave pública (anon / publishable)\n\nNão envie senha do banco nem a chave service_role."],
       ["Enviar o endereço", "Olá, " + nome + "! Seu " + PR + " está pronto: " + url + "\nEntre com o e-mail e a senha que você criou. No celular, abra no Chrome e toque em Instalar app. Me avise se der tudo certo!"],
       ["Chamado resolvido", "Olá, " + nome + "! Resolvido o que você pediu. Dá uma olhada e me diga se ficou certo. Se ainda aparecer algo, me mande um print da tela."],
