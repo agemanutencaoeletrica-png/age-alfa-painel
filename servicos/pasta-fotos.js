@@ -110,9 +110,25 @@
   function sincronizar(h, prog) {
     if (ocupado) return Promise.resolve({ ok: 0, falhas: 0, total: 0, ocupado: true });
     ocupado = true;
-    var f = feitos(), todas = tarefas(cfg().dias), pend = todas.filter(function (t) { return !f[t.caminho]; });
-    if (!pend.length) { ocupado = false; return Promise.resolve({ ok: 0, falhas: 0, total: 0 }); }
+    var f = feitos(), todas = tarefas(cfg().dias);
+    return nomesNaPasta(h).then(function (nomes) {
+      // subpasta que não existe mais na pasta do computador (apagada ou nunca criada): salva de novo, mesmo que o app já tenha marcado como feita
+      if (nomes) {
+        var hs = hashes(), sumidas = {};
+        todas.forEach(function (t) { if (!nomes[t.pasta]) sumidas[t.pasta] = 1; });
+        Object.keys(hs).forEach(function (k) { if (sumidas[k.split("|")[0]]) delete hs[k]; });
+        gravarHashes(hs);
+        todas.forEach(function (t) { if (sumidas[t.pasta]) delete f[t.caminho]; });
+      }
+      return todas.filter(function (t) { return !f[t.caminho]; });
+    }).then(function (pend) {
+    if (!pend.length) { ocupado = false; return { ok: 0, falhas: 0, total: 0 }; }
     return salvar(h, pend, f, prog).then(function (r) { gravarFeitos(f); ocupado = false; r.total = pend.length; return r; }, function (e) { gravarFeitos(f); ocupado = false; throw e; });
+    }).catch(function (e) { ocupado = false; throw e; });
+  }
+  // nomes das subpastas que existem hoje na pasta escolhida (null se não deu para listar)
+  function nomesNaPasta(h) {
+    return (async function () { try { var o = {}; for await (var e of h.values()) { if (e.kind === "directory") o[e.name] = 1; } return o; } catch (err) { return null; } })();
   }
 
   // ---------- janela ----------
@@ -155,15 +171,34 @@
     $("#pf-refazer", el).onclick = function () { if (!A.confirmar("Salvar de novo todas as fotos do período? (as que já existem na pasta não são repetidas)")) return; gravarFeitos({}); gravarHashes({}); st("Pronto: toque em Salvar agora."); };
     $("#pf-desligar", el).onclick = function () { if (!A.confirmar("Desligar? As fotos já salvas ficam na pasta.")) return; gravarFeitos({}); gravarHashes({}); gravarPasta(null).then(function () { j.fechar(); A.avisar("Desligado"); }); };
   }
-  // ao abrir o painel: se a pasta já está liberada, salva as fotos novas em silêncio
-  function auto(ctx) {
+  // ao abrir o painel: se a pasta já está liberada, salva as fotos novas em silêncio.
+  // Se o navegador pediu para liberar de novo (acontece a cada vez que abre), mostra um botão de 1 toque (o navegador só deixa liberar com um toque seu).
+  function auto(ctx, box) {
     P = ctx;
     if (!suportado() || !cfg().auto || ocupado) return;
+    var msg = function (html, bt) {
+      if (!box) return;
+      box.innerHTML = html ? '<div class="aviso" style="margin-bottom:12px">' + html + (bt ? ' <button class="prim" id="pf-lib">' + bt + "</button>" : "") + "</div>" : "";
+    };
+    var rodar = function (h, manual) {
+      return sincronizar(h, manual ? function (n, t) { msg("⏳ Salvando foto " + n + " de " + t + " na pasta do computador..."); } : null).then(function (r) {
+        if (r && r.ok) { A.avisar("📁 " + r.ok + " foto(s) salva(s) na pasta do computador", "ok"); }
+        msg(manual ? (r && r.ok ? "✅ " + r.ok + " foto(s) salva(s) na pasta do computador." : "✅ Pasta em dia.") : "");
+        if (manual) setTimeout(function () { msg(""); }, 6000);
+      });
+    };
     lerPasta().then(function (h) {
-      if (!h) return;
+      if (!h) { msg("📁 <b>Fotos dos serviços no computador:</b> a pasta ainda não foi escolhida.", "Escolher a pasta"); if (box && $("#pf-lib", box)) $("#pf-lib", box).onclick = function () { abrir(ctx); }; return; }
       return permissao(h, false).then(function (p) {
-        if (p !== "granted") return;
-        return sincronizar(h).then(function (r) { if (r && r.ok) A.avisar("📁 " + r.ok + " foto(s) salva(s) na pasta do computador", "ok"); });
+        if (p === "granted") return rodar(h, false);
+        msg("📁 <b>Fotos dos serviços no computador:</b> toque para liberar a pasta “" + esc(h.name) + "” e salvar as fotos novas.", "Liberar e salvar");
+        var liberar = function () {
+          permissao(h, true).then(function (p2) {
+            if (p2 !== "granted") { msg("Pasta não liberada. Toque em Permitir quando o navegador perguntar.", "Tentar de novo"); if ($("#pf-lib", box)) $("#pf-lib", box).onclick = liberar; return null; }
+            return rodar(h, true);
+          }).catch(function (e) { msg("⚠️ " + esc(e.message || e)); });
+        };
+        if (box && $("#pf-lib", box)) $("#pf-lib", box).onclick = liberar;
       });
     }).catch(function () { /* sem pasta */ });
   }
