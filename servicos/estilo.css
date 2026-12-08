@@ -39,7 +39,9 @@ h3 { font-size: 15px; }
 /* tela larga: as abas quebram em mais de uma linha (nenhuma fica escondida à direita) */
 @media (min-width: 700px) { .abas { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; } }
 .abas a { flex: none; padding: 7px 12px; border-radius: 999px; text-decoration: none; color: var(--texto2); font-weight: 700; font-size: 14px; }
-.abas a.ativa { background: var(--prim); color: var(--prim-t); }
+.abas a[style*="--c"] { color: color-mix(in srgb, var(--c) 78%, var(--texto)); background: color-mix(in srgb, var(--c) 11%, transparent); }
+.abas a[style*="--c"]:hover { background: color-mix(in srgb, var(--c) 20%, transparent); }
+.abas a.ativa, .abas a.ativa[style*="--c"] { background: var(--c, var(--prim)); color: #fff; }
 .abas .cont { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--critico);
   color: #fff; font-size: 11px; text-align: center; }
 main { max-width: 980px; margin: 0 auto; padding: 14px 16px 60px; }

@@ -969,6 +969,10 @@
       if (c && c.valor && Array.isArray(c.valor.itens)) cfItens = c.valor.itens; else local();
     }).catch(local).then(depois);
   }
+  var CF_ICONES = [[/razão|razao/i, "🏢"], [/e-?mail/i, "✉️"], [/cnae/i, "🏷️"], [/banc/i, "🏦"], [/endere[cç]o no app/i, "🔄"], [/endere[cç]o|comprovante/i, "📍"], [/celular|telefone/i, "📱"],
+    [/representante/i, "🧑‍💼"], [/administrador|sócio administrador/i, "👔"], [/c[ôo]njuge/i, "💍"], [/cnpj/i, "🪪"], [/v[ií]nculo/i, "📝"], [/federal/i, "🇧🇷"], [/municipal/i, "🏛️"],
+    [/crea|cau/i, "🛠️"], [/rg\b/i, "🪪"], [/salvar|enviar/i, "🚀"]];
+  function cfIcone(t) { for (var k = 0; k < CF_ICONES.length; k++) if (CF_ICONES[k][0].test(t)) return CF_ICONES[k][1] + " "; return "📌 "; }
   function cadForn(box) {
     if (!box) return;
     cfCarregar(function () {
@@ -982,7 +986,7 @@
         grupos.map(function (g) {
           return '<h4 style="margin:12px 0 4px">' + esc(g) + "</h4>" + cfItens.filter(function (i) { return i.g === g; }).map(function (i) {
             var st = CF_ST[i.s] || CF_ST.pendente;
-            return '<div class="cartao clic" data-cf="' + i.id + '" style="cursor:pointer;margin:6px 0"><div class="linha"><b>' + esc(i.t) + '</b><span class="selo ' + st[1] + ' dir">' + st[0] + "</span></div>" +
+            return '<div class="cartao clic" data-cf="' + i.id + '" style="cursor:pointer;margin:6px 0;border-left:5px solid var(--' + (i.s === "ok" ? "bom" : i.s === "corrigir" ? "atencao" : "critico") + ')"><div class="linha"><b>' + cfIcone(i.t) + esc(i.t) + '</b><span class="selo ' + st[1] + ' dir">' + st[0] + "</span></div>" +
               (i.v ? '<div class="peq">' + esc(i.v) + "</div>" : "") + (i.o ? '<div class="peq mudo">' + esc(i.o) + "</div>" : "") + ((i.a || []).length ? '<div class="peq">📎 ' + (i.a || []).length + " arquivo(s) anexado(s)</div>" : "") + "</div>";
           }).join("");
         }).join("") + "</details>";
