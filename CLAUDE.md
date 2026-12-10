@@ -63,3 +63,15 @@ testado e o que não foi.
 - **Chamados no app do parceiro**: `EH_AGE` em `admin.js` vem de `IDENTIDADE` (CNPJ/nomes do `config.js`; padrão AGE). Chamado/OS em nome de outra firma = "outro prestador" e sai da caixa. Parceiro sem `chamadosDesde` aceita chamados de qualquer data (só a AGE usa corte em 22/10/2026). A tabela de retroativos sai ordenada por data.
 - **Aba Finalizados/Cancelados do portal**: colar a lista (colunas ... Centro, "Encerramento"/"Cancelamento") é reconhecido (`lerLinhas`, modo `fin`/`canc`; centro só em números). Finalizados ignoram o corte de data e vão para "📥 Registrar finalizados no histórico" (aba Executados, com a data de encerramento).
 - **Finalizados automáticos**: ao colar a lista na caixa, os finalizados do portal que não estão no app são registrados sozinhos no histórico (aba Executados), sem trocar de tela (`registrarFinAuto` + parâmetro `auto` de `lancarCaixa`). Outros prestadores e cancelados não entram. O botão "📥 Registrar finalizados" continua para o que sobrar.
+
+## Onde paramos (10/12/2026) — painel AGE
+- Todas as PRs até a #257 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v302`.
+- Feito nesta rodada: Arquivo de fotos → portal 360 (selo, auditoria, editar chamado/apagar duplicado); Laudo para o portal (300 caracteres);
+  mesmo funcionário por loja; colar página de uma loja só; "Incluir mesmo assim" nos retroativos; identidade do prestador (CNPJ/nome) no app
+  dos parceiros; aba Finalizados/Cancelados do portal lida e **finalizados registrados automaticamente** no histórico (Executados).
+- **Ainda não testado no painel real** (só com dados simulados): colar a aba Finalizados (registro automático), caixa de chamados da loja 320,
+  botão "Incluir mesmo assim", sugestão de funcionário em "Novo serviço", "✏️ Editar este serviço" no Arquivo de fotos.
+- Próximos passos / ideias em aberto: confirmação quando o registro automático pegar muitos finalizados de uma vez (ex.: mais de 10);
+  tabela de retroativos está do mais recente para o mais antigo (dono pode querer o inverso); parceiros: **gerar o app de novo** com
+  `identidade` (CNPJ e nome) preenchida em `clientes/<slug>.json` para valer a correção.
+- Mobelli Coleman's (marcenaria, 1º cliente GEDia) é o repositório **`gedia`** (separado), não esta pasta.
