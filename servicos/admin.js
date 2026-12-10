@@ -1354,7 +1354,15 @@
     return r;
   }
   // prestador da AGE no portal do BH: CNPJ, "AGE SOLUCOES..." ou o nome do Antônio
-  var EH_AGE = /17\.134\.491|\bage\b|ant[oô]nio/i;
+  // prestador desta instalação (config.js → IDENTIDADE: CNPJ e nomes); padrão = AGE. No app de um parceiro vale o CNPJ/nome DELE:
+  // chamado/OS em nome de outra firma é "de outro prestador" e sai da caixa.
+  var EH_AGE = (function () {
+    var id = (A.CFG && A.CFG.IDENTIDADE) || {}, p = [], c = String(id.cnpj || "").replace(/\D/g, "");
+    if (c.length === 14) p.push(c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1\\.$2\\.$3"));
+    (id.nomes || []).forEach(function (n) { n = String(n).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); if (n) p.push("\\b" + n + "\\b"); });
+    if (c === "17134491000166" || !p.length) p.push("17\\.134\\.491", "\\bage\\b", "ant[oô]nio");   // AGE (padrão)
+    return new RegExp(p.join("|"), "i");
+  })();
   function lerChamado(texto) {
     var t = String(texto || "").replace(/\r/g, "");
     // tela "Detalhes" do portal: rótulo numa linha e valor na linha seguinte
@@ -1700,6 +1708,7 @@
       var alertas = lerCaixa().filter(function (c) { return itens.some(function (it) { return it.numero === c.numero; }) && problemaPortal(c.portal); });
       // quais chamados entraram (e quais retroativos ficaram de fora): loja, abertura, nº e serviço, para identificar cada um
       var tabCh = function (ls, tit, incl) {
+        ls = ls.slice().sort(function (x, y) { return String(isoDeBR(y.data)).localeCompare(String(isoDeBR(x.data))); });   // por data (mais recente primeiro)
         return ls.length ? '<details open style="margin-top:6px"><summary class="peq"><b>' + tit + " (" + ls.length + ")</b></summary>" +
           '<div class="tabela-caixa"><table><thead><tr><th>Chamado</th><th>Abertura</th><th>Loja</th><th>Serviço</th>' + (incl ? "<th></th>" : "") + '</tr></thead><tbody>' +
           ls.map(function (c) { var l = lojaPorCodigo(c.centro || c.loja); return "<tr><td><b>" + esc(c.numero) + "</b></td><td>" + esc(c.data || "—") + "</td><td>" + esc(l ? nomeLoja(l) : c.centro || c.loja || "—") + '</td><td class="peq">' + esc(String(c.desc || "").replace(/\s+/g, " ").slice(0, 120)) + "</td>" + (incl ? '<td><button class="peq prim" data-incl="' + esc(c.numero) + '">➕ Incluir mesmo assim</button></td>' : "") + "</tr>"; }).join("") +

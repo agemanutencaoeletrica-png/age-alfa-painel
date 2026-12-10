@@ -60,3 +60,4 @@ testado e o que não foi.
 - **Arquivo de fotos → editar**: cada serviço tem "✏️ Editar este serviço": corrige o nº do chamado (ou OS da prefeitura) da obra e apaga o serviço duplicado (relatórios/fotos continuam guardados; `relatorios.servico_id` fica nulo). Sem SQL novo.
 - **Colar chamados do portal**: página de uma loja só (título "0320 - NOME - Loja", linhas sem o centro) usa o centro do título (`lerListaChamados`/`lerLinhas` em `admin.js`).
 - **Retroativos na caixa de chamados**: a tabela "Retroativos ignorados" tem o botão "➕ Incluir mesmo assim" por chamado (libera o nº em `age_chamados_liberados` e põe na caixa).
+- **Chamados no app do parceiro**: `EH_AGE` em `admin.js` vem de `IDENTIDADE` (CNPJ/nomes do `config.js`; padrão AGE). Chamado/OS em nome de outra firma = "outro prestador" e sai da caixa. Parceiro sem `chamadosDesde` aceita chamados de qualquer data (só a AGE usa corte em 22/10/2026). A tabela de retroativos sai ordenada por data.
