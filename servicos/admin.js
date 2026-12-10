@@ -1699,16 +1699,16 @@
       var naoAgeLanc = itens.filter(function (it) { return it.outro && it.detalhes && S.obras.some(function (o) { return o.chamado === it.numero; }); });
       var alertas = lerCaixa().filter(function (c) { return itens.some(function (it) { return it.numero === c.numero; }) && problemaPortal(c.portal); });
       // quais chamados entraram (e quais retroativos ficaram de fora): loja, abertura, nº e serviço, para identificar cada um
-      var tabCh = function (ls, tit) {
+      var tabCh = function (ls, tit, incl) {
         return ls.length ? '<details open style="margin-top:6px"><summary class="peq"><b>' + tit + " (" + ls.length + ")</b></summary>" +
-          '<div class="tabela-caixa"><table><thead><tr><th>Chamado</th><th>Abertura</th><th>Loja</th><th>Serviço</th></tr></thead><tbody>' +
-          ls.map(function (c) { var l = lojaPorCodigo(c.centro || c.loja); return "<tr><td><b>" + esc(c.numero) + "</b></td><td>" + esc(c.data || "—") + "</td><td>" + esc(l ? nomeLoja(l) : c.centro || c.loja || "—") + '</td><td class="peq">' + esc(String(c.desc || "").replace(/\s+/g, " ").slice(0, 120)) + "</td></tr>"; }).join("") +
+          '<div class="tabela-caixa"><table><thead><tr><th>Chamado</th><th>Abertura</th><th>Loja</th><th>Serviço</th>' + (incl ? "<th></th>" : "") + '</tr></thead><tbody>' +
+          ls.map(function (c) { var l = lojaPorCodigo(c.centro || c.loja); return "<tr><td><b>" + esc(c.numero) + "</b></td><td>" + esc(c.data || "—") + "</td><td>" + esc(l ? nomeLoja(l) : c.centro || c.loja || "—") + '</td><td class="peq">' + esc(String(c.desc || "").replace(/\s+/g, " ").slice(0, 120)) + "</td>" + (incl ? '<td><button class="peq prim" data-incl="' + esc(c.numero) + '">➕ Incluir mesmo assim</button></td>' : "") + "</tr>"; }).join("") +
           "</tbody></table></div></details>" : "";
       };
       $("#ch-msg", el).innerHTML = '<span class="selo bom">✔ ' + (r.novos ? r.novos + " adicionado" + (r.novos > 1 ? "s" : "") : "") + (r.novos && r.atual ? ", " : "") +
         (r.atual ? r.atual + " já estava" + (r.atual > 1 ? "m" : "") + " na caixa (completado" + (r.atual > 1 ? "s" : "") + ")" : "") + "</span> Pode colar a próxima página." +
         (r.antigos ? ' <span class="selo">⏭ ' + r.antigos + " retroativo" + (r.antigos > 1 ? "s" : "") + " ignorado" + (r.antigos > 1 ? "s" : "") + " (abertos antes de " + esc(A.dataSimples(corteChamados())) + ")</span>" : "") +
-        tabCh(r.listaNovos, "🆕 Adicionados à caixa") + tabCh(r.listaAntigos, "⏭ Retroativos ignorados") +
+        tabCh(r.listaNovos, "🆕 Adicionados à caixa") + tabCh(r.listaAntigos, "⏭ Retroativos ignorados", true) +
         naoAgeLanc.map(function (it) {
           return '<div class="aviso erro" style="margin-top:6px">✖ <b>Chamado ' + esc(it.numero) + " já está lançado no app, mas não pertence à AGE</b>" + (it.portal && it.portal.outroPrest ? " (" + esc(it.portal.outroPrest) + ")" : "") + ". O serviço foi cancelado.</div>";
         }).join("") +
@@ -1720,6 +1720,15 @@
           return '<div class="aviso erro" style="margin-top:6px">🚨 <b>Chamado ' + esc(c.numero) + ": " + (c.portal.reprovado ? "REPROVADO pela loja" : "RECLAMAÇÃO da loja") + "</b> em " + esc(pr.data || "") +
             ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 200)) + "”</div>";
         }).join("");
+      // retroativo que o dono quer lançar mesmo assim: libera o nº e põe na caixa
+      $$("[data-incl]", $("#ch-msg", el)).forEach(function (b) {
+        b.onclick = function () {
+          var c = r.listaAntigos.filter(function (x) { return x.numero === b.dataset.incl; })[0]; if (!c) return;
+          liberar([c]); juntarNaCaixa([c]); desenhar();
+          A.avisar("Chamado " + c.numero + " incluído na caixa. Confira abaixo e lance.", "ok");
+          var tr = b.closest("tr"); if (tr) tr.remove();
+        };
+      });
       // Detalhes de chamado que já está no app: atualiza na hora (descrição, etapa, reprovação, não é da AGE)
       var jaNoApp = lerCaixa().filter(function (c) { return c.portal && itens.some(function (it) { return it.numero === c.numero && it.portal; }) && S.obras.some(function (o) { return o.chamado === c.numero; }); });
       if (jaNoApp.length) atualizarJaLancados(null, jaNoApp, desenhar);
