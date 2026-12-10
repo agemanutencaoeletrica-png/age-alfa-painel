@@ -1749,7 +1749,21 @@
       if (jaNoApp.length) atualizarJaLancados(null, jaNoApp, desenhar);
       desenhar();
       resumoPortal(itens, $("#ch-msg", el), desenhar);
+      registrarFinAuto();
     };
+    // finalizados no portal que ainda não estão no app: entram sozinhos no histórico (aba Executados) ao colar a lista
+    var finEmCurso = false;
+    function registrarFinAuto() {
+      if (finEmCurso) return;
+      var lst = lerCaixa().filter(function (c) { return /finaliz/i.test(c.situacao || "") && !c.outro && avaliarItem(c).ignorar; });
+      if (!lst.length) return;
+      finEmCurso = true;
+      lancarCaixa(null, lst, $("#cx-cat", el) ? $("#cx-cat", el).value : "eletrica", j, true, undefined, function (ok, n) {
+        finEmCurso = false;
+        if (ok) { A.avisar("✅ " + n + " finalizado" + (n > 1 ? "s registrados" : " registrado") + " automaticamente no histórico (aba Executados).", "ok"); $("#ch-msg", el).insertAdjacentHTML("beforeend", '<div class="aviso ok peq" style="margin-top:6px">✅ ' + n + " finalizado" + (n > 1 ? "s" : "") + " registrado" + (n > 1 ? "s" : "") + " automaticamente no histórico (aba <b>Executados</b>, filtro “Finalizados no portal”).</div>"); }
+        desenhar();
+      });
+    }
     function desenhar() {
       $("#cx-rev", el).innerHTML = htmlRevisao(semConferir());
       var cx = lerCaixa().slice().sort(function (a, b) { return String(isoDeBR(b.data)).localeCompare(String(isoDeBR(a.data))); });
@@ -1876,9 +1890,9 @@
       redesenhar();
     }).catch(function (e) { A.ocupado(b, false); falhou(e); });
   }
-  function lancarCaixa(b, sel, catPadrao, janela, historico, etapaPadrao) {
+  function lancarCaixa(b, sel, catPadrao, janela, historico, etapaPadrao, auto) {
     sel = sel.filter(function (c) { return /^\d*[1-9]\d*$/.test(String(c.numero || "")); });   // nunca lança "chamado nº 0"
-    if (!sel.length) return;
+    if (!sel.length) { if (auto) auto(false, 0); return; }
     A.ocupado(b, true, "Lançando...");
     var mesmoFunc = {};   // quantos chamados foram direto para o funcionário que já atende a loja
     q(sb.from("obras").insert(sel.map(function (c) {
@@ -1902,6 +1916,7 @@
       serv.forEach(function (x) { S.serv.unshift(x); });
       var feitos = {}; sel.forEach(function (c) { feitos[c.numero] = 1; });
       gravarCaixa(lerCaixa().filter(function (c) { return !feitos[c.numero]; }));
+      if (historico && auto) { auto(true, serv.length); return; }   // registro automático ao colar: fica na caixa, sem trocar de tela
       if (historico) {
         janela.fechar(); filtroExec.dias = ""; filtroExec.portal = "fin"; location.hash = "#executados"; rota();
         A.avisar("✅ " + serv.length + " finalizado" + (serv.length > 1 ? "s registrados" : " registrado") + " no histórico (aba Executados).", "ok");
@@ -1914,7 +1929,7 @@
         '<div class="acoes"><button class="prim" id="cl-rota">🧭 Montar rota com as lojas</button><button id="cl-dir">Direcionar agora</button></div>', { titulo: "Chamados lançados" });
       $("#cl-dir", jr.el).onclick = function () { jr.fechar(); };
       $("#cl-rota", jr.el).onclick = function () { jr.fechar(); R.modo = "servicos"; R.cat = ""; location.hash = "#rotas"; };
-    }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    }).catch(function (e) { A.ocupado(b, false); falhou(e); if (auto) auto(false, 0); });
   }
 
   function editarObra(id) {
