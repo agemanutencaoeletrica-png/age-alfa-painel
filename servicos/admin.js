@@ -1420,20 +1420,23 @@
     var vistos = {}, t = String(texto || "");
     var listaOS = lerListaOS(t.replace(/\r/g, ""));
     if (listaOS.length) return listaOS;
-    var porLinha = lerLinhas(t.split(/\n+/));
-    if (porLinha.length >= 2) return porLinha;
+    // página de uma loja só: o centro vem apenas no título ("0320 - VIA MINERIO - Loja") e as linhas não repetem o centro
+    var tit = t.match(/^\s*0*(\d{3,4})\s*-\s*[^\n]{2,80}?\s*-\s*Loja\b/i), padrao = tit ? "L" + tit[1] : "";
+    var porLinha = lerLinhas(t.split(/\n+/), padrao);
+    if (porLinha.length >= 2 || (padrao && porLinha.length)) return porLinha;
     // tabela copiada com uma célula por linha: junta cada chamado a partir da data de abertura
     vistos = {};
     var blocos = t.split(/(?=\b(?:Normal|Alta|Urgente|Baixa|Emergencial|Cr[ií]tica)\b\s+\d{2}\/\d{2}\/\d{4})/i).map(function (b) { return b.replace(/\s+/g, " "); });
     if (lerLinhas(blocos).length < 2) blocos = t.split(/(?=^\s*\d{2}\/\d{2}\/\d{4}\s*\n\s*\d{3,8}\s*$)/m).map(function (b) { return b.replace(/\s+/g, " "); });
-    return lerLinhas(blocos);
+    return lerLinhas(blocos, padrao);
   }
-  function lerLinhas(linhas) {
+  function lerLinhas(linhas, padrao) {
     var vistos = {};
     return linhas.map(function (linha) {
       var md = linha.match(/(\d{2}\/\d{2}\/\d{4})/), mc = linha.match(/\b([LP])\s*0*(\d{1,4})\b/);
       // lista do portal em que o centro vem só em números no fim da linha ("... Carlos Alves de Oliveira  0711"): é uma loja (L)
       if (md && !mc) { var mf = linha.slice(md.index + md[0].length).match(/\s0*(\d{3,4})\s*$/); if (mf) mc = { 0: "L" + mf[1], 1: "L", 2: mf[1], index: linha.length - mf[0].length + 1 }; }
+      if (md && !mc && padrao) mc = { 0: padrao, 1: "L", 2: padrao.slice(1), index: linha.length };   // centro do título da página
       if (!md || !mc) return null;
       var antes = linha.slice(0, md.index), depois = linha.slice(md.index + md[0].length);
       var num = (depois.match(/^\D*?\b(\d{3,8})\b/) || [])[1];
