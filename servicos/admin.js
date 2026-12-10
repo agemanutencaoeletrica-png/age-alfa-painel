@@ -1044,6 +1044,16 @@
     var ca = String(a.cliente || "").trim().toLowerCase();
     return !!ca && ca === String(b.cliente || "").trim().toLowerCase();
   }
+  // chamado novo de uma loja que já tem chamado ABERTO da mesma área com um funcionário: vai para o mesmo (o do chamado aberto mais recente).
+  // Só funcionário ativo e da área. Devolve o id ou "" (loja sem chamado aberto com funcionário). Prefeituras ficam de fora (mesmaLoja).
+  function funcionarioDaLoja(obra, cat) {
+    if (!obra || !cat) return "";
+    var ok = function (id) { var f = porId(S.func, id); return !!f && f.ativo && (f.area === cat || f.area === "ambos"); };
+    var ls = S.serv.filter(function (x) {
+      return x.categoria === cat && x.funcionario_id && (x.status === "aberto" || x.status === "em_andamento") && ok(x.funcionario_id) && mesmaLoja(obra, porId(S.obras, x.obra_id));
+    }).sort(function (a, b) { return String(b.criado_em || "").localeCompare(String(a.criado_em || "")); });
+    return ls.length ? ls[0].funcionario_id : "";
+  }
   // ao escolher o funcionário de um serviço, os outros chamados abertos da mesma loja e da mesma área
   // que estão sem funcionário vão para ele também. Devolve { porServ: {id: [levados]}, outro: n }
   function levarChamadosDaLoja(lista) {
@@ -1074,7 +1084,7 @@
   function formParte(cat, rotulo) {
     return '<div class="cartao" style="margin:10px 0 0;border-left:4px solid var(--' + cat + ')">' +
       '<label class="marca-linha" style="margin:0"><input type="checkbox" id="ns-' + cat + '"> ' + rotulo + "</label>" +
-      '<div id="ns-' + cat + '-campos" class="oculto"><div class="duas"><div><label for="ns-' + cat + '-func">Funcionário</label><select id="ns-' + cat + '-func">' + opcoesFunc(cat, null) + "</select></div>" +
+      '<div id="ns-' + cat + '-campos" class="oculto"><div class="duas"><div><label for="ns-' + cat + '-func">Funcionário</label><select id="ns-' + cat + '-func">' + opcoesFunc(cat, null) + '</select><div id="ns-' + cat + '-dica" class="peq" style="color:var(--bom,#15803d)"></div></div>' +
       '<div><label for="ns-' + cat + '-data">Data prevista</label><input type="date" id="ns-' + cat + '-data"></div></div>' +
       '<label for="ns-' + cat + '-desc">O que fazer</label><textarea id="ns-' + cat + '-desc" rows="3"></textarea>' +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="ns-' + cat + '-assin"> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label></div></div>';
@@ -1106,14 +1116,27 @@
       $("#ns-end", el).value = enderecoLoja(lojaEscolhida);
       if (lojaEscolhida.telefone) $("#ns-tel", el).value = lojaEscolhida.telefone;
     };
+    // funcionário sugerido: o que já atende chamado aberto da mesma loja e área (só preenche se estiver em branco e você não escolheu)
+    var sugerir = function () {
+      var tmp = obra || { loja_id: lojaEscolhida ? lojaEscolhida.id : null, cliente: $("#ns-cli", el) ? $("#ns-cli", el).value : "" };
+      ["eletrica", "pintura"].forEach(function (cat) {
+        var sel = $("#ns-" + cat + "-func", el), dica = $("#ns-" + cat + "-dica", el); if (!sel || sel.dataset.man) return;
+        var f = funcionarioDaLoja(tmp, cat);
+        sel.value = f || ""; dica.textContent = f ? "👷 Sugerido: " + nomeFunc(f) + " (já atende outro chamado desta loja)" : "";
+      });
+    };
     ["eletrica", "pintura"].forEach(function (cat) {
       $("#ns-" + cat, el).onchange = function () { $("#ns-" + cat + "-campos", el).classList.toggle("oculto", !this.checked); };
+      $("#ns-" + cat + "-func", el).addEventListener("change", function () { this.dataset.man = "1"; $("#ns-" + cat + "-dica", el).textContent = ""; });
     });
+    if ($("#ns-cli", el)) $("#ns-cli", el).addEventListener("input", sugerir);
+    if ($("#ns-loja", el)) $("#ns-loja", el).addEventListener("change", sugerir);
     // vindo de um chamado: loja, área e descrição já preenchidas
     if (pre.loja && $("#ns-loja", el)) { $("#ns-loja", el).value = rotuloLoja(pre.loja); $("#ns-loja", el).onchange(); }
     else if (pre.cliente && $("#ns-cli", el)) $("#ns-cli", el).value = pre.cliente;
     if (pre.obs && $("#ns-obs", el)) $("#ns-obs", el).value = pre.obs;
     if (pre.cat) { $("#ns-" + pre.cat, el).checked = true; $("#ns-" + pre.cat, el).onchange(); $("#ns-" + pre.cat + "-desc", el).value = pre.desc || ""; }
+    sugerir();
     $("#ns-salvar", el).onclick = function () {
       var b = this, erro = $("#ns-erro", el);
       var cats = ["eletrica", "pintura"].filter(function (cat) { return $("#ns-" + cat, el).checked; });
@@ -1830,6 +1853,7 @@
     sel = sel.filter(function (c) { return /^\d*[1-9]\d*$/.test(String(c.numero || "")); });   // nunca lança "chamado nº 0"
     if (!sel.length) return;
     A.ocupado(b, true, "Lançando...");
+    var mesmoFunc = {};   // quantos chamados foram direto para o funcionário que já atende a loja
     q(sb.from("obras").insert(sel.map(function (c) {
       var l = lojaPorCodigo(c.centro || c.loja);
       return { cliente: l ? nomeLoja(l) : "Centro " + (c.centro || c.loja || "?"), endereco: l ? nulo(enderecoLoja(l)) : null, telefone: l ? nulo(l.telefone) : null,
@@ -1843,6 +1867,8 @@
           descricao: "Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "") + (c.prioridade ? " · prioridade " + c.prioridade : "") + "\n" +
             (c.desc || "Ver a descrição do problema no portal do cliente.") };
         if (!S.semEtapa && etapaPadrao) sv.etapa = fin ? "servico" : etapaPadrao === "auto" ? etapaPelaDescricao(c.desc) : etapaPadrao;
+        // mesma loja com chamado aberto: vai para o mesmo funcionário (não mexe nos já finalizados)
+        if (!fin) { var fl = funcionarioDaLoja(o, sv.categoria); if (fl) { sv.funcionario_id = fl; mesmoFunc[fl] = (mesmoFunc[fl] || 0) + 1; } }
         return sv;
       })).select());
     }).then(function (serv) {
@@ -1857,6 +1883,7 @@
       janela.fechar(); filtroServ.func = "-";
       location.hash = "#servicos"; rota();
       var jr = A.janela("<p><b>" + serv.length + " chamado" + (serv.length > 1 ? "s" : "") + " lançado" + (serv.length > 1 ? "s" : "") + ".</b></p><p>Agora direcione cada um a um funcionário (lista filtrada em “Sem funcionário”) ou monte a rota do dia com as lojas mais próximas umas das outras.</p>" +
+        (Object.keys(mesmoFunc).length ? '<div class="aviso ok peq">👷 Já direcionados ao funcionário que atende a loja: ' + Object.keys(mesmoFunc).map(function (k) { return mesmoFunc[k] + " para " + esc(nomeFunc(k)); }).join(", ") + ". Troque na lista se precisar.</div>" : "") +
         '<div class="acoes"><button class="prim" id="cl-rota">🧭 Montar rota com as lojas</button><button id="cl-dir">Direcionar agora</button></div>', { titulo: "Chamados lançados" });
       $("#cl-dir", jr.el).onclick = function () { jr.fechar(); };
       $("#cl-rota", jr.el).onclick = function () { jr.fechar(); R.modo = "servicos"; R.cat = ""; location.hash = "#rotas"; };
