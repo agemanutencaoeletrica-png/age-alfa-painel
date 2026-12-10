@@ -32,6 +32,7 @@ Object.assign(cfg, {
   CHAMADOS_DESDE: c.chamadosDesde || "",
   BASE: null
 });
+if (!cfg.ABAS_PERMITIDAS.includes("videos")) cfg.ABAS_PERMITIDAS.push("videos");   // "Como usar" vale para todos os parceiros
 cfg.EMPRESA = Object.assign({}, cfg.EMPRESA, c.empresa, { avaliacao: "", sitePintura: "", maps: "", facebook: "", instagram: "", telegram: "", fraseOrcamento: "" });
 
 const destino = path.join(raiz, "parceiros-bh", "dist", c.slug);
