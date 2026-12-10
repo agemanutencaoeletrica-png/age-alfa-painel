@@ -64,6 +64,8 @@ testado e o que não foi.
 - **Aba Finalizados/Cancelados do portal**: colar a lista (colunas ... Centro, "Encerramento"/"Cancelamento") é reconhecido (`lerLinhas`, modo `fin`/`canc`; centro só em números). Finalizados ignoram o corte de data e vão para "📥 Registrar finalizados no histórico" (aba Executados, com a data de encerramento).
 - **Finalizados automáticos**: ao colar a lista na caixa, os finalizados do portal que não estão no app são registrados sozinhos no histórico (aba Executados), sem trocar de tela (`registrarFinAuto` + parâmetro `auto` de `lancarCaixa`). Outros prestadores e cancelados não entram. O botão "📥 Registrar finalizados" continua para o que sobrar.
 
+- **Aba 🎬 Como usar** (`servicos/videos.js`, `window.AGE_VIDEOS`; vídeo em `servicos/videos/parceiros-bh.mp4`, dados simulados, sem áudio): legenda `[[segundo, texto],…]` sincronizada. `gerar.mjs` acrescenta `videos` às abas de todo parceiro (a pasta `videos/` vai junto). `sw.js` não guarda `.mp4`. No app do parceiro o cabeçalho agora usa o nome da empresa do `config.js` (antes mostrava "AGE"). A tela de login (`index.html`) ainda diz "Painel AGE".
+
 ## Onde paramos (10/12/2026) — painel AGE
 - Todas as PRs até a #257 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v302`.
 - Feito nesta rodada: Arquivo de fotos → portal 360 (selo, auditoria, editar chamado/apagar duplicado); Laudo para o portal (300 caracteres);

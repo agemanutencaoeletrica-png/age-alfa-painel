@@ -1,0 +1,38 @@
+// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (sem som) com a legenda de cada passo ao lado, sincronizada com o vídeo.
+// Os vídeos usam dados de exemplo. Para refazer: gravar de novo e ajustar os tempos [segundo, texto] abaixo.
+(function () {
+  "use strict";
+  var A = window.AGE;
+  var VIDEOS = [
+    // [arquivo em videos/, título, descrição, [[segundo, texto], ...]]
+    ["parceiros-bh", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
+      [[0, "Chamados do BH no app, sem digitar"], [2.7, "Tela Hoje: o resumo do dia"], [5.3, "Abra o ☰ Menu"], [7.9, "🔧 Serviços BH: seus chamados"], [11.4, "📋 Chamados BH"],
+        [14.1, "Cole a lista do portal (Ctrl+V)"], [18.8, "Os chamados vão para a caixa, sem repetir"], [23.1, "Confira e toque em Lançar"],
+        [28.9, "Direcione ao funcionário ou monte a rota"], [32.9, "Cada chamado vira um serviço na lista"], [38.4, "Pronto: é só atender e registrar"]]]
+  ];
+  function ver(c) {
+    var esc = A.esc;
+    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto, sem som. A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
+      VIDEOS.map(function (v, n) {
+        return '<div class="cartao"><h3>' + esc(v[1]) + '</h3><p class="mudo peq" style="margin:2px 0 10px">' + esc(v[2]) + '</p>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center">' +
+          '<video controls playsinline preload="metadata" data-vd="' + n + '" style="flex:0 0 auto;width:100%;max-width:300px;border-radius:12px;background:#000" src="videos/' + v[0] + '.mp4"></video>' +
+          '<ol data-vl="' + n + '" style="flex:1 1 220px;min-width:200px;margin:0;padding:0;list-style:none">' +
+          v[3].map(function (p, k) { return '<li><button class="texto" data-vp="' + k + '" style="display:block;width:100%;text-align:left;padding:8px 10px;margin:0 0 4px;border-radius:10px;border:2px solid transparent;font-size:15px">' + esc(p[1]) + "</button></li>"; }).join("") +
+          "</ol></div></div>";
+      }).join("");
+    VIDEOS.forEach(function (v, n) {
+      var vid = c.querySelector('[data-vd="' + n + '"]'), btns = [].slice.call(c.querySelectorAll('[data-vl="' + n + '"] [data-vp]')), atual = -1;
+      function marca() {
+        var t = vid.currentTime || 0, k = 0;
+        v[3].forEach(function (p, i) { if (t >= p[0]) k = i; });
+        if (k === atual) return; atual = k;
+        btns.forEach(function (b, i) { var on = i === k; b.style.borderColor = on ? "#1e3a5f" : "transparent"; b.style.background = on ? "#e6eef8" : ""; b.style.fontWeight = on ? "800" : ""; });
+      }
+      vid.addEventListener("timeupdate", marca); vid.addEventListener("seeked", marca); vid.addEventListener("loadedmetadata", marca);
+      btns.forEach(function (b, i) { b.onclick = function () { vid.currentTime = v[3][i][0] + 0.05; vid.play().catch(function () {}); }; });
+      marca();
+    });
+  }
+  window.AGE_VIDEOS = { ver: ver };
+})();
