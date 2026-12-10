@@ -126,6 +126,33 @@
     });
     if ($("#af-mais", r)) $("#af-mais", r).onclick = function () { F.lim += 30; lista(c); };
   }
+  // editar o nº do chamado (ou da OS, se for prefeitura) e apagar serviço duplicado, sem sair do arquivo
+  function edicao(corpo, x) {
+    var pref = !!x.o.prefeitura_id, campo = pref ? "protocolo" : "chamado", rot = pref ? "Nº da OS / protocolo" : "Nº do chamado";
+    var box = document.createElement("details"); box.style.margin = "8px 0";
+    box.innerHTML = '<summary class="mudo" style="cursor:pointer">✏️ Editar este serviço (chamado / apagar duplicado)</summary>' +
+      '<div class="aviso peq" style="margin:6px 0"><label style="margin:0">' + rot + ' <input data-af-num maxlength="60" value="' + esc(x.o[campo] || "") + '" style="width:auto;min-width:180px"></label>' +
+      '<div class="linha" style="gap:6px;margin-top:6px"><button class="prim peq" data-af-numsalvar>💾 Salvar ' + (pref ? "OS" : "chamado") + '</button></div>' +
+      '<div class="mudo peq" style="margin-top:4px">Vale para a loja/obra deste serviço (todas as partes dela).</div></div>' +
+      '<div class="aviso peq" style="margin:6px 0"><b>Serviço duplicado?</b> Apaga só este serviço do painel (as ' + contar(x) + ' foto(s) continuam guardadas nos relatórios; dá para recuperar pela Lixeira, se estiver ligada).' +
+      '<div class="linha" style="margin-top:6px"><button class="perigo peq" data-af-apagar>🗑 Apagar este serviço</button></div></div>';
+    corpo.insertBefore(box, corpo.firstChild);
+    $("[data-af-numsalvar]", box).onclick = function () {
+      var b = this, v = $("[data-af-num]", box).value.trim(), dados = {}; dados[campo] = v || null;
+      if (v === String(x.o[campo] || "")) { A.avisar("Nada mudou."); return; }
+      A.ocupado(b, true, "Salvando...");
+      P.q(P.sb.from("obras").update(dados).eq("id", x.s.obra_id).select().single()).then(function (n) {
+        P.trocar(P.S.obras, n); A.ocupado(b, false); A.avisar(v ? "Salvo: " + rot.toLowerCase() + " " + v : "Número removido.", "ok"); lista(CONT);
+      }).catch(function (e) { A.ocupado(b, false); P.falhou(e); });
+    };
+    $("[data-af-apagar]", box).onclick = function () {
+      if (!A.confirmar("Apagar este serviço de " + (x.o.cliente || "") + " (" + contar(x) + " foto(s))? Os relatórios e registros de ponto continuam guardados.")) return;
+      var b = this; A.ocupado(b, true, "Apagando...");
+      P.q(P.sb.from("servicos").delete().eq("id", x.s.id)).then(function () {
+        P.tirar(P.S.serv, x.s.id); A.ocupado(b, false); A.avisar("Serviço apagado do arquivo.", "ok"); lista(CONT);
+      }).catch(function (e) { A.ocupado(b, false); P.falhou(e); });
+    };
+  }
   function abrir(d, x) {
     var corpo = $(".af-corpo", d), tipo = F.tipo;
     var sec = function (tit, fs, rot) {
@@ -161,6 +188,7 @@
       if ($("[data-af-desfaz]", bl)) $("[data-af-desfaz]", bl).onclick = function () { salvar("", "Marcação removida.", this); };
     };
     pintar();
+    edicao(corpo, x);
     P.hidratarFotos(corpo);
     $("[data-af-baixar]", corpo).onclick = function () { P.baixarFotos(vis, nomeArq(x), this); };
     $("[data-af-comp]", corpo).onclick = function () { P.compartilharFotos(vis, x.o.cliente || "Serviço", "AGE — " + (x.o.cliente || "") + (x.o.chamado ? " · chamado " + x.o.chamado : "") + " · " + A.dataSimples(dataDe(x.quando)), this); };
