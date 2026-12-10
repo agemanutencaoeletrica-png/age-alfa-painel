@@ -1430,20 +1430,24 @@
     if (listaOS.length) return listaOS;
     // página de uma loja só: o centro vem apenas no título ("0320 - VIA MINERIO - Loja") e as linhas não repetem o centro
     var tit = t.match(/^\s*0*(\d{3,4})\s*-\s*[^\n]{2,80}?\s*-\s*Loja\b/i), padrao = tit ? "L" + tit[1] : "";
-    var porLinha = lerLinhas(t.split(/\n+/), padrao);
+    // abas do portal com data no fim da linha: "Encerramento" = Finalizados; "Cancelamento" = Cancelados
+    var modo = /\bEncerramento\b/i.test(t) ? "fin" : /\bCancelamento\b/i.test(t) ? "canc" : "";
+    var porLinha = lerLinhas(t.split(/\n+/), padrao, modo);
     if (porLinha.length >= 2 || (padrao && porLinha.length)) return porLinha;
     // tabela copiada com uma célula por linha: junta cada chamado a partir da data de abertura
     vistos = {};
     var blocos = t.split(/(?=\b(?:Normal|Alta|Urgente|Baixa|Emergencial|Cr[ií]tica)\b\s+\d{2}\/\d{2}\/\d{4})/i).map(function (b) { return b.replace(/\s+/g, " "); });
     if (lerLinhas(blocos).length < 2) blocos = t.split(/(?=^\s*\d{2}\/\d{2}\/\d{4}\s*\n\s*\d{3,8}\s*$)/m).map(function (b) { return b.replace(/\s+/g, " "); });
-    return lerLinhas(blocos, padrao);
+    return lerLinhas(blocos, padrao, modo);
   }
-  function lerLinhas(linhas, padrao) {
+  function lerLinhas(linhas, padrao, modo) {
     var vistos = {};
     return linhas.map(function (linha) {
       var md = linha.match(/(\d{2}\/\d{2}\/\d{4})/), mc = linha.match(/\b([LP])\s*0*(\d{1,4})\b/);
       // lista do portal em que o centro vem só em números no fim da linha ("... Carlos Alves de Oliveira  0711"): é uma loja (L)
       if (md && !mc) { var mf = linha.slice(md.index + md[0].length).match(/\s0*(\d{3,4})\s*$/); if (mf) mc = { 0: "L" + mf[1], 1: "L", 2: mf[1], index: linha.length - mf[0].length + 1 }; }
+      // aba Finalizados/Cancelados: "... Atendente  0086  04/12/2025" (centro só em números, depois a data de encerramento)
+      if (md && !mc) { var base = md.index + md[0].length, m2 = linha.slice(base).match(/\s(\d{3,4})\s+(\d{2}\/\d{2}\/\d{4})\s*$/); if (m2) mc = { 0: m2[1], 1: "L", 2: String(Number(m2[1])), index: base + m2.index + 1 }; }
       if (md && !mc && padrao) mc = { 0: padrao, 1: "L", 2: padrao.slice(1), index: linha.length };   // centro do título da página
       if (!md || !mc) return null;
       var antes = linha.slice(0, md.index), depois = linha.slice(md.index + md[0].length);
@@ -1456,7 +1460,8 @@
       // aba Finalizados: tem a data de encerramento depois do centro
       // aba Finalizados: a data de encerramento vem depois do centro (vira a data do fechamento do mês)
       var mfim = linha.slice(mc.index + mc[0].length).match(/(\d{2}\/\d{2}\/\d{4})/), item = { numero: num, data: md[1], centro: mc[1] + mc[2], prioridade: prio, situacao: sit };
-      if (!sit && mfim) { item.situacao = "Finalizado"; item.portal = { status: "Finalizado", finalizado_em: isoDeBR(mfim[1]), outros: [], lido_em: new Date().toISOString() }; }
+      if (!sit && mfim && modo === "canc") item.situacao = "Cancelada";
+      else if (!sit && mfim) { item.situacao = "Finalizado"; item.portal = { status: "Finalizado", finalizado_em: isoDeBR(mfim[1]), outros: [], lido_em: new Date().toISOString() }; }
       return item;
     }).filter(Boolean);
   }
@@ -1473,6 +1478,7 @@
   function corteChamados() { return (A.CFG && A.CFG.CHAMADOS_DESDE) || ""; }
   function retroativo(c) {
     var d = isoDeBR(c.data), corte = corteChamados();
+    if (/finaliz/i.test(c.situacao || "")) return false;   // finalizado no portal: entra para ser registrado no histórico (Executados)
     return !!(corte && d && d < corte && !liberados()[c.numero] && !S.obras.some(function (o) { return o.chamado === c.numero; }));
   }
   // chamados anteriores ao corte que o dono mandou incluir mesmo assim (ex.: PDF das OS pendentes/aprovadas)
