@@ -1,10 +1,38 @@
 // Painel do dono — 🖼 ARQUIVO DE FOTOS: todas as fotos dos serviços num lugar só, organizadas por serviço
 // (loja, nº do chamado e data), com busca e filtros. Abre a foto grande, baixa e compartilha (WhatsApp...).
 // Usa as funções do admin.js (P). As fotos carregam só quando você abre o serviço.
+// Cada serviço mostra o nº do chamado (ou da OS/protocolo) e se as fotos já foram lançadas no portal 360 do Supermercados BH,
+// com a data do lançamento. Guarda em app_config (chave fotos_portal360): não precisa rodar SQL.
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, F = { dias: "90", busca: "", tipo: "", lim: 30 };
+  var P = null, F = { dias: "90", busca: "", tipo: "", portal: "", lim: 30 };
+  // lançamentos no portal 360: { "<id do serviço>": "AAAA-MM-DD" }
+  var CH = "fotos_portal360", LOCAL = "age_fotos_portal360", LAN = {}, existe = false, carregou = false;
+  function carregar(depois) {
+    var local = function () { try { LAN = JSON.parse(localStorage.getItem(LOCAL) || "{}") || {}; } catch (e) { LAN = {}; } };
+    Promise.resolve(P.sb.from("app_config").select("*").eq("chave", CH)).then(function (r) {
+      var c = !r.error && r.data && r.data[0];
+      existe = !!c;
+      if (c && c.valor && typeof c.valor === "object") LAN = c.valor.lancado || {}; else local();
+    }).catch(local).then(function () { carregou = true; depois(); });
+  }
+  function gravar() {
+    try { localStorage.setItem(LOCAL, JSON.stringify(LAN)); } catch (e) { /* sem armazenamento */ }
+    var d = { valor: { lancado: LAN }, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(existe ? P.sb.from("app_config").update(d).eq("chave", CH) : P.sb.from("app_config").insert(Object.assign({ chave: CH }, d)))
+      .then(function (r) { if (r && r.error) throw r.error; existe = true; });
+  }
+  // selo do nº do chamado (ou da OS da prefeitura) e selo do lançamento no portal 360
+  function seloNum(o) {
+    if (o.chamado) return '<span class="selo">📋 Chamado ' + esc(o.chamado) + "</span>";
+    if (o.protocolo) return '<span class="selo">🏛️ OS ' + esc(o.protocolo) + "</span>";
+    return '<span class="selo atencao" title="Este serviço não tem nº de chamado nem de OS cadastrado">sem nº de chamado</span>';
+  }
+  function seloPortal360(id) {
+    return LAN[id] ? '<span class="selo bom" title="Fotos lançadas no portal 360">✅ Lançado no portal 360 em ' + esc(A.dataSimples(LAN[id])) + "</span>"
+      : '<span class="selo atencao" title="Ainda não marcado como lançado no portal 360">⏳ Falta lançar no portal 360</span>';
+  }
 
   function sa(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
   function dataDe(iso) { return A.isoLocal(new Date(iso)); }
@@ -32,6 +60,8 @@
       if (F.tipo === "antes" && !x.antes.length) return false;
       if (F.tipo === "servico" && !x.servico.length) return false;
       if (F.tipo === "orcamento" && !x.orc.length) return false;
+      if (F.portal === "falta" && LAN[x.s.id]) return false;
+      if (F.portal === "ok" && !LAN[x.s.id]) return false;
       if (b && sa([x.o.cliente, x.o.endereco, x.o.chamado, x.o.protocolo, x.s.descricao].join(" ")).indexOf(b) < 0) return false;
       return true;
     });
@@ -45,12 +75,14 @@
       '<p class="mudo peq" style="margin-top:-4px">Todas as fotos enviadas nos relatórios dos serviços, organizadas por loja, chamado e data. Toque num serviço para ver as fotos.</p>' +
       '<div class="filtros"><select id="af-dias" aria-label="Período"><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option><option value="">Tudo</option></select>' +
       '<select id="af-tipo" aria-label="Tipo de foto"><option value="">Todas as fotos</option><option value="antes">Só ANTES</option><option value="servico">Só serviço realizado</option><option value="orcamento">Só orçamento</option></select>' +
+      '<select id="af-portal" aria-label="Lançamento no portal 360"><option value="">Portal 360: todos</option><option value="falta">⏳ Falta lançar no portal 360</option><option value="ok">✅ Já lançados no portal 360</option></select>' +
       '<input id="af-busca" type="search" placeholder="Buscar loja, nº do chamado, endereço ou serviço"></div><div id="af-res"></div>';
-    $("#af-dias", c).value = F.dias; $("#af-tipo", c).value = F.tipo; $("#af-busca", c).value = F.busca;
+    $("#af-dias", c).value = F.dias; $("#af-tipo", c).value = F.tipo; $("#af-busca", c).value = F.busca; $("#af-portal", c).value = F.portal;
+    $("#af-portal", c).onchange = function () { F.portal = this.value; F.lim = 30; lista(c); };
     $("#af-dias", c).onchange = function () { F.dias = this.value; F.lim = 30; lista(c); };
     $("#af-tipo", c).onchange = function () { F.tipo = this.value; F.lim = 30; lista(c); };
     $("#af-busca", c).oninput = function () { F.busca = this.value; F.lim = 30; lista(c); };
-    lista(c);
+    if (carregou) lista(c); else { $("#af-res", c).innerHTML = '<p class="mudo peq">Carregando...</p>'; carregar(function () { lista(c); }); }
   }
   function lista(c) {
     var r = $("#af-res", c), todos = juntar(), ls = filtrar(todos);
@@ -62,7 +94,7 @@
         var i = ls.indexOf(x), n = contar(x), partes = [];
         if (x.antes.length) partes.push(x.antes.length + " antes"); if (x.servico.length) partes.push(x.servico.length + " serviço"); if (x.orc.length) partes.push(x.orc.length + " orçamento");
         return '<details class="cartao" data-af="' + i + '" style="margin:6px 0"><summary style="cursor:pointer"><b>' + esc(x.o.cliente || "Serviço") + "</b>" +
-          (x.o.chamado ? ' <span class="selo">📋 Chamado ' + esc(x.o.chamado) + "</span>" : "") + ' <span class="peq mudo">· ' + n + " foto(s): " + partes.join(", ") + "</span>" +
+          ' ' + seloNum(x.o) + ' <span data-af-sel>' + seloPortal360(x.s.id) + "</span>" + ' <span class="peq mudo">· ' + n + " foto(s): " + partes.join(", ") + "</span>" +
           (x.s.status !== "concluido" ? ' <span class="selo atencao">' + esc(A.STATUS && A.STATUS[x.s.status] ? A.STATUS[x.s.status] : x.s.status) + "</span>" : "") + '</summary><div class="af-corpo" style="margin-top:8px"></div></details>';
       }).join("");
     }).join("") + (ls.length > F.lim ? '<div class="acoes"><button id="af-mais">Mostrar mais (' + (ls.length - F.lim) + ")</button></div>" : "");
@@ -85,6 +117,26 @@
     corpo.innerHTML = (x.o.endereco ? '<div class="peq mudo">📍 ' + esc(x.o.endereco) + "</div>" : "") + (x.s.descricao ? '<div class="peq">' + esc(P.resumoServ ? P.resumoServ(x.s, 200) : x.s.descricao) + "</div>" : "") +
       sec("Foto ANTES", x.antes, "antes") + sec("Serviço realizado", x.servico, "servico") + sec("Orçamento", x.orc, "orcamento") +
       '<div class="acoes"><button class="peq" data-af-baixar>⬇️ Baixar fotos (' + vis.length + ')</button><button class="peq" data-af-comp>📤 Compartilhar</button>' + (x.rels.length ? '<button class="peq" data-af-rel="' + esc(x.rels[0].id) + '">📝 Ver relatório</button>' : "") + "</div>";
+    var bl = document.createElement("div"); bl.className = "aviso peq"; bl.style.margin = "8px 0"; corpo.insertBefore(bl, corpo.firstChild);
+    var pintar = function () {
+      var dt = LAN[x.s.id];
+      bl.innerHTML = "<b>Portal 360 (Supermercados BH)</b><br>" + (dt ? "✅ Fotos lançadas em <b>" + esc(A.dataSimples(dt)) + "</b>." : "⏳ Fotos ainda não lançadas no portal.") +
+        '<div class="linha" style="gap:6px;margin-top:6px;align-items:center"><label style="margin:0">Data do lançamento <input type="date" data-af-data value="' + esc(dt || A.isoLocal(new Date())) + '" style="width:auto"></label>' +
+        '<button class="prim peq" data-af-lancar>' + (dt ? "💾 Mudar a data" : "✅ Marcar como lançado") + "</button>" + (dt ? '<button class="peq" data-af-desfaz>↩ Desmarcar</button>' : "") + "</div>";
+      var salvar = function (v, msg, b) {
+        if (v) LAN[x.s.id] = v; else delete LAN[x.s.id];
+        A.ocupado(b, true, "Salvando...");
+        gravar().then(function () { A.ocupado(b, false); A.avisar(msg, "ok"); }).catch(function () {
+          A.ocupado(b, false); A.avisar("Guardado só neste aparelho (rode o SQL das Configurações para a tabela app_config).", "erro");
+        }).then(function () { pintar(); var sel = d.querySelector("[data-af-sel]"); if (sel) sel.innerHTML = seloPortal360(x.s.id); });
+      };
+      $("[data-af-lancar]", bl).onclick = function () {
+        var v = $("[data-af-data]", bl).value; if (!v) { A.avisar("Escolha a data do lançamento.", "erro"); return; }
+        salvar(v, "Lançamento no portal 360 marcado: " + A.dataSimples(v), this);
+      };
+      if ($("[data-af-desfaz]", bl)) $("[data-af-desfaz]", bl).onclick = function () { salvar("", "Marcação removida.", this); };
+    };
+    pintar();
     P.hidratarFotos(corpo);
     $("[data-af-baixar]", corpo).onclick = function () { P.baixarFotos(vis, nomeArq(x), this); };
     $("[data-af-comp]", corpo).onclick = function () { P.compartilharFotos(vis, x.o.cliente || "Serviço", "AGE — " + (x.o.cliente || "") + (x.o.chamado ? " · chamado " + x.o.chamado : "") + " · " + A.dataSimples(dataDe(x.quando)), this); };

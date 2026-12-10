@@ -21,7 +21,7 @@ testado e o que não foi.
 - Menu: lista `ABAS` e `COR_ABA` em `admin.js`; ordem/trava/ocultar em `configuracoes.js`. Nova aba = rota em `admin.js` + item em `ABAS`
   (+ `ABAS_PERMITIDAS` dos parceiros se for liberar para eles).
 - Estado sem SQL novo: tabela `app_config` (chave/valor, RLS de admin). Chaves em uso: `cadastro_caixaescolar`, `abas_ordem`,
-  `abas_trava`, `abas_ocultas`, `bh_interessados`, `avisos_bh`, `boletos_bh`, `modelos_email`, `auditoria_ponto`, `reserva_config`.
+  `abas_trava`, `abas_ocultas`, `bh_interessados`, `fotos_portal360`, `avisos_bh`, `boletos_bh`, `modelos_email`, `auditoria_ponto`, `reserva_config`.
   Fotos no bucket `fotos` (`admin/...`).
 - Pasta de fotos no PC (File System Access API) precisa de gesto do usuário a cada sessão do navegador (banner "Liberar e salvar").
 - Suporte GEDia/SuperMec-BH: `suporte.html/js`; tabelas `gedia_*`, coluna `produto` ('gedia'|'supermec'); aba **Parceiros BH**
@@ -54,3 +54,4 @@ testado e o que não foi.
 
 ## Outro projeto do dono
 `anuncia-ai` (repo separado, Supabase próprio): app de artes com assinatura (Mercado Pago). Tem o seu próprio `CLAUDE.md`.
+- **Arquivo de fotos → portal 360**: cada serviço mostra o nº do chamado (ou "OS" da prefeitura; "sem nº de chamado" se não houver) e o selo ⏳/✅ de lançamento das fotos no portal 360 do BH, com data editável (chave `fotos_portal360` = `{lancado: {id_do_serviço: 'AAAA-MM-DD'}}` em `app_config`, sem SQL novo); filtro "Portal 360" (falta lançar / já lançados).
