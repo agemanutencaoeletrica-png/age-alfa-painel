@@ -54,4 +54,4 @@ testado e o que não foi.
 
 ## Outro projeto do dono
 `anuncia-ai` (repo separado, Supabase próprio): app de artes com assinatura (Mercado Pago). Tem o seu próprio `CLAUDE.md`.
-- **Arquivo de fotos → portal 360**: cada serviço mostra o nº do chamado (ou "OS" da prefeitura; "sem nº de chamado" se não houver) e o selo ⏳/✅ de lançamento das fotos no portal 360 do BH, com data editável (chave `fotos_portal360` = `{lancado: {id_do_serviço: 'AAAA-MM-DD'}}` em `app_config`, sem SQL novo); filtro "Portal 360" (falta lançar / já lançados).
+- **Arquivo de fotos → portal 360** (auditável): cada serviço mostra o nº do chamado (ou "OS" da prefeitura; "sem nº de chamado" se não houver) e o selo ⏳/✅ de lançamento das fotos no portal 360 do BH, com data editável. Chave `fotos_portal360` em `app_config` (sem SQL novo) = `{lancado: {id_do_serviço: {data, em, por}}, hist: [{sid, acao, data, em, por, loja, num}]}`. **Todo** ato (marcar, mudar data, desmarcar) entra em `hist` com e-mail de quem fez e hora; nunca é apagado (máx. 3000). Aba mostra a tabela de auditoria e baixa CSV; filtro "Portal 360" (falta lançar / já lançados).
