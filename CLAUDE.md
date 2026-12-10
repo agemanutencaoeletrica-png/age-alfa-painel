@@ -55,3 +55,4 @@ testado e o que não foi.
 ## Outro projeto do dono
 `anuncia-ai` (repo separado, Supabase próprio): app de artes com assinatura (Mercado Pago). Tem o seu próprio `CLAUDE.md`.
 - **Arquivo de fotos → portal 360**: cada serviço mostra o nº do chamado (ou "OS" da prefeitura; "sem nº de chamado" se não houver) e o selo ⏳/✅ de lançamento das fotos no portal 360 do BH, com data editável (chave `fotos_portal360` = `{lancado: {id_do_serviço: 'AAAA-MM-DD'}}` em `app_config`, sem SQL novo); filtro "Portal 360" (falta lançar / já lançados).
+- **Laudo para o portal** (`servicos/laudo-portal.js`, `window.AGE_LAUDO`): botão "📝 Laudo para o portal" na janela do serviço; formulário (problema, itens com quantidade — perfilado, eletroduto, circuito com tipo e bitola, disjuntor, pontos, quadro, pintura —, prazo, observações) que monta o texto da Descrição do portal 360 com redação revisada; editável, copia. Não grava nada.
