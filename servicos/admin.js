@@ -5377,7 +5377,7 @@
     c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
         return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + esc(f.nome) + "</h3>" +
-          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') +
+          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloCnh(f) +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
           (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
           (f.ativo ? '<div class="acoes"><button class="peq" data-copiar="' + f.id + '">🔗 Copiar link</button>' +
@@ -5507,6 +5507,22 @@
       });
     };
   }
+  // CNH do motorista: "ok" | "vence" (até 30 dias) | "vencida" | "sem" (não é motorista)
+  function hojeISO() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function estadoCnh(f) {
+    if (!f || !f.motorista) return { k: "sem" };
+    var v = f.cnh_validade ? String(f.cnh_validade).slice(0, 10) : "", h = hojeISO();
+    if (!v || v < h) return { k: "vencida", v: v };
+    var dias = Math.round((new Date(v + "T12:00:00") - new Date(h + "T12:00:00")) / 86400000);
+    return { k: dias <= 30 ? "vence" : "ok", v: v, dias: dias };
+  }
+  function seloCnh(f) {
+    var e = estadoCnh(f);
+    if (e.k === "sem") return "";
+    if (e.k === "vencida") return '<span class="selo critico" title="Sem acesso ao veículo até renovar a CNH">🚗 CNH vencida' + (e.v ? " em " + esc(A.dataSimples(e.v)) : "") + "</span>";
+    if (e.k === "vence") return '<span class="selo atencao">🚗 CNH vence em ' + e.dias + " dia" + (e.dias === 1 ? "" : "s") + "</span>";
+    return '<span class="selo bom" title="CNH válida até ' + esc(A.dataSimples(e.v)) + '">🚗 Motorista</span>';
+  }
   function editarFunc(id) {
     var f = id ? porId(S.func, id) : null;
     var j = A.janela('<label for="ef-nome">Nome *</label><input id="ef-nome" maxlength="120">' +
@@ -5517,6 +5533,9 @@
       '<label for="ef-diaria">Valor da diária (R$)</label><input id="ef-diaria" inputmode="decimal" placeholder="Ex.: 150,00">' +
       '<h3 style="margin:14px 0 4px">👕 Uniforme (números)</h3><div class="grade"><div><label for="ef-ucam">Camisa</label><input id="ef-ucam" maxlength="20" placeholder="Ex.: M, G ou 42"></div><div><label for="ef-ucal">Calça</label><input id="ef-ucal" maxlength="20" placeholder="Ex.: 42"></div><div><label for="ef-ucalc">Calçado</label><input id="ef-ucalc" inputmode="numeric" maxlength="20" placeholder="Ex.: 40"></div></div>' +
       '<label for="ef-uobs">Outras medidas (bota, jaqueta, boné, capacete...)</label><input id="ef-uobs" maxlength="200">' +
+      '<h3 style="margin:14px 0 4px">🚗 Veículo da empresa</h3><label class="marca-linha"><input type="checkbox" id="ef-motorista"> Autorizado a dirigir o veículo da empresa</label>' +
+      '<div id="ef-cnhbox" style="display:none"><div class="grade"><div><label for="ef-cnhnum">Nº da CNH *</label><input id="ef-cnhnum" inputmode="numeric" maxlength="20"></div><div><label for="ef-cnhcat">Categoria</label><input id="ef-cnhcat" maxlength="5" placeholder="Ex.: B" style="text-transform:uppercase"></div><div><label for="ef-cnhval">Validade *</label><input type="date" id="ef-cnhval"></div></div>' +
+      '<p class="mudo peq">Só entra a CNH dentro da validade. Sem motorista autorizado, o funcionário não vê a área do veículo no app.</p></div>' +
       '<label for="ef-area">Área</label><select id="ef-area"><option value="eletrica">Elétrica</option><option value="pintura">Pintura</option><option value="ambos">Elétrica e pintura</option></select>' +
       (f ? '<label class="marca-linha"><input type="checkbox" id="ef-ativo"> Ativo (pode usar o link)</label>' : "") +
       '<div class="acoes"><button class="prim" id="ef-salvar">Salvar</button>' +
@@ -5529,9 +5548,20 @@
     $("#ef-diaria", el).value = f && f.diaria ? Number(f.diaria).toFixed(2).replace(".", ",") : "";
     $("#ef-ucam", el).value = f && f.tam_camisa || ""; $("#ef-ucal", el).value = f && f.tam_calca || ""; $("#ef-ucalc", el).value = f && f.tam_calcado || ""; $("#ef-uobs", el).value = f && f.tam_obs || "";
     if (f) $("#ef-ativo", el).checked = f.ativo;
+    $("#ef-motorista", el).checked = !!(f && f.motorista); $("#ef-cnhnum", el).value = f && f.cnh_numero || ""; $("#ef-cnhcat", el).value = f && f.cnh_categoria || "";
+    $("#ef-cnhval", el).value = f && f.cnh_validade ? String(f.cnh_validade).slice(0, 10) : "";
+    function mostraCnh() { $("#ef-cnhbox", el).style.display = $("#ef-motorista", el).checked ? "" : "none"; }
+    $("#ef-motorista", el).onchange = mostraCnh; mostraCnh();
     $("#ef-salvar", el).onclick = function () {
       var nome = val(el, "#ef-nome");
       if (!nome) { A.avisar("Informe o nome.", "erro"); return; }
+      var eMot = $("#ef-motorista", el).checked, cnhNum = val(el, "#ef-cnhnum"), cnhVal = $("#ef-cnhval", el).value;
+      if (eMot) {
+        if (!cnhNum) { A.avisar("Informe o número da CNH para liberar o veículo.", "erro"); return; }
+        if (!cnhVal) { A.avisar("Informe a validade da CNH.", "erro"); return; }
+        if (cnhVal < hojeISO()) { A.avisar("CNH vencida (" + A.dataSimples(cnhVal) + "): não pode ser cadastrada como motorista.", "erro"); return; }
+      }
+      if (S.semMotorista && eMot) { A.avisar("Rode o supabase.sql atualizado no Supabase (colunas da CNH) antes de marcar motorista.", "erro"); return; }
       // a mesma pessoa não entra duas vezes: mesmo nome + mesmo telefone é barrado; mesmo nome com telefone diferente pede confirmação
       var nomeK = semAcento(nome).replace(/[^a-z]/g, ""), telK = A.soDigitos(val(el, "#ef-tel")).slice(-9);
       var igual = S.func.filter(function (x) { return (!f || x.id !== f.id) && semAcento(x.nome).replace(/[^a-z]/g, "") === nomeK; })[0];
@@ -5554,11 +5584,16 @@
         if (!S.semUniforme && (t || (f && f[u[0]]))) dados[u[0]] = nulo(t);
       });
       if (f) dados.ativo = $("#ef-ativo", el).checked;
+      if (!S.semMotorista && (eMot || (f && f.motorista))) {
+        dados.motorista = eMot; dados.cnh_numero = eMot ? cnhNum : (f && f.cnh_numero) || null;
+        dados.cnh_categoria = eMot ? nulo(val(el, "#ef-cnhcat").toUpperCase()) : (f && f.cnh_categoria) || null; dados.cnh_validade = eMot ? cnhVal : (f && f.cnh_validade) || null;
+      }
       function gravarF(d) { return q(f ? sb.from("funcionarios").update(d).eq("id", f.id).select().single() : sb.from("funcionarios").insert(d).select().single()); }
       gravarF(dados).catch(function (e) {
         // banco ainda sem a coluna da diária: grava o resto e avisa para rodar o SQL
         var msgE = A.msgErro(e) + " " + (e && e.message), faltou = ["diaria", "email", "conta_desde"].filter(function (k) { return k in dados && new RegExp(k).test(msgE); });
         var faltouUnif = /tam_(camisa|calca|calcado|obs)/.test(msgE);
+        if (/motorista|cnh_/.test(msgE) && !/CNH (vencida|n)|Informe/.test(msgE)) { S.semMotorista = true; ["motorista", "cnh_numero", "cnh_categoria", "cnh_validade"].forEach(function (k) { delete dados[k]; }); A.avisar("Os dados da CNH não foram gravados: rode o supabase.sql atualizado no Supabase.", "erro"); if (!faltouUnif && !faltou.length) return gravarF(dados); }
         if (faltouUnif) { S.semUniforme = true; ["tam_camisa", "tam_calca", "tam_calcado", "tam_obs"].forEach(function (k) { delete dados[k]; }); A.avisar("As medidas do uniforme não foram gravadas: rode no Supabase o SQL das medidas de uniforme (veja o LEIA-ME, Equipe).", "erro"); }
         if (!faltou.length && faltouUnif) return gravarF(dados);
         if (!faltou.length) throw e;

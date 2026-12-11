@@ -1244,6 +1244,43 @@ begin
   end loop;
 end $$;
 
+-- ---------- Motorista autorizado + CNH válida ----------
+-- Só quem foi marcado como motorista, com CNH dentro da validade, vê e usa o veículo da empresa.
+alter table public.funcionarios add column if not exists motorista boolean not null default false;
+alter table public.funcionarios add column if not exists cnh_numero text;
+alter table public.funcionarios add column if not exists cnh_categoria text;
+alter table public.funcionarios add column if not exists cnh_validade date;
+
+create or replace function public.func_pode_dirigir(f public.funcionarios) returns boolean
+language sql stable as $$
+  select coalesce(f.ativo and f.motorista and f.cnh_validade is not null
+         and f.cnh_validade >= (now() at time zone 'America/Sao_Paulo')::date, false)
+$$;
+
+create or replace function public._valida_motorista() returns trigger
+language plpgsql as $$
+begin
+  if new.motorista and (tg_op = 'INSERT'
+     or old.motorista is distinct from new.motorista
+     or old.cnh_numero is distinct from new.cnh_numero
+     or old.cnh_validade is distinct from new.cnh_validade) then
+    if coalesce(trim(new.cnh_numero), '') = '' then
+      raise exception 'Informe o número da CNH para liberar o veículo.';
+    end if;
+    if new.cnh_validade is null then
+      raise exception 'Informe a validade da CNH.';
+    end if;
+    if new.cnh_validade < (now() at time zone 'America/Sao_Paulo')::date then
+      raise exception 'CNH vencida: não pode ser cadastrada como motorista.';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists funcionarios_valida_motorista on public.funcionarios;
+create trigger funcionarios_valida_motorista before insert or update on public.funcionarios
+  for each row execute function public._valida_motorista();
+
 -- ---------- Funções do funcionário (acesso só pelo link) ----------
 
 create or replace function public._func_por_token(p_token text) returns public.funcionarios
@@ -1320,14 +1357,17 @@ begin
       select jsonb_agg(jsonb_build_object('id', v.id, 'placa', v.placa, 'modelo', v.modelo,
                'ultimo_km', (select k.km from public.km_registros k where k.veiculo_id = v.id order by k.criado_em desc limit 1))
              order by v.placa)
-      from public.veiculos v where v.ativo
+      from public.veiculos v where v.ativo and public.func_pode_dirigir(f)
     ), '[]'::jsonb),
     'km_hoje', coalesce((
       select jsonb_agg(jsonb_build_object('veiculo_id', k.veiculo_id, 'tipo', k.tipo, 'km', k.km, 'criado_em', k.criado_em)
              order by k.criado_em)
       from public.km_registros k
-      where k.funcionario_id = f.id and k.criado_em >= v_inicio
+      where k.funcionario_id = f.id and k.criado_em >= v_inicio and public.func_pode_dirigir(f)
     ), '[]'::jsonb),
+    'motorista', coalesce(f.motorista, false),
+    'cnh_vencida', coalesce(f.motorista and f.cnh_validade is not null
+                   and f.cnh_validade < (now() at time zone 'America/Sao_Paulo')::date, false),
     -- materiais já digitados pela equipe (último ano, fora prefeitura): viram sugestão na lista
     'materiais_usados', coalesce((
       select jsonb_agg(jsonb_build_object('categoria', x.categoria, 'item', x.item, 'un', x.un) order by x.n desc)
@@ -1593,6 +1633,9 @@ declare
   v_inicio timestamptz := ((now() at time zone 'America/Sao_Paulo')::date)::timestamp at time zone 'America/Sao_Paulo';
 begin
   f := public._func_por_token(p_token);
+  if not public.func_pode_dirigir(f) then
+    raise exception 'Você não está autorizado a usar o veículo (motorista com CNH válida). Fale com o responsável.';
+  end if;
   if p_tipo is null or p_tipo not in ('inicio', 'fim') then
     raise exception 'Escolha início ou fim do uso.';
   end if;
