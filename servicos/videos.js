@@ -8,7 +8,11 @@
     ["parceiros-bh", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
       [[0, "Chamados do BH no app, sem digitar"], [2.7, "Tela Hoje: o resumo do dia"], [5.3, "Abra o ☰ Menu"], [7.9, "🔧 Serviços BH: seus chamados"], [11.4, "📋 Chamados BH"],
         [14.1, "Cole a lista do portal (Ctrl+V)"], [18.8, "Os chamados vão para a caixa, sem repetir"], [23.1, "Confira e toque em Lançar"],
-        [28.9, "Direcione ao funcionário ou monte a rota"], [32.9, "Cada chamado vira um serviço na lista"], [38.4, "Pronto: é só atender e registrar"]]]
+        [28.9, "Direcione ao funcionário ou monte a rota"], [32.9, "Cada chamado vira um serviço na lista"], [38.4, "Pronto: é só atender e registrar"]]],
+    ["avisos-bh", "Avisos do BH: pagamentos e pedidos de nota", "Colar o aviso que o BH manda, conferir só as linhas da sua empresa e guardar.",
+      [[0, "Os avisos de pagamento e de nota do BH, organizados"], [2.7, "Abra o ☰ Menu"], [5.3, "📬 Avisos do BH"], [11.9, "➕ Colar / enviar aviso"],
+        [14.3, "Cole o texto do e-mail ou da planilha do BH"], [18.5, "🔍 Ler e conferir: só as linhas da sua empresa vêm marcadas"],
+        [25.4, "💾 Guardar as marcadas"], [30.5, "Filtre: 💰 pagamentos e 🧾 pedidos de nota"], [35.3, "Marque como conferido quando resolver"], [39.7, "Tela Hoje: o que vence e as notas pedidas"]]]
   ];
   function ver(c) {
     var esc = A.esc;
