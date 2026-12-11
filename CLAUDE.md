@@ -62,12 +62,12 @@ testado e o que não foi.
 - **Retroativos na caixa de chamados**: a tabela "Retroativos ignorados" tem o botão "➕ Incluir mesmo assim" por chamado (libera o nº em `age_chamados_liberados` e põe na caixa).
 - **Chamados no app do parceiro**: `EH_AGE` em `admin.js` vem de `IDENTIDADE` (CNPJ/nomes do `config.js`; padrão AGE). Chamado/OS em nome de outra firma = "outro prestador" e sai da caixa. Parceiro sem `chamadosDesde` aceita chamados de qualquer data (só a AGE usa corte em 22/10/2026). A tabela de retroativos sai ordenada por data.
 - **Aba Finalizados/Cancelados do portal**: colar a lista (colunas ... Centro, "Encerramento"/"Cancelamento") é reconhecido (`lerLinhas`, modo `fin`/`canc`; centro só em números). Finalizados ignoram o corte de data e vão para "📥 Registrar finalizados no histórico" (aba Executados, com a data de encerramento).
-- **Finalizados automáticos**: ao colar a lista na caixa, os finalizados do portal que não estão no app são registrados sozinhos no histórico (aba Executados), sem trocar de tela (`registrarFinAuto` + parâmetro `auto` de `lancarCaixa`). Outros prestadores e cancelados não entram. O botão "📥 Registrar finalizados" continua para o que sobrar.
+- **Finalizados automáticos**: ao colar a lista na caixa, os finalizados do portal que não estão no app são registrados sozinhos no histórico (aba Executados), sem trocar de tela (`registrarFinAuto` + parâmetro `auto` de `lancarCaixa`). Outros prestadores e cancelados não entram. O botão "📥 Registrar finalizados" continua para o que sobrar. **Mais de 10 finalizados de uma vez pedem confirmação** (`A.confirmar`); se cancelar, ficam na caixa e o botão registra depois.
 
 - **Aba 🎬 Como usar** (`servicos/videos.js`, `window.AGE_VIDEOS`; vídeo em `servicos/videos/parceiros-bh.mp4`, dados simulados, sem áudio): legenda `[[segundo, texto],…]` sincronizada. `gerar.mjs` acrescenta `videos` às abas de todo parceiro (a pasta `videos/` vai junto). `sw.js` não guarda `.mp4`. No app do parceiro o cabeçalho agora usa o nome da empresa do `config.js` (antes mostrava "AGE"). A tela de login (`index.html`) ainda diz "Painel AGE".
 
 ## Onde paramos (10/12/2026) — painel AGE
-- Todas as PRs até a #259 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v303`.
+- Todas as PRs até a #259 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v304`.
 - Feito: Arquivo de fotos → portal 360 (selo, auditoria, editar/apagar duplicado); Laudo para o portal (300 caracteres); mesmo funcionário por loja; colar página
   de uma loja só; "Incluir mesmo assim" nos retroativos; identidade do prestador (CNPJ/nome) no app dos parceiros; Finalizados/Cancelados do portal e **finalizados
   registrados automaticamente** (Executados); **aba 🎬 Como usar** com vídeo dos Parceiros BH (`servicos/videos/parceiros-bh.mp4`, 42 s: colar lista, caixa, lançar, direcionar);
