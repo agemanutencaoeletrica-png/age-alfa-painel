@@ -1761,6 +1761,7 @@
       if (finEmCurso) return;
       var lst = lerCaixa().filter(function (c) { return /finaliz/i.test(c.situacao || "") && !c.outro && avaliarItem(c).ignorar; });
       if (!lst.length) return;
+      if (lst.length > 10 && !A.confirmar("A lista trouxe " + lst.length + " chamados finalizados que ainda não estão no app.\n\nRegistrar todos no histórico (aba Executados) agora?\n\nOK = registrar · Cancelar = deixar na caixa (você registra depois pelo botão \"Registrar finalizados no histórico\").")) return;
       finEmCurso = true;
       lancarCaixa(null, lst, $("#cx-cat", el) ? $("#cx-cat", el).value : "eletrica", j, true, undefined, function (ok, n) {
         finEmCurso = false;
