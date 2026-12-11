@@ -67,13 +67,15 @@ testado e o que não foi.
 - **Aba 🎬 Como usar** (`servicos/videos.js`, `window.AGE_VIDEOS`; vídeo em `servicos/videos/parceiros-bh.mp4`, dados simulados, sem áudio): legenda `[[segundo, texto],…]` sincronizada. `gerar.mjs` acrescenta `videos` às abas de todo parceiro (a pasta `videos/` vai junto). `sw.js` não guarda `.mp4`. No app do parceiro o cabeçalho agora usa o nome da empresa do `config.js` (antes mostrava "AGE"). A tela de login (`index.html`) ainda diz "Painel AGE".
 
 ## Onde paramos (10/12/2026) — painel AGE
-- Todas as PRs até a #257 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v302`.
-- Feito nesta rodada: Arquivo de fotos → portal 360 (selo, auditoria, editar chamado/apagar duplicado); Laudo para o portal (300 caracteres);
-  mesmo funcionário por loja; colar página de uma loja só; "Incluir mesmo assim" nos retroativos; identidade do prestador (CNPJ/nome) no app
-  dos parceiros; aba Finalizados/Cancelados do portal lida e **finalizados registrados automaticamente** no histórico (Executados).
-- **Ainda não testado no painel real** (só com dados simulados): colar a aba Finalizados (registro automático), caixa de chamados da loja 320,
-  botão "Incluir mesmo assim", sugestão de funcionário em "Novo serviço", "✏️ Editar este serviço" no Arquivo de fotos.
-- Próximos passos / ideias em aberto: confirmação quando o registro automático pegar muitos finalizados de uma vez (ex.: mais de 10);
-  tabela de retroativos está do mais recente para o mais antigo (dono pode querer o inverso); parceiros: **gerar o app de novo** com
-  `identidade` (CNPJ e nome) preenchida em `clientes/<slug>.json` para valer a correção.
-- Mobelli Coleman's (marcenaria, 1º cliente GEDia) é o repositório **`gedia`** (separado), não esta pasta.
+- Todas as PRs até a #259 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v303`.
+- Feito: Arquivo de fotos → portal 360 (selo, auditoria, editar/apagar duplicado); Laudo para o portal (300 caracteres); mesmo funcionário por loja; colar página
+  de uma loja só; "Incluir mesmo assim" nos retroativos; identidade do prestador (CNPJ/nome) no app dos parceiros; Finalizados/Cancelados do portal e **finalizados
+  registrados automaticamente** (Executados); **aba 🎬 Como usar** com vídeo dos Parceiros BH (`servicos/videos/parceiros-bh.mp4`, 42 s: colar lista, caixa, lançar, direcionar);
+  cabeçalho do app do parceiro com o nome dele.
+- **Ainda não testado no painel real** (só dados simulados): finalizados automáticos, caixa da loja 320, "Incluir mesmo assim", sugestão de funcionário em "Novo serviço",
+  "✏️ Editar este serviço", aba Como usar (testada só num app de parceiro de exemplo gerado por `gerar.mjs`).
+- Parceiros: **gerar o app de novo** (com `identidade` CNPJ/nome em `clientes/<slug>.json`) para receber a aba Como usar, o cabeçalho certo e a correção do prestador.
+  A tela de login ainda diz "Painel AGE" (não alterada).
+- Ideias em aberto: confirmação quando o registro automático pegar mais de 10 finalizados; ordem dos retroativos (hoje do mais recente ao mais antigo);
+  vídeo de "Avisos do BH" para parceiros.
+- Mobelli Coleman's (marcenaria, 1º cliente GEDia) é o repositório **`gedia`** (separado). Anuncia Aí: repo `anuncia-ai` (campanha Black Friday até 15/01/2027).
