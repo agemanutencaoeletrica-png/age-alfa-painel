@@ -962,7 +962,7 @@
           seloFeriado(o) +
           (o.telefone || o.email ? '<div class="peq mudo">' + (o.telefone ? "📞 " + esc(o.telefone) + " " : "") + (o.email ? "✉ " + esc(o.email) : "") + "</div>" : "") +
           partes.map(function (s) {
-            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + (o.prefeitura_id ? "" : seloEtapa(s)) +
+            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) +
               (s.status === "aguardando" ? '<button class="peq bom" data-aprovar="' + s.id + '" title="O cliente aprovou o orçamento">✅ Aprovado → executar</button>' : "") +
               (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe</span>' : "") +
               '<span class="peq">' + (s.funcionario_id ? "👷 " + esc(nomeFunc(s.funcionario_id)) : '<span class="selo critico">sem funcionário</span>') + "</span>" +
@@ -1278,6 +1278,27 @@
   function problemaPortal(p) { return !!(p && (p.reprovado || p.reclamacao)); }
   // o que falta fazer em um chamado, pela situação no portal e no app. Calculado na hora:
   // ao colar os Detalhes novos (Atualizar) ou mudar o serviço no app, a pendência some sozinha.
+  // "não terminei, preciso voltar": vem do relatório do funcionário (marca "↩️ NÃO TERMINEI — voltar em dd/mm/aaaa. Falta: …") ou do registro do dono na janela do serviço.
+  // Vale enquanto o serviço está aberto e nenhum relatório mais novo (do serviço, não de orçamento) o substituiu.
+  function voltaDe(s) {
+    if (!s || (s.status !== "aberto" && s.status !== "em_andamento")) return null;
+    var rl = S.rel.filter(function (x) { return x.servico_id === s.id && !x.orcamento; }).sort(function (a, b) { return String(b.criado_em).localeCompare(String(a.criado_em)); });
+    var ult = rl[0], iso = function (d, m, a) { return a + "-" + m + "-" + d; };
+    var m = ult && String(ult.descricao || "").match(/↩️ NÃO TERMINEI — voltar em (\d{2})\/(\d{2})\/(\d{4})\. Falta: ([^\n]*)/);
+    if (m) return { data: iso(m[1], m[2], m[3]), falta: m[4], por: ult.funcionario_id ? nomeFunc(ult.funcionario_id) : "", visita: A.isoLocal(new Date(ult.criado_em)) };
+    var linhas = String(s.descricao || "").split("\n"), l = "";
+    linhas.forEach(function (x) { if (/^↩️ \d{2}\/\d{2}\/\d{4}: visita feita, serviço NÃO terminado/.test(x)) l = x; });
+    var d = l.match(/^↩️ (\d{2})\/(\d{2})\/(\d{4}): .*?(?:Falta: (.*?)\. )?Voltar em (\d{2})\/(\d{2})\/(\d{4})\.$/);
+    if (!d) return null;
+    var visita = iso(d[1], d[2], d[3]);
+    if (ult && A.isoLocal(new Date(ult.criado_em)) > visita) return null;   // já houve relatório depois da visita
+    return { data: iso(d[5], d[6], d[7]), falta: d[4] || "", por: "", visita: visita };
+  }
+  function seloVolta(s) {
+    var v = voltaDe(s); if (!v) return "";
+    var atras = v.data < A.isoLocal(new Date());
+    return '<span class="selo ' + (atras ? "critico" : "atencao") + '" title="' + esc(v.falta || "") + '">↩️ ' + (atras ? "voltar (atrasado): " : "voltar em ") + esc(A.dataSimples(v.data)) + "</span>";
+  }
   function pendenciaChamado(o) {
     if (!o || !o.chamado || ehPrefObra(o)) return null;
     var p = o.portal || {}, st = String(p.status || ""), os = String(p.osSit || "");
@@ -1288,6 +1309,8 @@
     var aguard = sv.filter(function (x) { return x.status === "aguardando"; });
     var semFunc = abertos.filter(function (x) { return !x.funcionario_id; });
     var r = function (txt, cor, x) { return { obra: o, serv: x || sv[0], txt: txt, cor: cor }; };
+    var comVolta = abertos.filter(function (x) { return voltaDe(x); })[0];
+    if (comVolta && !problemaPortal(p)) { var vv = voltaDe(comVolta); return r("↩️ não terminado: voltar em " + A.dataSimples(vv.data) + (vv.falta ? " (falta: " + vv.falta + ")" : "") + " — não finalize o chamado", vv.data < A.isoLocal(new Date()) ? "critico" : "atencao", comVolta); }
     if (p.outroPrest && (abertos.length || aguard.length)) return r("✖ não pertence à AGE (" + p.outroPrest + "): cancele o serviço", "critico", abertos[0] || aguard[0]);
     if (/cancel/i.test(st) && (abertos.length || aguard.length)) return r("✖ chamado cancelado no portal: cancele o serviço no app", "critico", abertos[0] || aguard[0]);
     if (/reprov/i.test(os) && (abertos.length || aguard.length)) return r("✖ orçamento reprovado no portal: renegocie ou cancele", "critico", abertos[0] || aguard[0]);
@@ -1975,7 +1998,7 @@
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
-      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) +
+      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloVolta(s) +
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
       "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
@@ -1997,7 +2020,7 @@
       (o.prefeitura_id || S.semEtapa ? "<div></div>" : '<div><label for="es-etapa">Etapa (o que o funcionário vai fazer)</label><select id="es-etapa"><option value="orcamento">📐 Orçamento — visita, fotos do local e medidas</option><option value="servico">🔧 Serviço — executar (fecha só com foto do serviço feito)</option></select></div>') + "</div>" +
       '<label for="es-desc">O que fazer</label><textarea id="es-desc" rows="4">' + esc(s.descricao || "") + "</textarea>" +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="es-assin"' + (s.pede_assinatura ? " checked" : "") + '> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label>' +
-      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
+      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
       '<hr class="sep"><h3>Registros de ponto neste serviço</h3><div id="es-pontos">' + carregando() + "</div>" +
       '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
       { titulo: "Serviço de " + A.CATEG[s.categoria].nome, larga: true });
@@ -2035,6 +2058,30 @@
     }).catch(function (e) { $("#es-pontos", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
 
     $("#es-laudo", el).onclick = function () { window.AGE_LAUDO.abrir(P, s, o); };
+    // visitei a loja e não terminei: o serviço NÃO é concluído (o chamado segue aberto), ganha a data de volta e um registro na descrição
+    $("#es-voltar", el).onclick = function () {
+      var hojeIso = A.isoLocal(new Date()), amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
+      var jv = A.janela('<p class="mudo peq" style="margin-top:0">Use quando você foi à loja e <b>não terminou</b>. O serviço continua <b>aberto</b> (o chamado não deve ser finalizado no portal) e fica com a data de volta.</p>' +
+        '<div class="duas"><div><label for="vv-dia">Dia da visita</label><input type="date" id="vv-dia" value="' + hojeIso + '"></div>' +
+        '<div><label for="vv-volta">Voltar em</label><input type="date" id="vv-volta" value="' + A.isoLocal(amanha) + '"></div></div>' +
+        '<label for="vv-falta">O que falta fazer</label><textarea id="vv-falta" rows="3" placeholder="ex.: faltou material (disjuntor 20 A) / loja não liberou o acesso ao quadro"></textarea>' +
+        '<div class="acoes"><button class="prim" id="vv-ok">💾 Registrar e manter aberto</button><button id="vv-x">Cancelar</button></div>', { titulo: "↩️ Não terminei: voltar" });
+      $("#vv-x", jv.el).onclick = function () { jv.fechar(); };
+      $("#vv-ok", jv.el).onclick = function () {
+        var b = this, dia = $("#vv-dia", jv.el).value, volta = $("#vv-volta", jv.el).value, falta = $("#vv-falta", jv.el).value.trim();
+        if (!dia || !volta) { A.avisar("Informe o dia da visita e a data de volta.", "erro"); return; }
+        if (volta < dia) { A.avisar("A data de volta não pode ser antes do dia da visita.", "erro"); return; }
+        var br = function (iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); };
+        var linha = "↩️ " + br(dia) + ": visita feita, serviço NÃO terminado" + (falta ? ". Falta: " + falta.replace(/\s*\n+\s*/g, " ") : "") + ". Voltar em " + br(volta) + ".";
+        var dados = { status: "em_andamento", data_prevista: volta, concluido_em: null, descricao: ((s.descricao || "").trim() ? (s.descricao || "").trim() + "\n" : "") + linha };
+        A.ocupado(b, true, "Salvando...");
+        q(sb.from("servicos").update(dados).eq("id", id).select().single()).then(function (n) {
+          trocar(S.serv, n); s = n; jv.fechar();
+          $("#es-desc", el).value = n.descricao || ""; $("#es-data", el).value = n.data_prevista || ""; $("#es-st", el).value = n.status;
+          A.avisar("Registrado: o serviço continua aberto e volta em " + br(volta).slice(0, 5) + ".", "ok"); rota();
+        }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    };
     $("#es-comp", el).onclick = function () { A.compartilhar({ titulo: "Serviço · " + (o.cliente || ""), texto: msgServico(s, null, true) }); };
     $("#es-salvar", el).onclick = function () {
       var b = this, st = $("#es-st", el).value;

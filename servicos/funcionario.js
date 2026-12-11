@@ -643,6 +643,10 @@
       '<label id="fr-fotos-r">Fotos (até 6)</label><input type="file" accept="image/*" multiple id="fr-arq" class="oculto">' +
       '<div class="fotos" id="fr-fotos"></div><button class="peq" id="fr-add-foto" style="margin-top:8px">📷 Adicionar fotos</button>' +
       '<label class="marca-linha"><input type="checkbox" id="fr-orc"> 🧾 Foi só a visita para o orçamento (o serviço ainda não foi feito)</label>' +
+      '<label class="marca-linha"><input type="checkbox" id="fr-volta"> ↩️ Não terminei: preciso voltar (o chamado continua aberto)</label>' +
+      '<div id="fr-volta-caixa" class="cartao oculto" style="margin-top:8px"><label for="fr-volta-data">Voltar em</label><input type="date" id="fr-volta-data">' +
+      '<label for="fr-volta-falta">O que falta fazer</label><textarea id="fr-volta-falta" rows="2" placeholder="ex.: faltou o disjuntor de 20 A / a loja não liberou o acesso ao quadro"></textarea>' +
+      '<p class="mudo peq" style="margin:4px 0 0">O serviço continua na sua lista até você concluir. Não abra outro: na volta, envie um novo relatório neste mesmo serviço.</p></div>' +
       '<label class="marca-linha"><input type="checkbox" id="fr-concl"> ✅ Serviço concluído (já foi executado)</label>' +
       '<div id="fr-assin-aviso" class="aviso oculto" style="margin-top:8px">✍️ Este serviço pede a <b>assinatura do responsável</b> no local.</div>' +
       '<div id="fr-assin" class="cartao oculto" style="margin-top:10px">' +
@@ -784,13 +788,18 @@
       $("#fr-sem-assin-l", el).classList.toggle("oculto", !obrig);
       if (ver) { quadro.ajustar(); if (rolar) $("#fr-assin", el).scrollIntoView({ behavior: "smooth", block: "center" }); }
     }
-    $("#fr-concl", el).onchange = function () { if (this.checked) $("#fr-orc", el).checked = false; mostrarAssin(true); atualizarListas(); };
-    $("#fr-orc", el).onchange = function () { if (this.checked) { $("#fr-concl", el).checked = false; mostrarAssin(false); } atualizarListas(); };
+    function mostrarVolta() { $("#fr-volta-caixa", el).classList.toggle("oculto", !$("#fr-volta", el).checked); }
+    $("#fr-concl", el).onchange = function () { if (this.checked) { $("#fr-orc", el).checked = false; $("#fr-volta", el).checked = false; mostrarVolta(); } mostrarAssin(true); atualizarListas(); };
+    $("#fr-orc", el).onchange = function () { if (this.checked) { $("#fr-concl", el).checked = false; $("#fr-volta", el).checked = false; mostrarVolta(); mostrarAssin(false); } atualizarListas(); };
+    $("#fr-volta", el).onchange = function () {
+      if (this.checked) { $("#fr-concl", el).checked = false; $("#fr-orc", el).checked = false; if (!$("#fr-volta-data", el).value) { var d = new Date(); d.setDate(d.getDate() + 1); $("#fr-volta-data", el).value = A.isoLocal(d); } }
+      mostrarVolta(); mostrarAssin(false); atualizarListas();
+    };
     // serviço que pede orçamento ("FAZER ORÇAMENTO", "orçar materiais..."): já vem marcado como visita de orçamento
     function sugerirOrc() {
       var sv = servicoPorId($("#fr-serv", el).value);
       $("#fr-orc", el).checked = !!(sv && !sv.prefeitura && etapaDe(sv) === "orcamento");
-      if ($("#fr-orc", el).checked) $("#fr-concl", el).checked = false;
+      if ($("#fr-orc", el).checked) { $("#fr-concl", el).checked = false; $("#fr-volta", el).checked = false; mostrarVolta(); }
       atualizarListas();
     }
     sugerirOrc();
@@ -804,9 +813,9 @@
         return { item: $(".m-item", d).value.trim(), qtd: A.lerNumero($(".m-qtd", d).value), un: $(".m-un", d).value };
       }).filter(function (m) { return m.item; });
       var tipoServ = $("#fr-tipo", el).value.trim(), desc = $("#fr-desc", el).value.trim();
-      var concl = $("#fr-concl", el).checked, orc = !concl && $("#fr-orc", el).checked;
+      var concl = $("#fr-concl", el).checked, orc = !concl && $("#fr-orc", el).checked, volta = !concl && !orc && $("#fr-volta", el).checked;
       // relatório com fotos do serviço e sem marcar nada: pergunta, para o chamado não ficar preso na lista
-      if (!concl && !orc && fotos.length && (!servicoPorId($("#fr-serv", el).value) || !servicoPorId($("#fr-serv", el).value).prefeitura) &&
+      if (!concl && !orc && !volta && fotos.length && (!servicoPorId($("#fr-serv", el).value) || !servicoPorId($("#fr-serv", el).value).prefeitura) &&
           A.confirmar("Esse serviço já foi CONCLUÍDO?\n\nOK = sim, concluído (sai da sua lista).\nCancelar = não, ainda vou continuar.")) {
         $("#fr-concl", el).checked = true; concl = true;
         if (pedeAssin()) {   // precisa da assinatura: mostra o quadro e deixa enviar de novo
@@ -815,6 +824,13 @@
         }
       }
       if (!tipoServ && !desc) { $("#fr-erro", el).innerHTML = '<div class="aviso erro">Escreva o tipo de serviço ou a descrição.</div>'; return; }
+      // "não terminei": o relatório leva a marca ↩️ NÃO TERMINEI (o painel da AGE lê e mostra "precisa voltar"); o serviço não é concluído
+      if (volta) {
+        var vd = $("#fr-volta-data", el).value, vf = $("#fr-volta-falta", el).value.trim();
+        if (!vd) { $("#fr-erro", el).innerHTML = '<div class="aviso erro">Escolha o dia em que vai voltar.</div>'; return; }
+        if (!vf) { $("#fr-erro", el).innerHTML = '<div class="aviso erro">Escreva o que falta fazer.</div>'; return; }
+        desc = "↩️ NÃO TERMINEI — voltar em " + vd.slice(8, 10) + "/" + vd.slice(5, 7) + "/" + vd.slice(0, 4) + ". Falta: " + vf.replace(/\s*\n+\s*/g, " ") + (desc ? "\n" + desc : "");
+      }
       var sPref = servicoPorId($("#fr-serv", el).value), pref = !!(sPref && sPref.prefeitura);
       if (pref && concl && !fotosAntes.length && !sPref.tem_fotos_antes) {
         $("#fr-erro", el).innerHTML = '<div class="aviso erro">OS da prefeitura: falta a foto de <b>ANTES</b> do serviço.</div>'; return;
