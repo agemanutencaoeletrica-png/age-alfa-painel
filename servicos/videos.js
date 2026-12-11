@@ -12,7 +12,16 @@
     ["avisos-bh", "Avisos do BH: pagamentos e pedidos de nota", "Colar o aviso que o BH manda, conferir só as linhas da sua empresa e guardar.",
       [[0, "Os avisos de pagamento e de nota do BH, organizados"], [2.7, "Abra o ☰ Menu"], [5.3, "📬 Avisos do BH"], [11.9, "➕ Colar / enviar aviso"],
         [14.3, "Cole o texto do e-mail ou da planilha do BH"], [18.5, "🔍 Ler e conferir: só as linhas da sua empresa vêm marcadas"],
-        [25.4, "💾 Guardar as marcadas"], [30.5, "Filtre: 💰 pagamentos e 🧾 pedidos de nota"], [35.3, "Marque como conferido quando resolver"], [39.7, "Tela Hoje: o que vence e as notas pedidas"]]]
+        [25.4, "💾 Guardar as marcadas"], [30.5, "Filtre: 💰 pagamentos e 🧾 pedidos de nota"], [35.3, "Marque como conferido quando resolver"], [39.7, "Tela Hoje: o que vence e as notas pedidas"]]],
+    ["equipe-agenda-rotas", "Equipe, agenda e rotas", "Cadastrar o funcionário e mandar o link dele, marcar compromissos na agenda e montar a rota do dia.",
+      [[0, "Equipe, agenda e rotas do dia"], [2.7, "Abra o ☰ Menu"], [5.1, "👷 Equipe: cada um tem o seu link pessoal"], [12.1, "➕ Novo funcionário: nome, WhatsApp e área"],
+        [17.3, "Salvar e enviar o link pelo WhatsApp"], [23.1, "📅 Agenda do mês"], [27.7, "➕ Novo compromisso (visita, reunião, serviço)"],
+        [31.8, "Escolha quem vai"], [33.2, "Salve: aparece no calendário e em Hoje"], [38, "🗺️ Rotas"], [43.1, "🧭 Montar rota: o app ordena as lojas"], [49.7, "Cada parada mostra o chamado e o serviço"]]],
+    ["fotos-laudo-finalizados", "Fotos, laudo do portal e finalizados", "Arquivo de fotos com o controle do portal 360, o laudo de até 300 caracteres e o registro dos chamados finalizados.",
+      [[0, "Fotos, laudo e finalizados"], [2.7, "Abra o ☰ Menu"], [5.1, "🖼 Arquivo de fotos: tudo por loja e chamado"], [9.8, "Abra o serviço para ver as fotos"],
+        [14.7, "✅ Marcar como lançado no portal 360"], [19.6, "A auditoria guarda quem marcou e quando"], [26, "🔧 Serviços BH"], [30.2, "Abra o serviço"],
+        [32.8, "📝 Laudo para o portal"], [38.6, "Preencha só o que se aplica"], [45.9, "O texto cabe nos 300 caracteres: copie e cole no portal"],
+        [51.5, "📋 Chamados BH"], [54, "Cole a lista de Finalizados do portal"], [59.5, "Os finalizados entram sozinhos no histórico"], [64.5, "✅ Executados: filtre por finalizados no portal"]]]
   ];
   function ver(c) {
     var esc = A.esc;

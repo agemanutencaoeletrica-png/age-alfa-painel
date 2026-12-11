@@ -80,7 +80,9 @@
     if (frase(d.obs)) fim.push(frase(d.obs));
     if (fim.length) { linhas.push(""); fim.forEach(function (t) { linhas.push(t); }); }
     linhas.push("");
-    linhas.push("AGE Elétrica e Pintura — (31) 98858-9772");
+    // no app do parceiro BH a assinatura é a da empresa dele (config.js); no painel da AGE continua a da AGE
+    var cfg = (A.CFG && A.CFG.MODO === "parceiro-bh" && A.CFG.EMPRESA) || null;
+    linhas.push(cfg && cfg.nome ? cfg.nome + (cfg.telefone ? " — " + cfg.telefone : "") : "AGE Elétrica e Pintura — (31) 98858-9772");
     return linhas.join("\n");
   }
 
