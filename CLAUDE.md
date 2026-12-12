@@ -13,6 +13,11 @@ testado e o que não foi.
   segredos do Supabase. A chave anon/publishable pode ficar nos `config.js`.
 - Dados pessoais e do cliente não vão para serviços externos.
 
+## Regra permanente (dono, 12/12/2026)
+**Tudo que envolver documento, nota, comprovante ou qualquer arquivo a anexar/baixar deve ter leitura automática e preenchimento dos campos** (foto ou PDF),
+com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArquivo` (PDF/foto → texto, OCR no próprio aparelho) + um leitor próprio do documento
+(ex.: `lerCnh` em `admin.js`). Não guardar a foto quando só os dados bastam (privacidade). Dizer ao dono que a leitura de foto depende da qualidade da imagem.
+
 ## `servicos/` — painel AGE (PWA estática, sem build)
 - Módulos em IIFE `window.AGE_*`; helper comum `window.AGE` (esc, $, $$, janela, avisar, confirmar, dinheiro, lerNumero…);
   no admin o contexto é `P` (P.sb, P.S, P.q, P.rota…).
@@ -67,7 +72,7 @@ testado e o que não foi.
 
 - **Aba 🎬 Como usar** (`servicos/videos.js`, `window.AGE_VIDEOS`; vídeos em `servicos/videos/parceiros-bh.mp4` e `avisos-bh.mp4` (45 s), `equipe-agenda-rotas.mp4` (53 s) e `fotos-laudo-finalizados.mp4` (77 s), dados simulados, sem áudio): legenda `[[segundo, texto],…]` sincronizada. `gerar.mjs` acrescenta `videos` às abas de todo parceiro (a pasta `videos/` vai junto). `sw.js` não guarda `.mp4`. No app do parceiro o cabeçalho agora usa o nome da empresa do `config.js` (antes mostrava "AGE"). A tela de login (`index.html`) ainda diz "Painel AGE".
 
-- **Motorista com CNH válida** (sem chave nova no `app_config`; colunas em `funcionarios`: `motorista`, `cnh_numero`, `cnh_categoria`, `cnh_validade`; SQL no `supabase.sql`, bloco "Motorista autorizado + CNH válida"): só quem está marcado como motorista e com CNH dentro da validade vê/usa o veículo no app do funcionário (`func_dados` só devolve `veiculos`/`km_hoje` se `func_pode_dirigir`; `registrar_km` recusa). Trigger `_valida_motorista` recusa motorista sem nº/validade ou com CNH vencida. `editarFunc` (admin) tem a caixa "Autorizado a dirigir" + CNH; selo na Equipe (motorista / vence em ≤30 dias / vencida). **Depois de rodar o SQL ninguém dirige até ser marcado.** Não guardar foto/CPF da CNH: só nº, categoria e validade.
+- **Motorista com CNH válida** (sem chave nova no `app_config`; colunas em `funcionarios`: `motorista`, `cnh_numero`, `cnh_categoria`, `cnh_validade`; SQL no `supabase.sql`, bloco "Motorista autorizado + CNH válida"): só quem está marcado como motorista e com CNH dentro da validade vê/usa o veículo no app do funcionário (`func_dados` só devolve `veiculos`/`km_hoje` se `func_pode_dirigir`; `registrar_km` recusa). Trigger `_valida_motorista` recusa motorista sem nº/validade ou com CNH vencida. `editarFunc` (admin) tem a caixa "Autorizado a dirigir" + CNH; selo na Equipe (motorista / vence em ≤30 dias / vencida). **Depois de rodar o SQL ninguém dirige até ser marcado.** Não guardar foto/CPF da CNH: só nº, categoria e validade. Botão "📄 Ler a CNH (foto ou PDF)" preenche nº, categoria e validade (`lerCnh`, testado só com texto simulado; OCR real ainda não testado).
 
 ## Onde paramos (10/12/2026) — painel AGE
 - Todas as PRs até a #259 estão **mescladas**; nenhuma aberta. `sw.js` em `age-servicos-v304`.
