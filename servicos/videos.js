@@ -1,4 +1,4 @@
-// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (sem som) com a legenda de cada passo ao lado, sincronizada com o vídeo.
+// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (o de Chamados do BH tem narração) com a legenda de cada passo ao lado, sincronizada com o vídeo.
 // Os vídeos usam dados de exemplo. Para refazer: gravar de novo e ajustar os tempos [segundo, texto] abaixo.
 (function () {
   "use strict";
@@ -6,9 +6,9 @@
   var VIDEOS = [
     // [arquivo em videos/, título, descrição, [[segundo, texto], ...]]
     ["parceiros-bh", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
-      [[0, "Chamados do BH no app, sem digitar"], [2.7, "Tela Hoje: o resumo do dia"], [5.3, "Abra o ☰ Menu"], [7.9, "🔧 Serviços BH: seus chamados"], [11.4, "📋 Chamados BH"],
-        [14.1, "Cole a lista do portal (Ctrl+V)"], [18.8, "Os chamados vão para a caixa, sem repetir"], [23.1, "Confira e toque em Lançar"],
-        [28.9, "Direcione ao funcionário ou monte a rota"], [32.9, "Cada chamado vira um serviço na lista"], [38.4, "Pronto: é só atender e registrar"]]],
+      [[0, "Chamados do BH no app, sem digitar"], [7.8, "Tela Hoje: o resumo do dia"], [12.9, "Abra o ☰ Menu"], [15.6, "🔧 Serviços BH: seus chamados"], [20.4, "📋 Chamados BH"],
+        [23.9, "Cole a lista do portal (Ctrl+V)"], [29.0, "Os chamados vão para a caixa, sem repetir"], [33.3, "Confira e toque em Lançar"],
+        [39.1, "Direcione ao funcionário ou monte a rota"], [43.1, "Cada chamado vira um serviço na lista"], [48.6, "Pronto: é só atender e registrar"]]],
     ["baixar-chamados-pdf", "Baixar os chamados do portal e anexar no app", "Imprimir cada chamado no portal 360 (gera um PDF), guardar numa pasta do computador e ler todos de uma vez no app.",
       [[0, "Dos chamados do portal 360 para o app"], [2.2, "Portal 360 → Manutenção → Meus chamados"], [5, "Clique na impressora 🖨 de cada chamado: baixa um PDF"], [14.5, "Os PDFs ficam na pasta Downloads"],
         [18.9, "Selecione os PDFs (clique no 1º, Shift + clique no último)"], [22.4, "Botão direito → Copiar (Ctrl + C)"], [26.7, "Em Documentos, crie a pasta “chamados BH 2026”"],
@@ -30,7 +30,7 @@
   ];
   function ver(c) {
     var esc = A.esc;
-    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto, sem som. A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
+    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto (o de Chamados do BH tem narração; os outros não têm som). A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
       VIDEOS.map(function (v, n) {
         return '<div class="cartao"><h3>' + esc(v[1]) + '</h3><p class="mudo peq" style="margin:2px 0 10px">' + esc(v[2]) + '</p>' +
           '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center">' +
