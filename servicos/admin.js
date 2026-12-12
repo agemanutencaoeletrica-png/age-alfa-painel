@@ -1778,7 +1778,7 @@
           return fs.reduce(function (pr, f) { return pr.then(function (n) { return window.AGE_BH_TEXTO(f).then(function (t) {
             if (!lerChamado(t).numero) return n;
             $("#ch-txt", el).value = t; $("#ch-txt", el).oninput(); return n + 1;
-          }); }); }, Promise.resolve(0)).then(function (n) { if (!n) $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; });
+          }); }); }, Promise.resolve(0)).then(function (n) { $("#ch-msg", el).innerHTML = n ? '<span class="selo bom">✔ ' + n + " PDF(s) de chamado lido(s)</span> Confira abaixo e lance." : '<span class="selo critico">não achei chamados neste PDF</span>'; });
         }
         var r = juntarNaCaixa(itens), inc = 0;
         if (r.listaAntigos.length && A.confirmar(r.listaAntigos.length + " chamado(s) são de antes de " + A.dataSimples(corteChamados()) + " (" + r.listaAntigos.map(function (c) { return c.numero; }).join(", ") + "). Incluir mesmo assim na caixa?")) {
