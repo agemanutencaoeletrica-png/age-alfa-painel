@@ -783,6 +783,18 @@
   // =================================================================
   // HOJE
   // =================================================================
+  // Hoje: rota do dia sugerida (1º dia do plano automático das lojas com serviço aberto)
+  function cartaoRotaHoje() {
+    try {
+      var a = planoAutomatico();
+      if (!a || !a.plano.dias.length || !a.plano.dias[0].paradas.length) return "";
+      var d = a.plano.dias[0], nd = a.plano.dias.length;
+      return '<div class="cartao" style="margin-bottom:12px;border-left:4px solid var(--prim,#2563eb)"><div class="linha"><h3 style="margin:0">🧭 Rota sugerida de hoje</h3>' +
+        '<span class="mudo peq dir">' + d.paradas.length + " paradas · ≈ " + A.numero(d.kmEstrada, 0) + " km" + (nd > 1 ? " · mais " + (nd - 1) + (nd - 1 === 1 ? " dia" : " dias") + " pela frente" : "") + "</span></div>" +
+        '<ol class="peq" style="padding-left:22px;margin:6px 0">' + d.paradas.slice(0, 6).map(function (p) { return "<li>" + esc(nomeLoja(p)) + "</li>"; }).join("") + (d.paradas.length > 6 ? "<li>… e mais " + (d.paradas.length - 6) + "</li>" : "") + "</ol>" +
+        '<div class="acoes"><a class="botao prim" href="#rotas">Ver, ajustar e enviar ao funcionário</a></div></div>';
+    } catch (e) { return ""; }
+  }
   function verHoje(c) {
     c.innerHTML = carregando();
     var ini = A.inicioDia(new Date());
@@ -826,6 +838,7 @@
         '. Veja em <a href="#servicos">Serviços</a>.</div>';
       if (window.AGE_PREF) h += window.AGE_PREF.avisosHoje(S);
       if (window.AGE_PROSP && S.prosp) h += window.AGE_PROSP.avisoHoje(S);
+      h += cartaoRotaHoje();
       h += '<div class="cab-secao"><h2>Equipe hoje</h2><span class="mudo peq">' + A.data(new Date()) + "</span></div>";
       var equipe = S.func.filter(function (f) { return f.ativo || pts.some(function (p) { return p.funcionario_id === f.id; }) || kms.some(function (k) { return k.funcionario_id === f.id; }); });
       if (!equipe.length) h += '<div class="cartao vazio">Cadastre sua equipe na aba <a href="#equipe">Equipe</a>.</div>';
@@ -5032,6 +5045,29 @@
     if (A.CFG.BASE && G.temLocal(A.CFG.BASE)) return A.CFG.BASE;
     try { var b = JSON.parse(localStorage.getItem("age_base_rota") || "null"); return b && G.temLocal(b) ? b : null; } catch (e) { return null; }
   }
+  // Rota automática: com "Lojas com serviço aberto", o plano sai pronto ao abrir a aba (e no cartão de Hoje), sem clicar em "Montar rota".
+  // Partida: a escolhida, se já conhecida sem perguntar nada (base, loja ou localização recente); senão começa na 1ª loja.
+  function partidaSemPerguntar() {
+    if (R.partida === "base") { var b = baseRotas(); return b ? { nome: b.nome || "Base da AGE", lat: Number(b.lat), lng: Number(b.lng) } : null; }
+    if (R.partida === "loja") { var l = lojaPorRotulo(R.partidaLoja); return l && G.temLocal(l) ? { nome: nomeLoja(l), lat: l.lat, lng: l.lng, lojaId: l.id } : null; }
+    if (R.partida === "gps" && R.gps && Date.now() - R.gps.quando < 10 * 60000) return { nome: "Minha localização", lat: R.gps.lat, lng: R.gps.lng, gps: true };
+    var b2 = R.partida === "gps" ? baseRotas() : null;
+    return b2 ? { nome: b2.nome || "Base da AGE", lat: Number(b2.lat), lng: Number(b2.lng) } : null;
+  }
+  function planoAutomatico() {
+    var lojas = lojasComServico(R.cat, R.etapa).map(function (x) { return Object.assign({}, x.loja, { servicos: x.servicos }); });
+    if (!lojas.length) return null;
+    var partida = partidaSemPerguntar();
+    if (partida && partida.lojaId) lojas = lojas.filter(function (l) { return l.id !== partida.lojaId; });
+    return { partida: partida, plano: G.planejar(partida, lojas, { porDia: R.porDia, voltar: R.voltar, raioRegiao: R.juntar }) };
+  }
+  function montarAuto() {
+    if (R.modo !== "servicos" || R.editado) return false;
+    var a = planoAutomatico();
+    if (!a) { R.plano = null; R.auto = false; return false; }
+    R.origem = a.partida; R.plano = a.plano; R.auto = true;
+    return true;
+  }
   function verRotas(c) {
     var base = baseRotas();
     c.innerHTML = '<div class="cab-secao"><h2>Rotas</h2></div>' +
@@ -5059,7 +5095,7 @@
       if (!x || $("#rt-partida").value !== "gps") { if (x) x.innerHTML = ""; return; }
       if (R.gps && !forcar && Date.now() - R.gps.quando < 10 * 60000) { mostrarGps(); return; }
       x.innerHTML = '<span class="mudo">📍 Pegando sua localização...</span>';
-      posicaoAtual(true).then(function (p) { R.gps = { lat: p.lat, lng: p.lng, precisao: p.precisao, quando: Date.now() }; mostrarGps(); })
+      posicaoAtual(true).then(function (p) { R.gps = { lat: p.lat, lng: p.lng, precisao: p.precisao, quando: Date.now() }; mostrarGps(); if (R.auto && !R.editado && $("#rt-resultado") && montarAuto()) desenharResultado(); })
         .catch(function (e) { x.innerHTML = '<span class="selo critico">' + esc(e.message) + '</span> <button class="peq" id="rt-gps-de-novo">↻ Tentar de novo</button>'; $("#rt-gps-de-novo").onclick = function () { pegarGps(true); }; });
     }
     function mostrarGps() {
@@ -5083,8 +5119,8 @@
           '<select id="rt-etapa" aria-label="Etapa"><option value="">📐 Orçamentos e 🔧 serviços</option><option value="orcamento">📐 Só orçamentos (visitas para orçar)</option><option value="servico">🔧 Só serviços (executar)</option></select>' +
           '<div class="peq mudo" style="margin-top:4px">' + lojasComServico(R.cat, R.etapa).length + " lojas com serviço aberto (serviços ligados a uma loja)</div>";
         $("#rt-cat").value = R.cat; $("#rt-etapa").value = R.etapa || "";
-        $("#rt-cat").onchange = function () { R.cat = this.value; extras(); };
-        $("#rt-etapa").onchange = function () { R.etapa = this.value; extras(); };
+        $("#rt-cat").onchange = function () { R.cat = this.value; R.editado = false; extras(); if (montarAuto() || R.plano === null) desenharResultado(); };
+        $("#rt-etapa").onchange = function () { R.etapa = this.value; R.editado = false; extras(); if (montarAuto() || R.plano === null) desenharResultado(); };
       } else if (m === "escolher") {
         x.innerHTML = '<button id="rt-esc">✔ Escolher lojas (' + Object.keys(R.escolhidas).length + " escolhidas)</button>";
         $("#rt-esc").onclick = escolherLojas;
@@ -5096,10 +5132,10 @@
     extras();
     $("#rt-partida").onchange = function () { R.partida = this.value; extras(); };
     $("#rt-partida-loja").onchange = function () { R.partidaLoja = this.value; };
-    $("#rt-modo").onchange = function () { R.modo = this.value; extras(); };
-    $("#rt-pordia").oninput = function () { R.porDia = Math.max(1, Math.min(40, parseInt(this.value, 10) || 6)); };
-    $("#rt-juntar").oninput = function () { R.juntar = Math.max(1, Number(this.value) || 40); };
-    $("#rt-voltar").onchange = function () { R.voltar = this.checked; };
+    $("#rt-modo").onchange = function () { R.modo = this.value; R.auto = false; if (R.modo === "servicos") R.editado = false; extras(); if (montarAuto()) desenharResultado(); };
+    $("#rt-pordia").oninput = function () { R.porDia = Math.max(1, Math.min(40, parseInt(this.value, 10) || 6)); if (R.auto && montarAuto()) desenharResultado(); };
+    $("#rt-juntar").oninput = function () { R.juntar = Math.max(1, Number(this.value) || 40); if (R.auto && montarAuto()) desenharResultado(); };
+    $("#rt-voltar").onchange = function () { R.voltar = this.checked; if (R.auto && montarAuto()) desenharResultado(); };
     $("#rt-montar").onclick = function () { montarRota(this); };
     function escolherLojas() {
       var F = { busca: "", cidade: "", regiao: "" };
@@ -5124,6 +5160,7 @@
       $("#re-ok", el).onclick = function () { j.fechar(); };
       listar();
     }
+    montarAuto();
     desenharResultado();
     desenharSalvas();
   }
@@ -5157,7 +5194,7 @@
         if (!lojas.length) throw new Error("Nenhuma loja localizada a até " + R.raio + " km.");
       }
       if (partida && partida.lojaId) lojas = lojas.filter(function (l) { return l.id !== partida.lojaId; });
-      R.origem = partida;
+      R.origem = partida; R.auto = false; R.editado = false;
       R.plano = G.planejar(partida, lojas, { porDia: R.porDia, voltar: R.voltar, raioRegiao: R.juntar });
       A.ocupado(b, false);
       desenharResultado();
@@ -5197,7 +5234,7 @@
     var P = R.plano;
     if (!P) { c.innerHTML = ""; return; }
     var total = P.dias.reduce(function (t, d) { return t + d.kmEstrada; }, 0);
-    var h = '<div class="cab-secao" style="margin-top:14px"><h2>' + P.dias.length + (P.dias.length === 1 ? " dia" : " dias") + " · " +
+    var h = (R.auto ? '<div class="aviso" style="margin-top:14px">🧭 <b>Rota montada automaticamente</b> com as lojas que têm serviço aberto' + (R.origem ? " (saindo de " + esc(R.origem.nome) + ")" : " (começa na 1ª loja; escolha “Saindo de” e clique em Montar rota para sair de um ponto)") + '. Mude a ordem, tire paradas ou passe de dia à vontade; <b>Montar rota</b> refaz tudo.</div>' : "") + '<div class="cab-secao" style="margin-top:14px"><h2>' + P.dias.length + (P.dias.length === 1 ? " dia" : " dias") + " · " +
       P.dias.reduce(function (t, d) { return t + d.paradas.length; }, 0) + " paradas</h2><span class=\"mudo peq\">≈ " + A.numero(total, 0) + " km no total (estimado)</span></div>";
     if (P.semLocal.length) h += '<div class="aviso">⚠ ' + P.semLocal.length + " loja(s) ficaram de fora por não estarem no mapa: " +
       P.semLocal.slice(0, 8).map(function (l) { return esc(nomeLoja(l)); }).join(", ") + (P.semLocal.length > 8 ? "…" : "") + '. Localize na aba <a href="#lojas">Lojas</a>.</div>';
@@ -5217,7 +5254,7 @@
     $$("[data-salvar-dia]", c).forEach(function (b) { b.onclick = function () { salvarRota(Number(b.dataset.salvarDia)); }; });
     // mudar a ordem, tirar ou passar para outro dia: recalcula os km e redesenha (mapa e links do Google Maps acompanham)
     var recalc = function (d) { d.km = G.comprimento(R.origem, d.paradas, R.voltar); d.kmEstrada = d.km * G.FATOR_ESTRADA; };
-    var depois = function () { P.dias.forEach(recalc); P.dias = P.dias.filter(function (d) { return d.paradas.length; }); desenharResultado(); };
+    var depois = function () { R.editado = true; R.auto = false; P.dias.forEach(recalc); P.dias = P.dias.filter(function (d) { return d.paradas.length; }); desenharResultado(); };
     $$("[data-pmv]", c).forEach(function (b) {
       b.onclick = function () {
         var a = b.dataset.pmv.split(":").map(Number), ps = P.dias[a[0]].paradas, k = a[1] + a[2];
