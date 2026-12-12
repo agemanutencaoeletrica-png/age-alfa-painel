@@ -5,7 +5,7 @@
   var A = window.AGE;
   var VIDEOS = [
     // [arquivo em videos/, título, descrição, [[segundo, texto], ...]]
-    ["parceiros-bh", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
+    ["parceiros-bh-voz", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
       [[0, "Chamados do BH no app, sem digitar"], [7.8, "Tela Hoje: o resumo do dia"], [12.9, "Abra o ☰ Menu"], [15.6, "🔧 Serviços BH: seus chamados"], [20.4, "📋 Chamados BH"],
         [23.9, "Cole a lista do portal (Ctrl+V)"], [29.0, "Os chamados vão para a caixa, sem repetir"], [33.3, "Confira e toque em Lançar"],
         [39.1, "Direcione ao funcionário ou monte a rota"], [43.1, "Cada chamado vira um serviço na lista"], [48.6, "Pronto: é só atender e registrar"]]],
