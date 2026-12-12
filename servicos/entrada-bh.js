@@ -44,6 +44,7 @@
     }
     return f.text();
   }
+  window.AGE_BH_TEXTO = textoDe;
   // devolve { f, dest, texto, nome }
   function classificar(f) {
     var e = ext(f), r = { f: f, nome: f.name || "arquivo", dest: "", texto: "" };

@@ -1390,8 +1390,68 @@
     if (c === "17134491000166" || !p.length) p.push("17\\.134\\.491", "\\bage\\b", "ant[oô]nio");   // AGE (padrão)
     return new RegExp(p.join("|"), "i");
   })();
+  // PDF "CHAMADO MANUTENÇÃO Nº ..." (impressão da tela de um chamado no portal): devolve o mesmo formato da tela Detalhes
+  function lerChamadoPdf(texto) {
+    var t = String(texto || "").replace(/\r/g, ""), mN = /CHAMADO MANUTEN[CÇ][AÃ]O\s*N[º°o]?\.?\s*(\d+)/i.exec(t);
+    if (!mN) return null;
+    var ls = t.split("\n").filter(function (x) { return x.trim(); });
+    function cels(l) { return String(l || "").trim().split(/\t|\s{2,}/).map(function (x) { return x.trim(); }).filter(Boolean); }
+    function achar(rot, a) { for (var i = a || 0; i < ls.length; i++) { var c = cels(ls[i]); if (c.length && semAcento(c[0]).replace(/\s+/g, " ") === rot) return i; } return -1; }
+    var SIT = /^(Pendente|Aprovada|Or[cç]ada|Reprovada|Finalizada|Executada|Conclu[ií]da|Cancelada|Em atendimento|Em execu[cç][aã]o)$/i, DIN = /^\d{1,3}(\.\d{3})*,\d{2}$/;
+    var p = { outros: [], comentarios: [] }, iC = achar("centro"), iS = achar("solicitante"), iD = achar("descricao"), cC = iC >= 0 ? cels(ls[iC + 1]) : [], cS = iS >= 0 ? cels(ls[iS + 1]) : [];
+    var status = cS[3] || "";
+    if (iS >= 0 && ls[iS + 2] && /^[a-zà-ú]{3,20}$/.test(ls[iS + 2].trim())) status += " " + ls[iS + 2].trim();   // "Em" + "atendimento" em duas linhas
+    // descrição: da linha abaixo do rótulo até a linha da data de abertura; o que vem antes de "R$" é o texto
+    var dsc = [], abertura = "", i;
+    for (i = iD + 1; iD >= 0 && i < ls.length && i < iD + 6; i++) {
+      var cd = cels(ls[i]), ix = cd.findIndex(function (x) { return /^R\$/.test(x); });
+      dsc = dsc.concat(ix >= 0 ? cd.slice(0, ix) : cd);
+      var md = ls[i].match(/(\d{2}\/\d{2}\/\d{4})/);
+      if (md) { abertura = md[1]; break; }
+    }
+    var iT = ls.findIndex(function (x) { return /^total geral/i.test(x.trim()); }), enc = "";
+    if (iT >= 0) { var me = (ls[iT + 1] || "").match(/(\d{2}\/\d{2}\/\d{4})/); if (me) enc = me[1]; }
+    // ordens de serviço
+    var iO = achar("ordens de servico"), osAge = {}, prest = {}, sitOS = {}, ordem = {};
+    for (i = iO + 1; iO >= 0 && i < ls.length; i++) {
+      var cl = cels(ls[i]);
+      if (cl.length && /^(total|requisi)/i.test(semAcento(cl[0]))) break;
+      if (!cl.length || !/^\d{3,8}$/.test(cl[0]) || cl.length < 3) continue;
+      var n = cl[0], pr = cl[2] + " " + (/^\(?\d{2}\.\d{3}/.test((ls[i + 1] || "").trim()) ? ls[i + 1].trim() : ""), so = cl.filter(function (x) { return SIT.test(x); }).pop() || "", vs = cl.filter(function (x) { return DIN.test(x); });
+      ordem[n] = Number(n); if (so) sitOS[n] = so;
+      if (EH_AGE.test(pr)) { osAge[n] = 1; p.os = n; if (vs.length) p.valor = A.lerNumero(vs[vs.length - 1]); }
+      else { prest[n] = cl[2]; if (p.outros.indexOf(n) < 0) p.outros.push(n); }
+    }
+    if (p.os && sitOS[p.os]) p.osSit = sitOS[p.os];
+    var vale = function (x) { return !/cancel|reprov/i.test(sitOS[x] || ""); };
+    var todas = Object.keys(osAge).concat(p.outros).filter(vale).sort(function (a, b) { return (ordem[a] || 0) - (ordem[b] || 0); }), dono = todas[todas.length - 1];
+    if (todas.length) p.outroPrest = "";
+    if (dono && !osAge[dono]) p.outroPrest = "OS " + dono + " · " + String(prest[dono] || "outro prestador").replace(/\s*-\s*\(\d[\d./-]*\).*$/, "");
+    // requisições de compra (só as da AGE)
+    var iR = achar("requisicoes de compra"), reqs = [];
+    for (i = iR + 1; iR >= 0 && i < ls.length; i++) {
+      var cr = cels(ls[i]);
+      if (cr.length && /^gerado/i.test(cr[0])) break;
+      if (cr.length >= 2 && /^\d{2,8}$/.test(cr[0]) && /^\d{2}\/\d{2}\/\d{4}$/.test(cr[1])) {
+        var blocoR = ls.slice(i, i + 3).join(" ");
+        if (EH_AGE.test(blocoR)) reqs.push({ n: cr[0], sit: (blocoR.match(/\b(Finalizada|Pendente|Aprovada|Cancelada|Em atendimento)\b/i) || [])[1] || "" });
+      }
+    }
+    if (reqs.length) p.req = reqs;
+    if (status) p.status = status;
+    p.lido_em = new Date().toISOString();
+    var cod = (String(cC[0] || "").match(/^\s*([LP]?\s*\d{1,5})\b/i) || [])[1] || cC[0] || "", nomeLoja = String(cC[0] || "").replace(/^\s*[LP]?\s*\d{1,5}\s*-?\s*/i, "").trim();
+    var sit = p.osSit || "";
+    if (/finaliz|cancel/i.test(status)) sit = status;
+    var sa = semAcento(dsc.join(" ")), local = cC[1] || "";
+    return { numero: mN[1], data: abertura, loja: String(cod).replace(/\s+/g, ""), prioridade: cC[3] || "",
+      desc: [dsc.join(" "), nomeLoja ? "Loja: " + nomeLoja : "", local ? "Local: " + local : "", cS[0] ? "Solicitante: " + cS[0] : "", cS[1] ? "Coordenador: " + cS[1] : "", p.os ? "OS da AGE: " + p.os : ""].filter(Boolean).join(" · "),
+      situacao: sit, outro: !!p.outroPrest, detalhes: true, portal: p, encerramento: enc,
+      cat: /pintura|pintar|parede|piso|alvenaria/.test(sa) && !/tomada|eletric|ilumina|lumin|quadro|disjuntor|cabo|fio/.test(sa) ? "pintura" : "eletrica" };
+  }
   function lerChamado(texto) {
     var t = String(texto || "").replace(/\r/g, "");
+    var pdfCh = lerChamadoPdf(t); if (pdfCh && pdfCh.numero) return pdfCh;   // PDF "CHAMADO MANUTENÇÃO Nº ..."
     // tela "Detalhes" do portal: rótulo numa linha e valor na linha seguinte
     var ls = t.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
     function campo(rot) {
@@ -1713,7 +1773,13 @@
       if (!window.AGE_OSPDF) { A.avisar("Atualize o app (feche e abra) para ler PDF.", "erro"); return; }
       $("#ch-msg", el).textContent = "📖 Lendo o PDF...";
       fs.reduce(function (pr, f) { return pr.then(function (acc) { return window.AGE_OSPDF.ler(f).then(function (l) { return acc.concat(l); }); }); }, Promise.resolve([])).then(function (itens) {
-        if (!itens.length) { $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; return; }
+        if (!itens.length) {   // não é a lista de OS: tenta como tela de um chamado (PDF "CHAMADO MANUTENÇÃO Nº")
+          if (!window.AGE_BH_TEXTO) { $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; return; }
+          return fs.reduce(function (pr, f) { return pr.then(function (n) { return window.AGE_BH_TEXTO(f).then(function (t) {
+            if (!lerChamado(t).numero) return n;
+            $("#ch-txt", el).value = t; $("#ch-txt", el).oninput(); return n + 1;
+          }); }); }, Promise.resolve(0)).then(function (n) { if (!n) $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; });
+        }
         var r = juntarNaCaixa(itens), inc = 0;
         if (r.listaAntigos.length && A.confirmar(r.listaAntigos.length + " chamado(s) são de antes de " + A.dataSimples(corteChamados()) + " (" + r.listaAntigos.map(function (c) { return c.numero; }).join(", ") + "). Incluir mesmo assim na caixa?")) {
           liberar(r.listaAntigos); var r2 = juntarNaCaixa(r.listaAntigos); inc = r2.novos;
