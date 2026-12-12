@@ -1773,7 +1773,13 @@
       if (!window.AGE_OSPDF) { A.avisar("Atualize o app (feche e abra) para ler PDF.", "erro"); return; }
       $("#ch-msg", el).textContent = "📖 Lendo o PDF...";
       fs.reduce(function (pr, f) { return pr.then(function (acc) { return window.AGE_OSPDF.ler(f).then(function (l) { return acc.concat(l); }); }); }, Promise.resolve([])).then(function (itens) {
-        if (!itens.length) { $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; return; }
+        if (!itens.length) {   // não é a lista de OS: tenta como tela de um chamado (PDF "CHAMADO MANUTENÇÃO Nº")
+          if (!window.AGE_BH_TEXTO) { $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; return; }
+          return fs.reduce(function (pr, f) { return pr.then(function (n) { return window.AGE_BH_TEXTO(f).then(function (t) {
+            if (!lerChamado(t).numero) return n;
+            $("#ch-txt", el).value = t; $("#ch-txt", el).oninput(); return n + 1;
+          }); }); }, Promise.resolve(0)).then(function (n) { if (!n) $("#ch-msg", el).innerHTML = '<span class="selo critico">não achei chamados neste PDF</span>'; });
+        }
         var r = juntarNaCaixa(itens), inc = 0;
         if (r.listaAntigos.length && A.confirmar(r.listaAntigos.length + " chamado(s) são de antes de " + A.dataSimples(corteChamados()) + " (" + r.listaAntigos.map(function (c) { return c.numero; }).join(", ") + "). Incluir mesmo assim na caixa?")) {
           liberar(r.listaAntigos); var r2 = juntarNaCaixa(r.listaAntigos); inc = r2.novos;
