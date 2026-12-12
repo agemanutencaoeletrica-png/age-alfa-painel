@@ -5529,10 +5529,25 @@
     if (!r.validade) {   // sem o rótulo: a validade é a data mais distante (nascimento, 1ª habilitação e emissão são anteriores)
       (t.match(/\d{2}\s*[\/.\-]\s*\d{2}\s*[\/.\-]\s*\d{4}/g) || []).forEach(function (d) { var x = dataDe(d); if (x && x > (r.validade || "")) r.validade = x; });
     }
-    var ir = t.search(/REGISTRO/);
-    if (ir >= 0) { var n = t.slice(ir + 8, ir + 70).match(/\d{9,11}/g); if (n) r.numero = n.sort(function (a, b) { return b.length - a.length; })[0]; }
+    // nº do registro: 11 dígitos com os 2 dígitos verificadores corretos (o rótulo costuma sair borrado na foto; o código de segurança e outros números não passam na conferência)
+    function registroOk(n) {
+      var d = n.split("").map(Number), v = 0, i, dsc = 0, d1, d2;
+      for (i = 0; i < 9; i++) v += d[i] * (9 - i);
+      d1 = v % 11; if (d1 >= 10) { d1 = 0; dsc = 2; }
+      v = 0; for (i = 0; i < 9; i++) v += d[i] * (1 + i);
+      d2 = (v % 11) - dsc; if (d2 < 0) d2 += 11; if (d2 >= 10) d2 = 0;
+      return d1 === d[9] && d2 === d[10];
+    }
+    var cand = (t.match(/(?:^|\D)(\d{11})(?!\d)/g) || []).map(function (x) { return x.replace(/\D/g, ""); }).filter(registroOk);
+    if (cand.length) r.numero = cand[0];
+    // categoria: "CAT. HAB. B" ou, na foto, a letra solta na caixa abaixo do rótulo ("| B |")
     var c = /CAT\.?\s*HAB\.?[^A-Z0-9]{0,6}(ACC|AB|AC|AD|AE|A|B|C|D|E)(?![A-Z0-9])/.exec(t);
     if (c) r.categoria = c[1];
+    else {
+      var ic = t.search(/C[A-Z]{1,2}\s*[.,]?\s*H[A-Z]{1,3}/), bloco = ic >= 0 ? t.slice(ic, ic + 140) : "", caixas = [], mm, re = /\|\s*(AB|AC|AD|AE|A|B|C|D|E)\s*\|/g;
+      while ((mm = re.exec(bloco))) caixas.push(mm[1]);
+      if (caixas.length === 1) r.categoria = caixas[0];
+    }
     return r;
   }
   window.AGE_LER_CNH = lerCnh;
