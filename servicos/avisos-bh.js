@@ -67,7 +67,69 @@
     var chamados = (t.replace(forn, " ").match(/\b\d{6,9}\b/g) || []).filter(function (x) { return x !== nota; });
     return { tipo: tipo, vcto: vcto, valor: r2(valor), fornecedor: forn.slice(0, 200), nota: nota, forma: forma, chamados: chamados.slice(0, 6), texto: t.slice(0, 400), age: ehAge(t) };
   }
+  // Relatório do SAS ERP "Protocolo de Documentos (Despesa)": Loja | Dt. Entrada | Dt. Emissão | Núm. Doc | Fornec. | Razão Social | Dt. Venc | Valor
+  // Foto, PDF ou texto colado. A leitura de foto (OCR) erra letras/números e junta palavras, então o leitor é tolerante:
+  // ancora nas duas datas do começo da linha, corrige O/I/S/B nos números, aceita a Razão Social sem espaços e,
+  // se a Dt. Venc. não sair legível, usa o período do cabeçalho do relatório (quando é um dia só).
+  var OCRNUM = { O: "0", Q: "0", D: "0", C: "0", I: "1", L: "1", S: "5", B: "8", Z: "2" };
+  function numFix(t) { return String(t || "").toUpperCase().replace(/[OQDCILSBZ]/g, function (c) { return OCRNUM[c]; }); }
+  function dataTok(t) {   // "05/05/2026" (aceita , ou . no lugar de / e letras no lugar de dígitos) → iso ou ""
+    var m = numFix(t).replace(/[,.]/g, "/").match(/^(\d{1,2})\/(\d{2})\/(\d{4})$/);
+    return m ? isoDe(m[1], m[2], m[3]) : "";
+  }
+  function periodoDe(l) {   // "Período: 26/05/2026 à 27/05/2026" → {ini, fim}
+    if (!/PER[IÍ]ODO|VENCIMENTO/i.test(l)) return null;
+    var d = String(l).match(/\d{2}\/\d{2}\/\d{4}/g);
+    if (!d || d.length < 2) return null;
+    var a = dataTok(d[0]), b2 = dataTok(d[1]);
+    return a && b2 ? { ini: a, fim: b2 } : null;
+  }
+  function squash(t) { return sa(t).replace(/[^A-Z0-9]/g, ""); }
+  function ehAgeJunto(t) {   // razão social lida sem espaços ("AGESOLUCOESEMANUTENCOES...")
+    var id = (A.CFG && A.CFG.IDENTIDADE) || {}, q = squash(t);
+    var nomes = (id.nomes || []).map(squash).filter(Boolean), pal = (id.palavras || []).map(squash).filter(Boolean);
+    return ehAge(t) || nomes.some(function (n) { return q.indexOf(n) === 0 && (!pal.length || pal.some(function (w) { return q.indexOf(w) >= 0; })); });
+  }
+  function lerLinhaDespesa(l, per) {
+    var s = String(l || "").replace(/[|¦“”"'*;:=—–·º»«_~^]+/g, " ").replace(/(^|\s)[.,\-]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+    if (!s) return null;
+    var tk = s.split(" ").map(function (x) { return x.replace(/^[.,\-]+|[.,\-]+$/g, "") || x; }), d1 = -1, i;
+    for (i = 0; i < Math.min(tk.length - 1, 4); i++) if (dataTok(tk[i]) && dataTok(tk[i + 1])) { d1 = i; break; }
+    if (d1 < 0) return null;
+    var loja = d1 === 1 && /^\d{1,4}$/.test(tk[0]) ? tk[0] : (d1 === 0 ? "" : tk.slice(0, d1).join("").replace(/\D/g, "").slice(0, 4));
+    var j = d1 + 2, doc = numFix(tk[j] || ""), nota = "", confira = false;
+    if (/^\d{6,12}$/.test(doc)) { nota = numNota(doc) || doc; j++; if (doc.length !== 9) confira = true; } else { confira = true; }   // o Núm. Doc do relatório tem 9 dígitos
+    var cod = numFix(tk[j] || ""), codForn = "";
+    if (/^\d{4,7}$/.test(cod)) { codForn = cod; j++; }
+    var resto = tk.slice(j).join(" "), venc = "", valor = 0;
+    var mv = resto.match(/^(.*?)\s*(\d{1,2}[\/.,]\d{2}[\/.,]\d{4}|\d{1,2}[\/.,]\d{2}[\/.,]\s?\d{2,4})(?:\s+(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}))?\s*$/);
+    var razao = resto;
+    if (mv) { razao = mv[1]; venc = dataTok(mv[2].replace(/\s/g, "")); if (mv[3]) valor = Number(mv[3].replace(/\./g, "").replace(",", ".")); }
+    razao = razao.replace(/\s+[.,\-]+\s*$/g, "").trim();
+    if ((razao.match(/[A-Za-zÀ-ú]/g) || []).length < 4) return null;
+    // vencimento: nunca vem antes da entrada (ano errado do OCR é corrigido pelo ano da entrada); ilegível → dia do período do cabeçalho (se for um só e válido)
+    var entr = dataTok(tk[d1]);
+    if (venc && entr && venc < entr) { var alt = entr.slice(0, 4) + venc.slice(4); if (alt >= entr) venc = alt; else confira = true; }
+    if (!venc) { if (per && per.ini === per.fim && (!entr || per.ini >= entr)) venc = per.ini; else confira = true; }
+    return { tipo: "pag", vcto: venc, valor: r2(valor), fornecedor: razao.slice(0, 200), nota: nota, loja: loja, codForn: codForn, forma: "", chamados: [],
+      texto: s.slice(0, 400), age: ehAgeJunto(razao), confira: confira, semVcto: !venc };
+  }
+  function lerDespesa(txt) {
+    var out = [], ult = null, per = null, falhas = [];
+    String(txt || "").split(/\r?\n/).forEach(function (l) {
+      var pd = periodoDe(l); if (pd) { per = pd; return; }
+      var r = lerLinhaDespesa(l, per);
+      if (r) { out.push(r); ult = r; return; }
+      var so = String(l).trim().match(/^(\d{1,2}[\/.]\d{2}[\/.]\d{4})$/);   // vencimento caído sozinho na linha de baixo (foto torta)
+      if (so && ult && ult.semVcto && dataTok(so[1])) { ult.vcto = dataTok(so[1]); ult.semVcto = false; return; }
+      if (/\d{5}/.test(l) && ehAgeJunto(l)) falhas.push(String(l).trim());
+    });
+    out.falhas = falhas;
+    return out;
+  }
   function lerTexto(txt) {
+    var rd = lerDespesa(txt);
+    if (rd.length) return rd;
     var modo = "", out = [], tem = 0;
     String(txt || "").split(/\r?\n/).forEach(function (l) {
       var s = sa(l);
@@ -77,7 +139,7 @@
     });
     return out;
   }
-  function chaveDe(r) { return [r.tipo, r.vcto, r.valor, numNota(r.nota), sa(r.fornecedor).replace(/[^A-Z0-9]/g, "").slice(0, 30)].join("|"); }
+  function chaveDe(r) { return [r.tipo, r.vcto, r.valor, numNota(r.nota), r.loja || "", sa(r.fornecedor).replace(/[^A-Z0-9]/g, "").slice(0, 30)].join("|"); }
 
   // ---------------- guardar / carregar ----------------
   function carregar(depois) {
@@ -146,6 +208,7 @@
     var linhas = lista.map(function (i) {
       var s = situacao(i), nf = notaDe(i), ob = obraDe(i);
       var det = [];
+      if (i.loja) det.push("loja " + esc(i.loja));
       if (i.nota) det.push("NF " + esc(i.nota));
       if (i.forma) det.push(esc(i.forma));
       if (ob) det.push("chamado " + esc(ob.chamado) + " · " + esc(ob.cliente || ""));
@@ -201,11 +264,14 @@
       if (!rs.length) { prev.innerHTML = '<div class="aviso erro">Não encontrei linhas com valor, data ou nota. Cole a tabela como aparece no e-mail.</div>'; return; }
       var temAge = rs.some(function (r) { return r.age; });
       var chaves = {}; itens.forEach(function (i) { chaves[chaveDe(i)] = 1; });
-      prev.innerHTML = '<h4 style="margin:10px 0 4px">Linhas lidas (' + rs.length + ")</h4><p class='peq mudo'>" + (temAge ? "As linhas da AGE já vêm marcadas." : "Nenhuma linha traz o nome da AGE; marque as que são suas (se o BH mandou só as suas, use “marcar todas”).") + '</p>' +
+      var falhas = rs.falhas || [], nConf = rs.filter(function (r) { return r.confira; }).length;
+      prev.innerHTML = (falhas.length ? '<div class="aviso erro" style="margin-top:8px">⚠ ' + falhas.length + " linha(s) com o nome da AGE não puderam ser lidas (foto borrada ou cortada). Corrija no texto acima e toque em Ler de novo:<br>" + falhas.map(esc).join("<br>") + "</div>" : "") +
+        (nConf ? '<div class="aviso" style="margin-top:8px">🔎 ' + nConf + " linha(s) marcadas “conferir” (nº da nota ou vencimento ilegível). A leitura de foto depende da qualidade da imagem; com o PDF do relatório sai sem erro.</div>" : "") +
+        '<h4 style="margin:10px 0 4px">Linhas lidas (' + rs.length + ")</h4><p class='peq mudo'>" + (temAge ? "As linhas da AGE já vêm marcadas." : "Nenhuma linha traz o nome da AGE; marque as que são suas (se o BH mandou só as suas, use “marcar todas”).") + '</p>' +
         '<div class="linha" style="gap:6px"><button class="peq" id="av-todas">marcar todas</button><button class="peq" id="av-nenhuma">desmarcar</button></div><div class="tabela-caixa"><table><thead><tr><th></th><th>Tipo</th><th>Vcto</th><th class="num">Valor</th><th>Fornecedor</th><th>Nota</th><th>Forma</th></tr></thead><tbody>' +
         rs.map(function (r, n) {
           var rep = chaves[chaveDe(r)];
-          return "<tr" + (rep ? ' style="opacity:.5"' : "") + '><td><input type="checkbox" data-av-sel="' + n + '"' + ((temAge ? r.age : !rep && rs.length <= 1) && !rep ? " checked" : "") + (rep ? " disabled" : "") + "></td><td>" + (r.tipo === "pag" ? "💰" : "🧾") + "</td><td>" + dataBr(r.vcto) + '</td><td class="num">' + (r.valor ? din(r.valor) : "") + "</td><td>" + esc(r.fornecedor) + (r.age ? ' <span class="selo bom">AGE</span>' : "") + (rep ? ' <span class="selo">já guardada</span>' : "") + "</td><td>" + esc(r.nota) + "</td><td>" + esc(r.forma) + "</td></tr>";
+          return "<tr" + (rep ? ' style="opacity:.5"' : "") + '><td><input type="checkbox" data-av-sel="' + n + '"' + ((temAge ? r.age : !rep && rs.length <= 1) && !rep ? " checked" : "") + (rep ? " disabled" : "") + "></td><td>" + (r.tipo === "pag" ? "💰" : "🧾") + "</td><td>" + dataBr(r.vcto) + '</td><td class="num">' + (r.valor ? din(r.valor) : "") + "</td><td>" + esc(r.fornecedor) + (r.age ? ' <span class="selo bom">AGE</span>' : "") + (r.confira ? ' <span class="selo atencao" title="Número da nota ou vencimento ilegível na foto: confira no texto lido">conferir</span>' : "") + (rep ? ' <span class="selo">já guardada</span>' : "") + "</td><td>" + esc(r.nota) + "</td><td>" + esc(r.loja ? "loja " + r.loja : r.forma) + "</td></tr>";
         }).join("") + '</tbody></table></div><div class="acoes"><button class="prim" id="av-gravar">💾 Guardar as marcadas</button></div>';
       $("#av-todas", el).onclick = function () { $$("[data-av-sel]:not(:disabled)", el).forEach(function (x) { x.checked = true; }); };
       $("#av-nenhuma", el).onclick = function () { $$("[data-av-sel]", el).forEach(function (x) { x.checked = false; }); };
@@ -215,7 +281,7 @@
         var b = this; A.ocupado(b, true, "Salvando...");
         sel.forEach(function (r) {
           var k = chaveDe(r); if (itens.some(function (i) { return chaveDe(i) === k; })) return;
-          r.id = "av" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); r.em = hoje(); r.visto = false; delete r.age;
+          r.id = "av" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); r.em = hoje(); r.visto = false; delete r.age; delete r.semVcto; delete r.confira;
           itens.push(r);
         });
         gravar().then(function () { A.avisar(sel.length + " aviso(s) guardado(s)", "ok"); }, function () { A.avisar("Guardado só neste aparelho (rode o SQL das Configurações para a tabela app_config).", "erro"); })
@@ -225,5 +291,5 @@
     if (inicial) { $("#av-txt", el).value = inicial; ler(); }
   }
 
-  window.AGE_BH = { abertos: function () { return (itens || []).filter(function (i) { return !i.visto; }).length; }, reconhece: function (t) { return /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
+  window.AGE_BH = { abertos: function () { return (itens || []).filter(function (i) { return !i.visto; }).length; }, reconhece: function (t) { return lerDespesa(t).length > 0 || /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
 })();
