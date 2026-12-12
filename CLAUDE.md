@@ -52,6 +52,9 @@ testado e o que não foi.
 - NFS-e (Nuvem Fiscal) fase 2: bloqueada/não iniciada.
 - Perguntas abertas ao dono: separar aba de preço de material vs. serviço; acesso de suporte separado para parceiros.
 
+- **Plano pago do Supabase (início de 2027, decisão do dono):** o dono vai assinar um plano pago (ele citou US$ 47/mês; Pro costuma ser ~US$ 25 + computação por projeto extra: conferir preço na página do Supabase) para ter cada parceiro BH e cada cliente GEDia (inclui a Mobelli) com **projeto próprio dentro da conta dele**, sem o limite de 2 projetos grátis. **Quando ele avisar que assinou:** preparar o roteiro de criação dos projetos (SQL + link do app, `gerar.mjs`/`gedia-instalar.sql`) e deixar o passo a passo pronto no repositório. Avisar sobre LGPD (acesso da AGE aos dados dos clientes) nos termos. Até lá, nada a fazer.
+- `supabase.sql` com a regra de motorista/CNH já rodado no `age-servicos` (12/12/2026); GEDia: rodar `gedia-instalar.sql` no projeto de cada cliente quando existir.
+
 ## Outro projeto do dono
 `anuncia-ai` (repo separado, Supabase próprio): app de artes com assinatura (Mercado Pago). Tem o seu próprio `CLAUDE.md`.
 - **Arquivo de fotos → portal 360** (auditável): cada serviço mostra o nº do chamado (ou "OS" da prefeitura; "sem nº de chamado" se não houver) e o selo ⏳/✅ de lançamento das fotos no portal 360 do BH, com data editável. Chave `fotos_portal360` em `app_config` (sem SQL novo) = `{lancado: {id_do_serviço: {data, em, por}}, hist: [{sid, acao, data, em, por, loja, num}]}`. **Todo** ato (marcar, mudar data, desmarcar) entra em `hist` com e-mail de quem fez e hora; nunca é apagado (máx. 3000). Aba mostra a tabela de auditoria e baixa CSV; filtro "Portal 360" (falta lançar / já lançados).
