@@ -30,7 +30,7 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
   Fotos no bucket `fotos` (`admin/...`).
 - Pasta de fotos no PC (File System Access API) precisa de gesto do usuário a cada sessão do navegador (banner "Liberar e salvar").
 - Suporte GEDia/SuperMec-BH: `suporte.html/js`; tabelas `gedia_*`, coluna `produto` ('gedia'|'supermec'); aba **Parceiros BH**
-  (interessados com data de retorno, R$ 300,00 de instalação + R$ 200,00/mês).
+  (interessados com data de retorno, R$ 300,00 de instalação + R$ 180,00/mês (mensalidade padrão desde 12/12/2026; parceiros já cadastrados mantêm o valor que está na ficha deles)).
 - SQLs ficam em `servicos/*.sql` e são **rodados pelo dono**; ao criar um, avisar e dizer o nome do arquivo.
 
 ## `parceiros-bh/` — kit dos parceiros do BH
