@@ -5536,11 +5536,15 @@
       return d1 === d[9] && d2 === d[10];
     }
     var cand = (t.match(/(?:^|\D)(\d{11})(?!\d)/g) || []).map(function (x) { return x.replace(/\D/g, ""); }).filter(registroOk);
-    if (cand.length) r.numero = cand[0];
+    if (cand.length) {
+      r.numero = cand[0];
+      var apos = t.slice(t.indexOf(cand[0]) + 11, t.indexOf(cand[0]) + 30), mc = /^[\s|\]\[!]*\b(ACC|AB|AC|AD|AE|A|B|C|D|E)\b/.exec(apos);   // modelo novo: a categoria vem na mesma linha, logo depois do nº
+      if (mc) r.categoria = mc[1];
+    }
     // categoria: "CAT. HAB. B" ou, na foto, a letra solta na caixa abaixo do rótulo ("| B |")
     var c = /CAT\.?\s*HAB\.?[^A-Z0-9]{0,6}(ACC|AB|AC|AD|AE|A|B|C|D|E)(?![A-Z0-9])/.exec(t);
     if (c) r.categoria = c[1];
-    else {
+    else if (!r.categoria) {
       var ic = t.search(/C[A-Z]{1,2}\s*[.,]?\s*H[A-Z]{1,3}/), bloco = ic >= 0 ? t.slice(ic, ic + 140) : "", caixas = [], mm, re = /\|\s*(AB|AC|AD|AE|A|B|C|D|E)\s*\|/g;
       while ((mm = re.exec(bloco))) caixas.push(mm[1]);
       if (caixas.length === 1) r.categoria = caixas[0];
@@ -5597,7 +5601,7 @@
                 // rótulo em duas palavras ("CAT." + "HAB"): só vale com "HAB" logo à direita, na mesma linha
                 if (!cat && /^CAT[.,]?$/.test(t) && pals.some(function (y) { var dy = Math.abs(y.bbox.y0 - x.bbox.y0), dx = y.bbox.x0 - x.bbox.x1; return /^HAB/.test(semA(y.text)) && dy < (x.bbox.y1 - x.bbox.y0) && dx > -5 && dx < (x.bbox.x1 - x.bbox.x0) * 3; })) cat = x;
                 if (!obs && /^OBSERVA/.test(t)) obs = x;
-                if (!hab && /^HABILITA/.test(t)) hab = x;
+                if (!hab && /^HABILITA/.test(t) && x.bbox.y0 > bmp.height * 0.3 && x.bbox.x0 > bmp.width * 0.5) hab = x;   // só o "1ª HABILITAÇÃO" do modelo antigo (o título do topo não serve)
               });
             });
           });
@@ -5734,7 +5738,7 @@
         if (ach.length) { $("#ef-motorista", el).checked = true; mostraCnh(); }
         var falta = [!d.numero && "nº", !d.categoria && "categoria", !d.validade && "validade"].filter(Boolean);
         st.innerHTML = ach.length ? "✅ Lido: " + esc(ach.join(" · ")) + ". <b>Confira com o documento antes de salvar.</b>" + (falta.length ? " Não consegui ler: " + esc(falta.join(", ")) + " (digite)." : "") +
-          (d.validade && d.validade < hojeISO() ? ' <b style="color:#b00020">CNH vencida: não será aceita.</b>' : "")
+          (d.validade && d.validade < hojeISO() ? ' <b style="color:#b00020">Essa validade já passou: confira no documento (a leitura pode ter pego outra data). CNH vencida não é aceita.</b>' : "")
           : "Não consegui ler a CNH. Tente uma foto reta, com boa luz e sem reflexo, ou digite os dados.";
       }, function (e) { st.textContent = "Não consegui ler: " + A.msgErro(e); });
     };
