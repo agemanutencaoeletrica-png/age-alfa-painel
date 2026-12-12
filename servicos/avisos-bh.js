@@ -111,7 +111,7 @@
     var entr = dataTok(tk[d1]);
     if (venc && entr && venc < entr) { var alt = entr.slice(0, 4) + venc.slice(4); if (alt >= entr) venc = alt; else confira = true; }
     if (!venc) { if (per && per.ini === per.fim && (!entr || per.ini >= entr)) venc = per.ini; else confira = true; }
-    return { tipo: "pag", vcto: venc, valor: r2(valor), fornecedor: razao.slice(0, 200), nota: nota, doc: /^\d{6,12}$/.test(doc) ? doc : "", loja: loja, codForn: codForn, entrada: entr, emissao: dataTok(tk[d1 + 1]), forma: "", chamados: [],
+    return { tipo: "nota", vcto: venc, valor: r2(valor), fornecedor: razao.slice(0, 200), nota: nota, doc: /^\d{6,12}$/.test(doc) ? doc : "", loja: loja, codForn: codForn, entrada: entr, emissao: dataTok(tk[d1 + 1]), forma: "", chamados: [],
       texto: s.slice(0, 400), age: ehAgeJunto(razao), confira: confira, semVcto: !venc };
   }
   function lerDespesa(txt) {
@@ -219,6 +219,7 @@
       var cruz = "";
       if (i.tipo === "pag" && i.nota) cruz = nf ? (nf.recebido ? '<span class="selo bom">nota ' + esc(nf.numero_nota) + " já marcada como recebida</span>" : '<button class="peq" data-av-rec="' + esc(i.id) + '">✅ Marcar a nota ' + esc(nf.numero_nota) + " como recebida</button>") : '<span class="selo atencao">nota ' + esc(i.nota) + " não encontrada em 💼 Notas</span>";
       if (i.tipo === "nota" && ob) cruz = '<span class="peq mudo">serviço lançado em Serviços BH</span>';
+      else if (i.tipo === "nota" && i.nota && nf) cruz = '<span class="selo bom">nota ' + esc(nf.numero_nota) + " já lançada em 💼 Notas e resultado</span>";
       return '<div class="cartao" style="margin:6px 0"><div class="linha" style="justify-content:space-between;gap:8px"><b>' + (i.tipo === "pag" ? "💰 " : "🧾 ") + esc(i.fornecedor || "(sem nome)") + '</b><span class="selo ' + s.c + '">' + s.t + "</span></div>" +
         '<div class="peq">' + (i.vcto ? "Vcto <b>" + dataBr(i.vcto) + "</b> · " : "") + (i.valor ? "<b>" + din(i.valor) + "</b> · " : "") + det.join(" · ") + "</div>" +
         (cruz ? '<div style="margin-top:4px">' + cruz + "</div>" : "") +
