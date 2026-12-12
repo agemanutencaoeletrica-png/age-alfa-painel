@@ -111,7 +111,7 @@
     var entr = dataTok(tk[d1]);
     if (venc && entr && venc < entr) { var alt = entr.slice(0, 4) + venc.slice(4); if (alt >= entr) venc = alt; else confira = true; }
     if (!venc) { if (per && per.ini === per.fim && (!entr || per.ini >= entr)) venc = per.ini; else confira = true; }
-    return { tipo: "pag", vcto: venc, valor: r2(valor), fornecedor: razao.slice(0, 200), nota: nota, loja: loja, codForn: codForn, forma: "", chamados: [],
+    return { tipo: "nota", vcto: venc, valor: r2(valor), fornecedor: razao.slice(0, 200), nota: nota, doc: /^\d{6,12}$/.test(doc) ? doc : "", loja: loja, codForn: codForn, entrada: entr, emissao: dataTok(tk[d1 + 1]), forma: "", chamados: [],
       texto: s.slice(0, 400), age: ehAgeJunto(razao), confira: confira, semVcto: !venc };
   }
   function lerDespesa(txt) {
@@ -209,13 +209,17 @@
       var s = situacao(i), nf = notaDe(i), ob = obraDe(i);
       var det = [];
       if (i.loja) det.push("loja " + esc(i.loja));
-      if (i.nota) det.push("NF " + esc(i.nota));
+      if (i.doc) det.push("Núm. Doc " + esc(i.doc)); else if (i.nota) det.push("NF " + esc(i.nota));
+      if (i.codForn) det.push("Fornec. " + esc(i.codForn));
+      if (i.emissao) det.push("emitido " + dataBr(i.emissao).slice(0, 5));
+      if (i.entrada) det.push("entrou " + dataBr(i.entrada).slice(0, 5));
       if (i.forma) det.push(esc(i.forma));
       if (ob) det.push("chamado " + esc(ob.chamado) + " · " + esc(ob.cliente || ""));
       else if ((i.chamados || []).length) det.push("chamado " + esc(i.chamados.join(", ")));
       var cruz = "";
       if (i.tipo === "pag" && i.nota) cruz = nf ? (nf.recebido ? '<span class="selo bom">nota ' + esc(nf.numero_nota) + " já marcada como recebida</span>" : '<button class="peq" data-av-rec="' + esc(i.id) + '">✅ Marcar a nota ' + esc(nf.numero_nota) + " como recebida</button>") : '<span class="selo atencao">nota ' + esc(i.nota) + " não encontrada em 💼 Notas</span>";
       if (i.tipo === "nota" && ob) cruz = '<span class="peq mudo">serviço lançado em Serviços BH</span>';
+      else if (i.tipo === "nota" && i.nota && nf) cruz = '<span class="selo bom">nota ' + esc(nf.numero_nota) + " já lançada em 💼 Notas e resultado</span>";
       return '<div class="cartao" style="margin:6px 0"><div class="linha" style="justify-content:space-between;gap:8px"><b>' + (i.tipo === "pag" ? "💰 " : "🧾 ") + esc(i.fornecedor || "(sem nome)") + '</b><span class="selo ' + s.c + '">' + s.t + "</span></div>" +
         '<div class="peq">' + (i.vcto ? "Vcto <b>" + dataBr(i.vcto) + "</b> · " : "") + (i.valor ? "<b>" + din(i.valor) + "</b> · " : "") + det.join(" · ") + "</div>" +
         (cruz ? '<div style="margin-top:4px">' + cruz + "</div>" : "") +
@@ -268,10 +272,10 @@
       prev.innerHTML = (falhas.length ? '<div class="aviso erro" style="margin-top:8px">⚠ ' + falhas.length + " linha(s) com o nome da AGE não puderam ser lidas (foto borrada ou cortada). Corrija no texto acima e toque em Ler de novo:<br>" + falhas.map(esc).join("<br>") + "</div>" : "") +
         (nConf ? '<div class="aviso" style="margin-top:8px">🔎 ' + nConf + " linha(s) marcadas “conferir” (nº da nota ou vencimento ilegível). A leitura de foto depende da qualidade da imagem; com o PDF do relatório sai sem erro.</div>" : "") +
         '<h4 style="margin:10px 0 4px">Linhas lidas (' + rs.length + ")</h4><p class='peq mudo'>" + (temAge ? "As linhas da AGE já vêm marcadas." : "Nenhuma linha traz o nome da AGE; marque as que são suas (se o BH mandou só as suas, use “marcar todas”).") + '</p>' +
-        '<div class="linha" style="gap:6px"><button class="peq" id="av-todas">marcar todas</button><button class="peq" id="av-nenhuma">desmarcar</button></div><div class="tabela-caixa"><table><thead><tr><th></th><th>Tipo</th><th>Vcto</th><th class="num">Valor</th><th>Fornecedor</th><th>Nota</th><th>Forma</th></tr></thead><tbody>' +
+        '<div class="linha" style="gap:6px"><button class="peq" id="av-todas">marcar todas</button><button class="peq" id="av-nenhuma">desmarcar</button></div><div class="tabela-caixa"><table><thead><tr><th></th><th>Tipo</th><th>Vcto</th><th class="num">Valor</th><th>Fornecedor</th><th>Nota</th><th>Detalhes</th></tr></thead><tbody>' +
         rs.map(function (r, n) {
           var rep = chaves[chaveDe(r)];
-          return "<tr" + (rep ? ' style="opacity:.5"' : "") + '><td><input type="checkbox" data-av-sel="' + n + '"' + ((temAge ? r.age : !rep && rs.length <= 1) && !rep ? " checked" : "") + (rep ? " disabled" : "") + "></td><td>" + (r.tipo === "pag" ? "💰" : "🧾") + "</td><td>" + dataBr(r.vcto) + '</td><td class="num">' + (r.valor ? din(r.valor) : "") + "</td><td>" + esc(r.fornecedor) + (r.age ? ' <span class="selo bom">AGE</span>' : "") + (r.confira ? ' <span class="selo atencao" title="Número da nota ou vencimento ilegível na foto: confira no texto lido">conferir</span>' : "") + (rep ? ' <span class="selo">já guardada</span>' : "") + "</td><td>" + esc(r.nota) + "</td><td>" + esc(r.loja ? "loja " + r.loja : r.forma) + "</td></tr>";
+          return "<tr" + (rep ? ' style="opacity:.5"' : "") + '><td><input type="checkbox" data-av-sel="' + n + '"' + ((temAge ? r.age : !rep && rs.length <= 1) && !rep ? " checked" : "") + (rep ? " disabled" : "") + "></td><td>" + (r.tipo === "pag" ? "💰" : "🧾") + "</td><td>" + dataBr(r.vcto) + '</td><td class="num">' + (r.valor ? din(r.valor) : "") + "</td><td>" + esc(r.fornecedor) + (r.age ? ' <span class="selo bom">AGE</span>' : "") + (r.confira ? ' <span class="selo atencao" title="Número da nota ou vencimento ilegível na foto: confira no texto lido">conferir</span>' : "") + (rep ? ' <span class="selo">já guardada</span>' : "") + "</td><td>" + esc(r.doc || r.nota) + "</td><td class=\"peq\">" + (r.loja ? "loja " + esc(r.loja) : esc(r.forma)) + (r.codForn ? "<br>fornec. " + esc(r.codForn) : "") + (r.emissao ? "<br>emissão " + dataBr(r.emissao).slice(0, 5) : "") + (r.entrada ? "<br>entrada " + dataBr(r.entrada).slice(0, 5) : "") + "</td></tr>";
         }).join("") + '</tbody></table></div><div class="acoes"><button class="prim" id="av-gravar">💾 Guardar as marcadas</button></div>';
       $("#av-todas", el).onclick = function () { $$("[data-av-sel]:not(:disabled)", el).forEach(function (x) { x.checked = true; }); };
       $("#av-nenhuma", el).onclick = function () { $$("[data-av-sel]", el).forEach(function (x) { x.checked = false; }); };
