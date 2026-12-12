@@ -5593,7 +5593,7 @@
               var pals = palavras(r);
               pals.forEach(function (x) {
                 var t = semA(x.text);
-                if (!cat && /^CA[A-Z]?[.,]?HA[A-Z]?[.,]*$/.test(t)) cat = x;
+                if (!cat && /^CA[A-Z][.,]HA[A-Z][.,]*$/.test(t)) cat = x;
                 // rótulo em duas palavras ("CAT." + "HAB"): só vale com "HAB" logo à direita, na mesma linha
                 if (!cat && /^CAT[.,]?$/.test(t) && pals.some(function (y) { var dy = Math.abs(y.bbox.y0 - x.bbox.y0), dx = y.bbox.x0 - x.bbox.x1; return /^HAB/.test(semA(y.text)) && dy < (x.bbox.y1 - x.bbox.y0) && dx > -5 && dx < (x.bbox.x1 - x.bbox.x0) * 3; })) cat = x;
                 if (!obs && /^OBSERVA/.test(t)) obs = x;
