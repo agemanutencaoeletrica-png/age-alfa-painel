@@ -121,7 +121,7 @@
 
   // ---------- 🏪 PARCEIROS BH: interessados (antes de virar cliente) e parceiros ativos, separados dos clientes do GEDia ----------
   var CH_LEADS = "bh_interessados";           // guardado em app_config do banco da AGE (não precisa de SQL)
-  var PRECO_MENSAL = 200, PRECO_SETUP = 300;  // valores combinados para os parceiros do BH
+  var PRECO_MENSAL = 180, PRECO_SETUP = 300;  // valores combinados para os parceiros do BH
   var ST_LEAD = { interessado: "Interessado", negociando: "Negociando", fechado: "Virou parceiro", descartado: "Sem interesse" };
   var COR_LEAD = { interessado: "atencao", negociando: "atencao", fechado: "bom", descartado: "" };
   function leadAberto(l) { return l.status === "interessado" || l.status === "negociando"; }
