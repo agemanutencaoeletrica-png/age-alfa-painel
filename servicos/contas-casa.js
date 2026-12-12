@@ -86,6 +86,7 @@
 
   // ---------- ler a conta (boleto, fatura de luz/água/telefone...) ----------
   var EMISSORES = [
+    [/documento de arrecada[cç][aã]o estadual|detran|\bdae\b/i, "Carro", "Detran (guia DAE)"],
     [/cemig|energisa|enel\b|cpfl|equatorial|neoenergia|celesc|copel|light\s*s|elektro|coelba|celpe|cosern/i, "Luz", "Luz"],
     [/copasa|sabesp|sanepar|saae|caesb|cedae|embasa|compesa|cagece|sanasa|[aá]gua e esgoto|abastecimento de [aá]gua/i, "Água", "Água"],
     [/gasmig|comg[aá]s|naturgy|g[aá]s natural|supergasbras|ultragaz/i, "Moradia", "Gás"],
@@ -106,13 +107,16 @@
   function lerConta(txt, arquivo) {
     var t = String(txt || ""), r = { valor: 0, venc: "", nome: "", categoria: "Outros", pessoa: "", notas: [], de: "" };
     var m47 = /(\d{5})[.\s]?(\d{5})\s+(\d{5})[.\s]?(\d{6})\s+(\d{5})[.\s]?(\d{6})\s+(\d)\s+(\d{14})/.exec(t);
-    var m48 = /(\d{11})-?\d\s+(\d{11})-?\d\s+(\d{11})-?\d\s+(\d{11})-?\d/.exec(t);
+    var m48 = /(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d/.exec(t);
     if (m47) { var s47 = m47.slice(1).join(""); r.valor = r2(Number(s47.slice(37, 47)) / 100); r.venc = dataDoFator(Number(s47.slice(33, 37))); r.de = "boleto (linha digitável)"; }
     else if (m48) { var d44 = m48[1] + m48[2] + m48[3] + m48[4]; r.valor = r2(Number(d44.slice(4, 15)) / 100); r.de = "conta (código de barras)"; }
     if (!r.venc) { var mv = /venc[a-z.]*[^0-9\n]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t) || /pagar\s*at[eé][^0-9\n]{0,20}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mv) r.venc = dataDeTexto(mv[1]); }
+    var dae = /documento de arrecada[cç][aã]o estadual|\bdae\b/i.test(t);
+    if (!r.venc && dae) { var mval0 = /validade[\s:]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mval0) { r.venc = dataDeTexto(mval0[1]); r.de = (r.de ? r.de + " + " : "") + "guia DAE (validade)"; } }
     if (!(r.valor > 0)) {
       var mval = /(?:valor\s*(?:do\s*documento|a\s*pagar|total|cobrado|da\s*fatura)|total\s*a\s*pagar|total\s*da\s*fatura|total\s*geral|valor\s*cobrado)[^0-9\n]{0,30}(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t);
       if (mval) { r.valor = A.lerNumero(mval[1]); r.de = r.de || "texto da conta"; }
+      if (!mval && dae) { var mtot = /\btotal\s*R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t); if (mtot) { r.valor = A.lerNumero(mtot[1]); r.de = r.de || "guia DAE (total)"; } }
     }
     var n = semAc(t), em = null; EMISSORES.some(function (e) { var m = e[0].exec(n); if (m) { em = { m: m[0], cat: e[1], nome: e[2] }; return true; } return false; });
     if (em) {
@@ -121,6 +125,7 @@
     } else {
       var mb = /benefici[aá]rio[:\s]*\n?\s*([^\n]{3,60})/i.exec(t); r.nome = mb ? mb[1].replace(/[\d.\/-]{8,}.*$/, "").trim() : String(arquivo || "Conta").replace(/\.[a-z0-9]+$/i, "");
     }
+    if (dae) { var mh = /hist[oó]rico\s*\n?\s*([^\n]{3,80})/i.exec(t); if (mh) { var hh = mh[1].trim().toLowerCase(); r.nome = "Detran (DAE): " + hh.charAt(0).toUpperCase() + hh.slice(1); } }
     r.nome = (r.nome || "Conta").slice(0, 120); r.pessoa = pessoaDoTexto(t);
     if (!(r.valor > 0)) r.notas.push("não achei o valor: digite"); if (!r.venc) r.notas.push("não achei o vencimento: escolha a data"); if (!r.pessoa) r.notas.push("não identifiquei de quem é: escolha"); if (r.categoria === "Outros" && !em) r.notas.push("confira o tipo");
     return r;
