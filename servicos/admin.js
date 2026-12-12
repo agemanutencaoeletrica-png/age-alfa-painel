@@ -5516,6 +5516,26 @@
     var dias = Math.round((new Date(v + "T12:00:00") - new Date(h + "T12:00:00")) / 86400000);
     return { k: dias <= 30 ? "vence" : "ok", v: v, dias: dias };
   }
+  // lê o texto da CNH (foto ou PDF) e devolve só o que achou com segurança: { numero, categoria, validade (aaaa-mm-dd) }
+  function lerCnh(texto) {
+    var t = String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase(), r = {}, ano = new Date().getFullYear();
+    function dataDe(s) {
+      var m = /(\d{2})\s*[\/.\-]\s*(\d{2})\s*[\/.\-]\s*(\d{4})/.exec(s);
+      if (!m || +m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12 || +m[3] < 2000 || +m[3] > ano + 12) return "";
+      return m[3] + "-" + m[2] + "-" + m[1];
+    }
+    var iv = t.search(/VALIDADE/);
+    if (iv >= 0) r.validade = dataDe(t.slice(iv, iv + 90));
+    if (!r.validade) {   // sem o rótulo: a validade é a data mais distante (nascimento, 1ª habilitação e emissão são anteriores)
+      (t.match(/\d{2}\s*[\/.\-]\s*\d{2}\s*[\/.\-]\s*\d{4}/g) || []).forEach(function (d) { var x = dataDe(d); if (x && x > (r.validade || "")) r.validade = x; });
+    }
+    var ir = t.search(/REGISTRO/);
+    if (ir >= 0) { var n = t.slice(ir + 8, ir + 70).match(/\d{9,11}/g); if (n) r.numero = n.sort(function (a, b) { return b.length - a.length; })[0]; }
+    var c = /CAT\.?\s*HAB\.?[^A-Z0-9]{0,6}(ACC|AB|AC|AD|AE|A|B|C|D|E)(?![A-Z0-9])/.exec(t);
+    if (c) r.categoria = c[1];
+    return r;
+  }
+  window.AGE_LER_CNH = lerCnh;
   function seloCnh(f) {
     var e = estadoCnh(f);
     if (e.k === "sem") return "";
@@ -5534,6 +5554,7 @@
       '<h3 style="margin:14px 0 4px">👕 Uniforme (números)</h3><div class="grade"><div><label for="ef-ucam">Camisa</label><input id="ef-ucam" maxlength="20" placeholder="Ex.: M, G ou 42"></div><div><label for="ef-ucal">Calça</label><input id="ef-ucal" maxlength="20" placeholder="Ex.: 42"></div><div><label for="ef-ucalc">Calçado</label><input id="ef-ucalc" inputmode="numeric" maxlength="20" placeholder="Ex.: 40"></div></div>' +
       '<label for="ef-uobs">Outras medidas (bota, jaqueta, boné, capacete...)</label><input id="ef-uobs" maxlength="200">' +
       '<h3 style="margin:14px 0 4px">🚗 Veículo da empresa</h3><label class="marca-linha"><input type="checkbox" id="ef-motorista"> Autorizado a dirigir o veículo da empresa</label>' +
+      '<div class="acoes" style="margin:6px 0"><button type="button" class="peq" id="ef-cnhler">📄 Ler a CNH (foto ou PDF) e preencher</button><input type="file" id="ef-cnharq" accept="image/*,application/pdf" hidden></div><div id="ef-cnhst" class="peq mudo"></div>' +
       '<div id="ef-cnhbox" style="display:none"><div class="grade"><div><label for="ef-cnhnum">Nº da CNH *</label><input id="ef-cnhnum" inputmode="numeric" maxlength="20"></div><div><label for="ef-cnhcat">Categoria</label><input id="ef-cnhcat" maxlength="5" placeholder="Ex.: B" style="text-transform:uppercase"></div><div><label for="ef-cnhval">Validade *</label><input type="date" id="ef-cnhval"></div></div>' +
       '<p class="mudo peq">Só entra a CNH dentro da validade. Sem motorista autorizado, o funcionário não vê a área do veículo no app.</p></div>' +
       '<label for="ef-area">Área</label><select id="ef-area"><option value="eletrica">Elétrica</option><option value="pintura">Pintura</option><option value="ambos">Elétrica e pintura</option></select>' +
@@ -5552,6 +5573,25 @@
     $("#ef-cnhval", el).value = f && f.cnh_validade ? String(f.cnh_validade).slice(0, 10) : "";
     function mostraCnh() { $("#ef-cnhbox", el).style.display = $("#ef-motorista", el).checked ? "" : "none"; }
     $("#ef-motorista", el).onchange = mostraCnh; mostraCnh();
+    // leitura automática: a foto/PDF é lida no próprio aparelho e NÃO é guardada; só nº, categoria e validade vão para os campos (conferir antes de salvar)
+    $("#ef-cnhler", el).onclick = function () { $("#ef-cnharq", el).click(); };
+    $("#ef-cnharq", el).onchange = function () {
+      var arq = this.files && this.files[0], st = $("#ef-cnhst", el); this.value = "";
+      if (!arq) return;
+      if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { st.textContent = "Leitor indisponível: atualize a página (Ctrl+F5) ou digite os dados."; return; }
+      st.textContent = "📖 Lendo a CNH... (na 1ª vez demora um pouco)";
+      window.AGE_PAG.lerArquivo(arq, { psm: "6" }).then(function (rr) {
+        var d = lerCnh(rr.texto), ach = [];
+        if (d.numero) { $("#ef-cnhnum", el).value = d.numero; ach.push("nº " + d.numero); }
+        if (d.categoria) { $("#ef-cnhcat", el).value = d.categoria; ach.push("categoria " + d.categoria); }
+        if (d.validade) { $("#ef-cnhval", el).value = d.validade; ach.push("validade " + A.dataSimples(d.validade)); }
+        if (ach.length) { $("#ef-motorista", el).checked = true; mostraCnh(); }
+        var falta = [!d.numero && "nº", !d.categoria && "categoria", !d.validade && "validade"].filter(Boolean);
+        st.innerHTML = ach.length ? "✅ Lido: " + esc(ach.join(" · ")) + ". <b>Confira com o documento antes de salvar.</b>" + (falta.length ? " Não consegui ler: " + esc(falta.join(", ")) + " (digite)." : "") +
+          (d.validade && d.validade < hojeISO() ? ' <b style="color:#b00020">CNH vencida: não será aceita.</b>' : "")
+          : "Não consegui ler a CNH. Tente uma foto reta, com boa luz e sem reflexo, ou digite os dados.";
+      }, function (e) { st.textContent = "Não consegui ler: " + A.msgErro(e); });
+    };
     $("#ef-salvar", el).onclick = function () {
       var nome = val(el, "#ef-nome");
       if (!nome) { A.avisar("Informe o nome.", "erro"); return; }
