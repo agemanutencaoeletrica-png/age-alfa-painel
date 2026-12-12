@@ -1,27 +1,27 @@
-// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (os de Chamados do BH e Baixar chamados têm narração) com a legenda de cada passo ao lado, sincronizada com o vídeo.
+// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (os de Chamados, Baixar chamados, Avisos e Equipe têm narração) com a legenda de cada passo ao lado, sincronizada com o vídeo.
 // Os vídeos usam dados de exemplo. Para refazer: gravar de novo e ajustar os tempos [segundo, texto] abaixo.
 (function () {
   "use strict";
   var A = window.AGE;
   var VIDEOS = [
     // [arquivo em videos/, título, descrição, [[segundo, texto], ...]]
-    ["parceiros-bh-voz", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
-      [[0, "Chamados do BH no app, sem digitar"], [7.8, "Tela Hoje: o resumo do dia"], [12.9, "Abra o ☰ Menu"], [15.6, "🔧 Serviços BH: seus chamados"], [20.4, "📋 Chamados BH"],
-        [23.9, "Cole a lista do portal (Ctrl+V)"], [29.0, "Os chamados vão para a caixa, sem repetir"], [33.3, "Confira e toque em Lançar"],
-        [39.1, "Direcione ao funcionário ou monte a rota"], [43.1, "Cada chamado vira um serviço na lista"], [48.6, "Pronto: é só atender e registrar"]]],
-    ["baixar-chamados-pdf-voz", "Baixar os chamados do portal e anexar no app", "Imprimir cada chamado no portal 360 (gera um PDF), guardar numa pasta do computador e ler todos de uma vez no app.",
-      [[0, "Dos chamados do portal 360 para o app"], [4.2, "Portal 360 → Manutenção → Meus chamados"], [10.3, "Clique na impressora 🖨 de cada chamado: baixa um PDF"], [19.8, "Os PDFs ficam na pasta Downloads"],
-        [24.2, "Selecione os PDFs (clique no 1º, Shift + clique no último)"], [30.7, "Botão direito → Copiar (Ctrl + C)"], [35, "Em Documentos, crie a pasta “chamados BH 2026”"],
-        [42.5, "Cole os PDFs na pasta (Ctrl + V): ficam todos guardados juntos"], [50.5, "No app: ☰ Menu → 🔧 Serviços BH"], [56.8, "📋 Chamados BH"], [59.4, "📄 Ler PDF das OS do portal"],
-        [64.4, "Na pasta, Ctrl + A seleciona todos os PDFs de uma vez"], [72.4, "Abrir: o app lê todos, sem digitar"], [77.1, "Os chamados entram na caixa: confira (dá para corrigir)"], [83.5, "Toque em Lançar"]]],
-    ["avisos-bh", "Avisos do BH: pagamentos e pedidos de nota", "Colar o aviso que o BH manda, conferir só as linhas da sua empresa e guardar.",
-      [[0, "Os avisos de pagamento e de nota do BH, organizados"], [2.7, "Abra o ☰ Menu"], [5.3, "📬 Avisos do BH"], [11.9, "➕ Colar / enviar aviso"],
-        [14.3, "Cole o texto do e-mail ou da planilha do BH"], [18.5, "🔍 Ler e conferir: só as linhas da sua empresa vêm marcadas"],
-        [25.4, "💾 Guardar as marcadas"], [30.5, "Filtre: 💰 pagamentos e 🧾 pedidos de nota"], [35.3, "Marque como conferido quando resolver"], [39.7, "Tela Hoje: o que vence e as notas pedidas"]]],
-    ["equipe-agenda-rotas", "Equipe, agenda e rotas", "Cadastrar o funcionário e mandar o link dele, marcar compromissos na agenda e montar a rota do dia.",
-      [[0, "Equipe, agenda e rotas do dia"], [2.7, "Abra o ☰ Menu"], [5.1, "👷 Equipe: cada um tem o seu link pessoal"], [12.1, "➕ Novo funcionário: nome, WhatsApp e área"],
-        [17.3, "Salvar e enviar o link pelo WhatsApp"], [23.1, "📅 Agenda do mês"], [27.7, "➕ Novo compromisso (visita, reunião, serviço)"],
-        [31.8, "Escolha quem vai"], [33.2, "Salve: aparece no calendário e em Hoje"], [38, "🗺️ Rotas"], [43.1, "🧭 Montar rota: o app ordena as lojas"], [49.7, "Cada parada mostra o chamado e o serviço"]]],
+    ["chamados-bh-narrado", "Chamados do BH: da lista do portal ao serviço", "Colar a lista de chamados do portal, conferir na caixa, lançar e direcionar ao funcionário.",
+      [[0, "Chamados do BH no app, sem digitar"], [7.9, "Tela Hoje: o resumo do dia"], [13.1, "Abra o ☰ Menu"], [15.8, "🔧 Serviços BH: seus chamados"], [20.7, "📋 Chamados BH"],
+        [24.2, "Cole a lista do portal (Ctrl+V)"], [29.5, "Os chamados vão para a caixa, sem repetir"], [33.8, "Confira e toque em Lançar"],
+        [39.6, "Direcione ao funcionário ou monte a rota"], [43.6, "Cada chamado vira um serviço na lista"], [49.1, "Pronto: é só atender e registrar"]]],
+    ["baixar-chamados-narrado", "Baixar os chamados do portal e anexar no app", "Imprimir cada chamado no portal 360 (gera um PDF), guardar numa pasta do computador e ler todos de uma vez no app.",
+      [[0, "Dos chamados do portal 360 para o app"], [4.3, "Portal 360 → Manutenção → Meus chamados"], [10.5, "Clique na impressora 🖨 de cada chamado: baixa um PDF"], [20, "Os PDFs ficam na pasta Downloads"],
+        [24.4, "Selecione os PDFs (clique no 1º, Shift + clique no último)"], [31.1, "Botão direito → Copiar (Ctrl + C)"], [35.4, "Em Documentos, crie a pasta “chamados BH 2026”"],
+        [42.9, "Cole os PDFs na pasta (Ctrl + V): ficam todos guardados juntos"], [50.9, "No app: ☰ Menu → 🔧 Serviços BH"], [57.2, "📋 Chamados BH"], [59.9, "📄 Ler PDF das OS do portal"],
+        [65, "Na pasta, Ctrl + A seleciona todos os PDFs de uma vez"], [73.2, "Abrir: o app lê todos, sem digitar"], [77.9, "Os chamados entram na caixa: confira (dá para corrigir)"], [84.3, "Toque em Lançar"]]],
+    ["avisos-bh-narrado", "Avisos do BH: pagamentos e pedidos de nota", "Colar o aviso que o BH manda, conferir só as linhas da sua empresa e guardar.",
+      [[0, "Os avisos de pagamento e de nota do BH, organizados"], [3.8, "Abra o ☰ Menu"], [7.8, "📬 Avisos do BH"], [17.3, "➕ Colar / enviar aviso"],
+        [21.8, "Cole o texto do e-mail ou da planilha do BH"], [28.1, "🔍 Ler e conferir: só as linhas da sua empresa vêm marcadas"],
+        [35, "💾 Guardar as marcadas"], [41.2, "Filtre: 💰 pagamentos e 🧾 pedidos de nota"], [47.6, "Marque como conferido quando resolver"], [52.6, "Tela Hoje: o que vence e as notas pedidas"]]],
+    ["equipe-agenda-rotas-narrado", "Equipe, agenda e rotas", "Cadastrar o funcionário e mandar o link dele, marcar compromissos na agenda e montar a rota do dia.",
+      [[0, "Equipe, agenda e rotas do dia"], [7.4, "Abra o ☰ Menu"], [12.5, "👷 Equipe: cada um tem o seu link pessoal"], [19.5, "➕ Novo funcionário: nome, WhatsApp e área"],
+        [27.6, "Salvar e enviar o link pelo WhatsApp"], [33.4, "📅 Agenda do mês"], [39.4, "➕ Novo compromisso (visita, reunião, serviço)"],
+        [43.5, "Escolha quem vai"], [49, "Salve: aparece no calendário e em Hoje"], [53.8, "🗺️ Rotas"], [60.8, "🧭 Montar rota: o app ordena as lojas"], [67.4, "Cada parada mostra o chamado e o serviço"]]],
     ["fotos-laudo-finalizados", "Fotos, laudo do portal e finalizados", "Arquivo de fotos com o controle do portal 360, o laudo de até 300 caracteres e o registro dos chamados finalizados.",
       [[0, "Fotos, laudo e finalizados"], [2.7, "Abra o ☰ Menu"], [5.1, "🖼 Arquivo de fotos: tudo por loja e chamado"], [9.8, "Abra o serviço para ver as fotos"],
         [14.7, "✅ Marcar como lançado no portal 360"], [19.6, "A auditoria guarda quem marcou e quando"], [26, "🔧 Serviços BH"], [30.2, "Abra o serviço"],
@@ -30,7 +30,7 @@
   ];
   function ver(c) {
     var esc = A.esc;
-    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto (os de Chamados do BH e Baixar chamados têm narração; os outros não têm som). A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
+    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto (os de Chamados do BH, Baixar chamados, Avisos e Equipe têm narração; o outro não tem som). A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
       VIDEOS.map(function (v, n) {
         return '<div class="cartao"><h3>' + esc(v[1]) + '</h3><p class="mudo peq" style="margin:2px 0 10px">' + esc(v[2]) + '</p>' +
           '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center">' +
