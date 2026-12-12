@@ -5524,11 +5524,8 @@
       if (!m || +m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12 || +m[3] < 2000 || +m[3] > ano + 12) return "";
       return m[3] + "-" + m[2] + "-" + m[1];
     }
-    var iv = t.search(/VALIDADE/);
-    if (iv >= 0) r.validade = dataDe(t.slice(iv, iv + 90));
-    if (!r.validade) {   // sem o rótulo: a validade é a data mais distante (nascimento, 1ª habilitação e emissão são anteriores)
-      (t.match(/\d{2}\s*[\/.\-]\s*\d{2}\s*[\/.\-]\s*\d{4}/g) || []).forEach(function (d) { var x = dataDe(d); if (x && x > (r.validade || "")) r.validade = x; });
-    }
+    // a validade é a data mais distante da CNH (nascimento, 1ª habilitação e emissão são sempre anteriores); nunca pegar "a primeira data depois do rótulo" (em alguns modelos a emissão vem antes)
+    (t.match(/\d{2}\s*[\/.\-]\s*\d{2}\s*[\/.\-]\s*\d{4}/g) || []).forEach(function (d) { var x = dataDe(d); if (x && x > (r.validade || "")) r.validade = x; });
     // nº do registro: 11 dígitos com os 2 dígitos verificadores corretos (o rótulo costuma sair borrado na foto; o código de segurança e outros números não passam na conferência)
     function registroOk(n) {
       var d = n.split("").map(Number), v = 0, i, dsc = 0, d1, d2;
@@ -5551,12 +5548,111 @@
     return r;
   }
   window.AGE_LER_CNH = lerCnh;
+  // lê as caixas da CNH pela posição do rótulo (a letra da categoria e as observações são pequenas demais para o OCR da página inteira)
+  function lerCnhCaixas(img) {
+    var T = window.Tesseract, B = "https://cdn.jsdelivr.net/npm/", out = {}, w = null, bmp = null;
+    if (!T || !window.createImageBitmap) return Promise.resolve(out);
+    function recorta(x0, y0, x1, y1, k) {
+      x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(bmp.width, Math.round(x1)); y1 = Math.min(bmp.height, Math.round(y1));
+      var cv = document.createElement("canvas"); cv.width = Math.max(1, (x1 - x0) * k); cv.height = Math.max(1, (y1 - y0) * k);
+      var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
+      return new Promise(function (ok) { cv.toBlob(ok, "image/png"); });
+    }
+    function semA(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase(); }
+    function palavras(r) {
+      var ps = []; ((r.data && r.data.blocks) || []).forEach(function (bl) { (bl.paragraphs || []).forEach(function (pa) { (pa.lines || []).forEach(function (l) { (l.words || []).forEach(function (x) { ps.push(x); }); }); }); });
+      return ps;
+    }
+    function ler(blob, psm) { return w.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: "" }).then(function () { return w.recognize(blob); }).then(function (r) { return String(r.data.text || ""); }); }
+    // tenta uma lista de recortes até um servir
+    function primeiro(lista, serve) {
+      return lista.reduce(function (pr, it) {
+        return pr.then(function (ok) { if (ok) return ok; return recorta.apply(null, it.c).then(function (b) { return ler(b, it.psm); }).then(serve); });
+      }, Promise.resolve(null));
+    }
+    // vários recortes: só vale a letra que 2 leituras diferentes deram igual (uma leitura só pode estar errada)
+    function votos(lista, serve) {
+      var cont = {};
+      return lista.reduce(function (pr, it) {
+        return pr.then(function () { return recorta.apply(null, it.c).then(function (b) { return ler(b, it.psm); }).then(function (t) { var v = serve(t); if (v) cont[v] = (cont[v] || 0) + 1; }); });
+      }, Promise.resolve()).then(function () {
+        var k = Object.keys(cont).sort(function (a, b2) { return cont[b2] - cont[a]; });
+        return k.length && cont[k[0]] >= 2 && (k.length === 1 || cont[k[0]] > cont[k[1]]) ? k[0] : null;
+      });
+    }
+    return T.createWorker("por", 1, { workerPath: B + "tesseract.js@5.1.1/dist/worker.min.js", corePath: B + "tesseract.js-core@5.1.1", langPath: B + "@tesseract.js-data/por@1.0.0/4.0.0_best_int" })
+      .then(function (wk) { w = wk; return createImageBitmap(img); })
+      .then(function (bm) {
+        bmp = bm;
+        var cat = null, obs = null, hab = null;
+        // acha os rótulos pela posição; se a 1ª leitura não pegar, tenta outros modos
+        return ["11", "12", "6"].reduce(function (pr, psm) {
+          return pr.then(function () {
+            if (cat && obs) return;
+            return w.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: "" }).then(function () { return w.recognize(img, {}, { blocks: true }); }).then(function (r) {
+              var pals = palavras(r);
+              pals.forEach(function (x) {
+                var t = semA(x.text);
+                if (!cat && /^CA[A-Z]?[.,]?HA[A-Z]?[.,]*$/.test(t)) cat = x;
+                // rótulo em duas palavras ("CAT." + "HAB"): só vale com "HAB" logo à direita, na mesma linha
+                if (!cat && /^CAT[.,]?$/.test(t) && pals.some(function (y) { var dy = Math.abs(y.bbox.y0 - x.bbox.y0), dx = y.bbox.x0 - x.bbox.x1; return /^HAB/.test(semA(y.text)) && dy < (x.bbox.y1 - x.bbox.y0) && dx > -5 && dx < (x.bbox.x1 - x.bbox.x0) * 3; })) cat = x;
+                if (!obs && /^OBSERVA/.test(t)) obs = x;
+                if (!hab && /^HABILITA/.test(t)) hab = x;
+              });
+            });
+          });
+        }, Promise.resolve()).then(function () {
+          var pr = Promise.resolve();
+          // rótulo CAT.HAB. ilegível: na CNH ele fica acima e à direita de "1ª HABILITAÇÃO" (posição medida no modelo padrão)
+          if (!cat && hab) { var wh = Math.max(40, hab.bbox.x1 - hab.bbox.x0), y1c = hab.bbox.y0 - wh * 0.65; cat = { bbox: { x0: hab.bbox.x0 + wh * 1.29, x1: hab.bbox.x0 + wh * 2.07, y0: y1c - wh * 0.14, y1: y1c } }; }
+          if (cat) {
+            var h = Math.max(10, cat.bbox.y1 - cat.bbox.y0), wd = Math.max(h * 2, cat.bbox.x1 - cat.bbox.x0), x0 = cat.bbox.x0 - wd * 0.15, x1 = cat.bbox.x1 + wd * 0.15, y = cat.bbox.y1;
+            pr = pr.then(function () {
+              var cx = (cat.bbox.x0 + cat.bbox.x1) / 2 - wd * 0.1;
+              return votos([{ c: [cx - wd * 0.28, y + h * 0.6, cx + wd * 0.28, y + h * 2.8, 4], psm: "10" }, { c: [cx - wd * 0.28, y + h * 0.6, cx + wd * 0.28, y + h * 2.8, 4], psm: "7" }, { c: [x0, y + h * 0.4, x1, y + h * 3.2, 3], psm: "7" }, { c: [x0, y + h * 0.2, x1, y + h * 4, 3], psm: "10" }, { c: [x0 + wd * 0.2, y + h * 0.6, x1 - wd * 0.2, y + h * 3, 4], psm: "10" }], function (t) {
+                var l = t.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^8$/, "B"); return /^(ACC|AB|AC|AD|AE|A|B|C|D|E)$/.test(l) ? l : null;
+              });
+            }).then(function (c) { if (c) out.categoria = c; });
+          }
+          if (obs) {
+            var ho = Math.max(10, obs.bbox.y1 - obs.bbox.y0), xo = obs.bbox.x0, yo = obs.bbox.y1;
+            pr = pr.then(function () {
+              return primeiro([{ c: [xo - ho * 0.9, yo + ho * 1.6, xo + ho * 7, yo + ho * 3.7, 3], psm: "7" }, { c: [xo - ho * 0.7, yo + ho * 1.2, xo + ho * 10, yo + ho * 4.2, 3], psm: "7" }, { c: [xo - ho * 0.7, yo + ho * 1.2, xo + ho * 10, yo + ho * 4.2, 3], psm: "6" }], function (t) {
+                var ls = t.toUpperCase().split(/\n/).map(function (x) { return x.replace(/[^A-Z0-9 ;.,]/g, "").trim(); });   // várias linhas (o fundo da CNH gera ruído): vale a 1ª que parece um código
+                for (var i = 0; i < ls.length; i++) if (/^[A-Z]{3,}[A-Z ]{0,30}\s*[;.,]?$/.test(ls[i])) return ls[i].replace(/[;,.\s]+$/, "");
+                return null;
+              });
+            }).then(function (o) { if (o) out.obs = o; });
+          }
+          return pr;
+        });
+      }).then(function () { if (bmp && bmp.close) bmp.close(); return w.terminate().then(function () { return out; }); }, function () { try { if (w) w.terminate(); } catch (e) { /* segue */ } return out; });
+  }
+  // foto/scan com o documento pequeno no meio de uma folha branca: recorta só a área com conteúdo e amplia (o OCR lê muito melhor)
+  function recortaConteudo(img) {
+    if (!window.createImageBitmap) return Promise.resolve(img);
+    return createImageBitmap(img).then(function (bmp) {
+      var k = Math.min(1, 700 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+      var cv = document.createElement("canvas"); cv.width = w; cv.height = h; var cx = cv.getContext("2d"); cx.drawImage(bmp, 0, 0, w, h);
+      var px = cx.getImageData(0, 0, w, h).data, lin = new Array(h).fill(0), col = new Array(w).fill(0), x, y;
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var i = (y * w + x) * 4; if (px[i] + px[i + 1] + px[i + 2] < 690) { lin[y]++; col[x]++; } }
+      var minL = w * 0.12, minC = h * 0.12, y0 = lin.findIndex(function (v) { return v > minL; }), y1 = h - 1 - lin.slice().reverse().findIndex(function (v) { return v > minL; });
+      var x0 = col.findIndex(function (v) { return v > minC; }), x1 = w - 1 - col.slice().reverse().findIndex(function (v) { return v > minC; });
+      if (y0 < 0 || x0 < 0 || y1 <= y0 || x1 <= x0 || (x1 - x0) * (y1 - y0) > w * h * 0.7) { if (bmp.close) bmp.close(); return img; }   // já ocupa a imagem toda: não recorta
+      var m = 0.02, sx = Math.max(0, (x0 / w - m)) * bmp.width, sy = Math.max(0, (y0 / h - m)) * bmp.height, sw = Math.min(1 - sx / bmp.width, (x1 - x0) / w + 2 * m) * bmp.width, sh = Math.min(1 - sy / bmp.height, (y1 - y0) / h + 2 * m) * bmp.height;
+      var up = Math.min(3, 2400 / sw), c2 = document.createElement("canvas"); c2.width = Math.round(sw * up); c2.height = Math.round(sh * up);
+      var c2x = c2.getContext("2d"); c2x.fillStyle = "#fff"; c2x.fillRect(0, 0, c2.width, c2.height); c2x.drawImage(bmp, sx, sy, sw, sh, 0, 0, c2.width, c2.height);
+      if (bmp.close) bmp.close();
+      return new Promise(function (ok) { c2.toBlob(function (b) { ok(b ? new File([b], "cnh-recorte.png", { type: "image/png" }) : img); }, "image/png"); });
+    }, function () { return img; });
+  }
   // lê a CNH tentando mais de uma forma e juntando o que cada leitura achou (a foto/PDF muda muito o resultado do OCR)
   function lerCnhArquivo(arq, aviso) {
-    var L = window.AGE_PAG, d = {}, ehPdf = /pdf/.test(arq.type) || /\.pdf$/i.test(arq.name || "");
+    var L = window.AGE_PAG, d = {}, fonte = null, ehPdf = /pdf/.test(arq.type) || /\.pdf$/i.test(arq.name || "");
     function junta(t) { var x = lerCnh(t); ["numero", "categoria", "validade"].forEach(function (k) { if (!d[k] && x[k]) d[k] = x[k]; }); }
     function completo() { return d.numero && d.categoria && d.validade; }
     function tenta(img, modos) {
+      fonte = img;
       return modos.reduce(function (pr, psm) {
         return pr.then(function () {
           if (completo()) return;
@@ -5565,10 +5661,14 @@
         });
       }, Promise.resolve());
     }
-    if (!ehPdf) return tenta(arq, ["6", "3", "4"]).then(function () { return d; });
+    function caixas() {   // categoria e observações (EAR): leitura pela posição do rótulo
+      if (!fonte) return d;
+      aviso("categoria e observações");
+      return lerCnhCaixas(fonte).then(function (c) { if (!d.categoria && c.categoria) d.categoria = c.categoria; if (c.obs) d.obs = c.obs; return d; }, function () { return d; });
+    }
+    if (!ehPdf) return recortaConteudo(arq).then(function (im) { return tenta(im, ["6", "3", "4"]); }).then(caixas);
     // PDF: primeiro o texto do próprio PDF; se faltar algo (CNH escaneada), desenha a página como imagem e lê por OCR
     return L.lerArquivo(arq, {}).then(function (r) { junta(r.texto); }, function () { /* segue para a imagem */ }).then(function () {
-      if (completo()) return d;
       return L.carregarPdfjs().then(function () { return arq.arrayBuffer(); }).then(function (buf) { return window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise; })
         .then(function (doc) { return doc.getPage(1); }).then(function (pg) {
           var vp = pg.getViewport({ scale: Math.min(3, 3000 / Math.max(pg.getViewport({ scale: 1 }).width, pg.getViewport({ scale: 1 }).height)) }), cv = document.createElement("canvas");
@@ -5576,7 +5676,7 @@
           return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise.then(function () {
             return new Promise(function (ok) { cv.toBlob(function (b) { ok(new File([b], "cnh.png", { type: "image/png" })); }, "image/png"); });
           });
-        }).then(function (img) { return tenta(img, ["6", "3", "4"]); }).then(function () { return d; }, function () { return d; });
+        }).then(recortaConteudo).then(function (img) { return tenta(img, ["6", "3", "4"]); }).then(caixas, function () { return d; });
     });
   }
 
@@ -5600,6 +5700,7 @@
       '<h3 style="margin:14px 0 4px">🚗 Veículo da empresa</h3><label class="marca-linha"><input type="checkbox" id="ef-motorista"> Autorizado a dirigir o veículo da empresa</label>' +
       '<div class="acoes" style="margin:6px 0"><button type="button" class="peq" id="ef-cnhler">📄 Ler a CNH (foto ou PDF) e preencher</button><input type="file" id="ef-cnharq" accept="image/*,application/pdf" hidden></div><div id="ef-cnhst" class="peq mudo"></div>' +
       '<div id="ef-cnhbox" style="display:none"><div class="grade"><div><label for="ef-cnhnum">Nº da CNH *</label><input id="ef-cnhnum" inputmode="numeric" maxlength="20"></div><div><label for="ef-cnhcat">Categoria</label><input id="ef-cnhcat" maxlength="5" placeholder="Ex.: B" style="text-transform:uppercase"></div><div><label for="ef-cnhval">Validade *</label><input type="date" id="ef-cnhval"></div></div>' +
+      '<label for="ef-cnhobs">Observações da CNH (ex.: EAR = exerce atividade remunerada)</label><input id="ef-cnhobs" maxlength="80">' +
       '<p class="mudo peq">Só entra a CNH dentro da validade. Sem motorista autorizado, o funcionário não vê a área do veículo no app.</p></div>' +
       '<label for="ef-area">Área</label><select id="ef-area"><option value="eletrica">Elétrica</option><option value="pintura">Pintura</option><option value="ambos">Elétrica e pintura</option></select>' +
       (f ? '<label class="marca-linha"><input type="checkbox" id="ef-ativo"> Ativo (pode usar o link)</label>' : "") +
@@ -5613,7 +5714,7 @@
     $("#ef-diaria", el).value = f && f.diaria ? Number(f.diaria).toFixed(2).replace(".", ",") : "";
     $("#ef-ucam", el).value = f && f.tam_camisa || ""; $("#ef-ucal", el).value = f && f.tam_calca || ""; $("#ef-ucalc", el).value = f && f.tam_calcado || ""; $("#ef-uobs", el).value = f && f.tam_obs || "";
     if (f) $("#ef-ativo", el).checked = f.ativo;
-    $("#ef-motorista", el).checked = !!(f && f.motorista); $("#ef-cnhnum", el).value = f && f.cnh_numero || ""; $("#ef-cnhcat", el).value = f && f.cnh_categoria || "";
+    $("#ef-motorista", el).checked = !!(f && f.motorista); $("#ef-cnhnum", el).value = f && f.cnh_numero || ""; $("#ef-cnhcat", el).value = f && f.cnh_categoria || ""; $("#ef-cnhobs", el).value = f && f.cnh_obs || "";
     $("#ef-cnhval", el).value = f && f.cnh_validade ? String(f.cnh_validade).slice(0, 10) : "";
     function mostraCnh() { $("#ef-cnhbox", el).style.display = $("#ef-motorista", el).checked ? "" : "none"; }
     $("#ef-motorista", el).onchange = mostraCnh; mostraCnh();
@@ -5628,6 +5729,7 @@
         var ach = [];
         if (d.numero) { $("#ef-cnhnum", el).value = d.numero; ach.push("nº " + d.numero); }
         if (d.categoria) { $("#ef-cnhcat", el).value = d.categoria; ach.push("categoria " + d.categoria); }
+        if (d.obs) { $("#ef-cnhobs", el).value = d.obs; ach.push("obs. " + d.obs); }
         if (d.validade) { $("#ef-cnhval", el).value = d.validade; ach.push("validade " + A.dataSimples(d.validade)); }
         if (ach.length) { $("#ef-motorista", el).checked = true; mostraCnh(); }
         var falta = [!d.numero && "nº", !d.categoria && "categoria", !d.validade && "validade"].filter(Boolean);
@@ -5671,12 +5773,14 @@
       if (!S.semMotorista && (eMot || (f && f.motorista))) {
         dados.motorista = eMot; dados.cnh_numero = eMot ? cnhNum : (f && f.cnh_numero) || null;
         dados.cnh_categoria = eMot ? nulo(val(el, "#ef-cnhcat").toUpperCase()) : (f && f.cnh_categoria) || null; dados.cnh_validade = eMot ? cnhVal : (f && f.cnh_validade) || null;
+        if (!S.semCnhObs) dados.cnh_obs = eMot ? nulo(val(el, "#ef-cnhobs").toUpperCase()) : (f && f.cnh_obs) || null;
       }
       function gravarF(d) { return q(f ? sb.from("funcionarios").update(d).eq("id", f.id).select().single() : sb.from("funcionarios").insert(d).select().single()); }
       gravarF(dados).catch(function (e) {
         // banco ainda sem a coluna da diária: grava o resto e avisa para rodar o SQL
         var msgE = A.msgErro(e) + " " + (e && e.message), faltou = ["diaria", "email", "conta_desde"].filter(function (k) { return k in dados && new RegExp(k).test(msgE); });
         var faltouUnif = /tam_(camisa|calca|calcado|obs)/.test(msgE);
+        if (/cnh_obs/.test(msgE) && !/cnh_(numero|categoria|validade)|'motorista'/.test(msgE)) { S.semCnhObs = true; delete dados.cnh_obs; A.avisar("As observações da CNH não foram gravadas: rode no Supabase o SQL cnh-obs.sql.", "erro"); return gravarF(dados); }
         if (/motorista|cnh_/.test(msgE) && !/CNH (vencida|n)|Informe/.test(msgE)) { S.semMotorista = true; ["motorista", "cnh_numero", "cnh_categoria", "cnh_validade"].forEach(function (k) { delete dados[k]; }); A.avisar("Os dados da CNH não foram gravados: rode o supabase.sql atualizado no Supabase.", "erro"); if (!faltouUnif && !faltou.length) return gravarF(dados); }
         if (faltouUnif) { S.semUniforme = true; ["tam_camisa", "tam_calca", "tam_calcado", "tam_obs"].forEach(function (k) { delete dados[k]; }); A.avisar("As medidas do uniforme não foram gravadas: rode no Supabase o SQL das medidas de uniforme (veja o LEIA-ME, Equipe).", "erro"); }
         if (!faltou.length && faltouUnif) return gravarF(dados);
