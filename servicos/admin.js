@@ -5551,6 +5551,35 @@
     return r;
   }
   window.AGE_LER_CNH = lerCnh;
+  // lê a CNH tentando mais de uma forma e juntando o que cada leitura achou (a foto/PDF muda muito o resultado do OCR)
+  function lerCnhArquivo(arq, aviso) {
+    var L = window.AGE_PAG, d = {}, ehPdf = /pdf/.test(arq.type) || /\.pdf$/i.test(arq.name || "");
+    function junta(t) { var x = lerCnh(t); ["numero", "categoria", "validade"].forEach(function (k) { if (!d[k] && x[k]) d[k] = x[k]; }); }
+    function completo() { return d.numero && d.categoria && d.validade; }
+    function tenta(img, modos) {
+      return modos.reduce(function (pr, psm) {
+        return pr.then(function () {
+          if (completo()) return;
+          aviso("leitura " + psm);
+          return L.lerArquivo(img, { psm: psm, giro: 0 }).then(function (r) { junta(r.texto); }, function () { /* tenta o próximo modo */ });
+        });
+      }, Promise.resolve());
+    }
+    if (!ehPdf) return tenta(arq, ["6", "3", "4"]).then(function () { return d; });
+    // PDF: primeiro o texto do próprio PDF; se faltar algo (CNH escaneada), desenha a página como imagem e lê por OCR
+    return L.lerArquivo(arq, {}).then(function (r) { junta(r.texto); }, function () { /* segue para a imagem */ }).then(function () {
+      if (completo()) return d;
+      return L.carregarPdfjs().then(function () { return arq.arrayBuffer(); }).then(function (buf) { return window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise; })
+        .then(function (doc) { return doc.getPage(1); }).then(function (pg) {
+          var vp = pg.getViewport({ scale: Math.min(3, 3000 / Math.max(pg.getViewport({ scale: 1 }).width, pg.getViewport({ scale: 1 }).height)) }), cv = document.createElement("canvas");
+          cv.width = vp.width; cv.height = vp.height;
+          return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise.then(function () {
+            return new Promise(function (ok) { cv.toBlob(function (b) { ok(new File([b], "cnh.png", { type: "image/png" })); }, "image/png"); });
+          });
+        }).then(function (img) { return tenta(img, ["6", "3", "4"]); }).then(function () { return d; }, function () { return d; });
+    });
+  }
+
   function seloCnh(f) {
     var e = estadoCnh(f);
     if (e.k === "sem") return "";
@@ -5595,8 +5624,8 @@
       if (!arq) return;
       if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { st.textContent = "Leitor indisponível: atualize a página (Ctrl+F5) ou digite os dados."; return; }
       st.textContent = "📖 Lendo a CNH... (na 1ª vez demora um pouco)";
-      window.AGE_PAG.lerArquivo(arq, { psm: "6" }).then(function (rr) {
-        var d = lerCnh(rr.texto), ach = [];
+      lerCnhArquivo(arq, function (n) { st.textContent = "📖 Lendo a CNH... (" + n + ")"; }).then(function (d) {
+        var ach = [];
         if (d.numero) { $("#ef-cnhnum", el).value = d.numero; ach.push("nº " + d.numero); }
         if (d.categoria) { $("#ef-cnhcat", el).value = d.categoria; ach.push("categoria " + d.categoria); }
         if (d.validade) { $("#ef-cnhval", el).value = d.validade; ach.push("validade " + A.dataSimples(d.validade)); }
