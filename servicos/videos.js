@@ -1,4 +1,4 @@
-// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (o de Chamados do BH tem narração) com a legenda de cada passo ao lado, sincronizada com o vídeo.
+// Painel (app dos Parceiros BH) — aba 🎬 COMO USAR: vídeos curtos (os de Chamados do BH e Baixar chamados têm narração) com a legenda de cada passo ao lado, sincronizada com o vídeo.
 // Os vídeos usam dados de exemplo. Para refazer: gravar de novo e ajustar os tempos [segundo, texto] abaixo.
 (function () {
   "use strict";
@@ -9,11 +9,11 @@
       [[0, "Chamados do BH no app, sem digitar"], [7.8, "Tela Hoje: o resumo do dia"], [12.9, "Abra o ☰ Menu"], [15.6, "🔧 Serviços BH: seus chamados"], [20.4, "📋 Chamados BH"],
         [23.9, "Cole a lista do portal (Ctrl+V)"], [29.0, "Os chamados vão para a caixa, sem repetir"], [33.3, "Confira e toque em Lançar"],
         [39.1, "Direcione ao funcionário ou monte a rota"], [43.1, "Cada chamado vira um serviço na lista"], [48.6, "Pronto: é só atender e registrar"]]],
-    ["baixar-chamados-pdf", "Baixar os chamados do portal e anexar no app", "Imprimir cada chamado no portal 360 (gera um PDF), guardar numa pasta do computador e ler todos de uma vez no app.",
-      [[0, "Dos chamados do portal 360 para o app"], [2.2, "Portal 360 → Manutenção → Meus chamados"], [5, "Clique na impressora 🖨 de cada chamado: baixa um PDF"], [14.5, "Os PDFs ficam na pasta Downloads"],
-        [18.9, "Selecione os PDFs (clique no 1º, Shift + clique no último)"], [22.4, "Botão direito → Copiar (Ctrl + C)"], [26.7, "Em Documentos, crie a pasta “chamados BH 2026”"],
-        [34.2, "Cole os PDFs na pasta (Ctrl + V): ficam todos guardados juntos"], [42.2, "No app: ☰ Menu → 🔧 Serviços BH"], [48.1, "📋 Chamados BH"], [50.6, "📄 Ler PDF das OS do portal"],
-        [54.9, "Na pasta, Ctrl + A seleciona todos os PDFs de uma vez"], [57.1, "Abrir: o app lê todos, sem digitar"], [61.8, "Os chamados entram na caixa: confira (dá para corrigir)"], [67.4, "Toque em Lançar"]]],
+    ["baixar-chamados-pdf-voz", "Baixar os chamados do portal e anexar no app", "Imprimir cada chamado no portal 360 (gera um PDF), guardar numa pasta do computador e ler todos de uma vez no app.",
+      [[0, "Dos chamados do portal 360 para o app"], [4.2, "Portal 360 → Manutenção → Meus chamados"], [10.3, "Clique na impressora 🖨 de cada chamado: baixa um PDF"], [19.8, "Os PDFs ficam na pasta Downloads"],
+        [24.2, "Selecione os PDFs (clique no 1º, Shift + clique no último)"], [30.7, "Botão direito → Copiar (Ctrl + C)"], [35, "Em Documentos, crie a pasta “chamados BH 2026”"],
+        [42.5, "Cole os PDFs na pasta (Ctrl + V): ficam todos guardados juntos"], [50.5, "No app: ☰ Menu → 🔧 Serviços BH"], [56.8, "📋 Chamados BH"], [59.4, "📄 Ler PDF das OS do portal"],
+        [64.4, "Na pasta, Ctrl + A seleciona todos os PDFs de uma vez"], [72.4, "Abrir: o app lê todos, sem digitar"], [77.1, "Os chamados entram na caixa: confira (dá para corrigir)"], [83.5, "Toque em Lançar"]]],
     ["avisos-bh", "Avisos do BH: pagamentos e pedidos de nota", "Colar o aviso que o BH manda, conferir só as linhas da sua empresa e guardar.",
       [[0, "Os avisos de pagamento e de nota do BH, organizados"], [2.7, "Abra o ☰ Menu"], [5.3, "📬 Avisos do BH"], [11.9, "➕ Colar / enviar aviso"],
         [14.3, "Cole o texto do e-mail ou da planilha do BH"], [18.5, "🔍 Ler e conferir: só as linhas da sua empresa vêm marcadas"],
@@ -30,7 +30,7 @@
   ];
   function ver(c) {
     var esc = A.esc;
-    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto (o de Chamados do BH tem narração; os outros não têm som). A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
+    c.innerHTML = '<div class="cartao"><h2>🎬 Como usar</h2><p class="mudo peq">Vídeo curto (os de Chamados do BH e Baixar chamados têm narração; os outros não têm som). A legenda de cada passo aparece ao lado e acompanha o vídeo; toque em um passo para ir até ele. As telas usam dados de exemplo.</p></div>' +
       VIDEOS.map(function (v, n) {
         return '<div class="cartao"><h3>' + esc(v[1]) + '</h3><p class="mudo peq" style="margin:2px 0 10px">' + esc(v[2]) + '</p>' +
           '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center">' +
