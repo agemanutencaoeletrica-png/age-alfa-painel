@@ -133,12 +133,12 @@
   }
   function foneZap(t) { var d = String(t || "").replace(/\D/g, ""); if (!d) return ""; return "https://wa.me/" + (d.length <= 11 ? "55" + d : d); }
   function msgBH(nome, tipo) {
-    var n = (nome || "").split(" ")[0] || "tudo bem", din = function (v) { return A.dinheiro(v); };
-    if (tipo === "retorno") return "Olá, " + n + "! Tudo bem? Passando para saber se você conseguiu ver o app dos prestadores dos Supermercados BH que te apresentei. Posso te mostrar rapidinho como funciona? Instalação " + din(PRECO_SETUP) + " (uma vez) e " + din(PRECO_MENSAL) + " por mês.";
+    var n = (nome || "").split(" ")[0] || "tudo bem", vid = "https://agemanutencaoeletrica-png.github.io/age-alfa-painel/servicos/apresentacao.html", din = function (v) { return A.dinheiro(v); };
+    if (tipo === "retorno") return "Olá, " + n + "! Tudo bem? Passando para saber se você conseguiu ver o app dos prestadores dos Supermercados BH que te apresentei. Veja em vídeos curtos: " + vid + "\nPosso te mostrar rapidinho como funciona? Instalação " + din(PRECO_SETUP) + " (uma vez) e " + din(PRECO_MENSAL) + " por mês.";
     return "Olá, " + n + "! Aqui é da AGE Elétrica e Pintura. Montei um app para nós, prestadores dos Supermercados BH, controlarmos os chamados sem planilha nem papel:\n" +
       "• Importa os chamados do portal do BH (é só colar a lista ou enviar o PDF)\n• Avisos de pagamento e pedidos de nota do BH num lugar só\n• Fotos dos serviços organizadas por loja, chamado e data\n" +
       "• Agenda, rotas, lojas e ponto da equipe\n• Faturamento, notas e mensagem pronta para o seu contador\n\n" +
-      "Os dados ficam só no seu app (banco próprio): nada se mistura com outro prestador.\n\nValores: " + din(PRECO_SETUP) + " de instalação (uma vez) + " + din(PRECO_MENSAL) + " por mês.\nPosso te mostrar? É só me responder.";
+      "Os dados ficam só no seu app (banco próprio): nada se mistura com outro prestador.\n\n🎬 Veja em vídeos curtos como funciona: " + vid + "\n\nValores: " + din(PRECO_SETUP) + " de instalação (uma vez) + " + din(PRECO_MENSAL) + " por mês.\nPosso te mostrar? É só me responder.";
   }
   function janelaMsg(nome, zapNum) {
     var ms = [["Apresentação", msgBH(nome, "apresentacao")], ["Retorno (lembrar)", msgBH(nome, "retorno")]];
