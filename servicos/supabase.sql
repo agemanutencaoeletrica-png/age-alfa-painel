@@ -1249,6 +1249,7 @@ end $$;
 alter table public.funcionarios add column if not exists motorista boolean not null default false;
 alter table public.funcionarios add column if not exists cnh_numero text;
 alter table public.funcionarios add column if not exists cnh_categoria text;
+alter table public.funcionarios add column if not exists cnh_obs text;
 alter table public.funcionarios add column if not exists cnh_validade date;
 
 create or replace function public.func_pode_dirigir(f public.funcionarios) returns boolean
