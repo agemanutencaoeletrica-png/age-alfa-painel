@@ -32,6 +32,7 @@
     ["Sites e links", "Anuncia Aí (apresentação e preços)", "https://agemanutencaoeletrica-png.github.io/anuncia-ai/", 40],
     ["Sites e links", "Anuncia Aí (guia de empresas)", "https://agemanutencaoeletrica-png.github.io/anuncia-ai/guia.html", 50],
     ["Sites e links", "Anuncia Aí (cadastro, 7 dias grátis)", "https://agemanutencaoeletrica-png.github.io/anuncia-ai/app.html", 60],
+    ["Sites e links", "Apresentação do app AGE em vídeos (enviar ao cliente BH: começa pela apresentação)", "https://agemanutencaoeletrica-png.github.io/age-alfa-painel/servicos/apresentacao.html", 70],
     ["Perfis e canais", "Instagram", "https://www.instagram.com/ageeletricaepintura/", 10],
     ["Perfis e canais", "Telegram (canal)", "https://t.me/ageeletricaepintura", 20],
     ["Perfis e canais", "WhatsApp", "https://wa.me/5531988589772", 30],
