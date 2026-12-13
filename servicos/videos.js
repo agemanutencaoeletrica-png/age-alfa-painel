@@ -24,11 +24,11 @@
         [42.3, "Escolha quem vai"], [45.1, "Salve: aparece no calendário e em Hoje"], [51.7, "🗺️ Rotas"], [56.8, "🧭 Montar rota: o app ordena as lojas"], [63.4, "Cada parada mostra o chamado e o serviço"]]],
     ["app-funcionario-ponto-voz-feminina", "App do funcionário e cartão de ponto", "Como o funcionário registra chegada, fotos, relatório e saída pelo celular, e como o responsável acompanha o cartão de ponto.",
       [[0, "Seu funcionário ainda anota o horário no papel?"], [5.3, "O app do funcionário: abre pelo link no celular"], [10.3, "Chegada com foto, hora e localização"], [17.2, "Foto do serviço, com hora e local"], [21.1, "Relatório e materiais usados"], [25.7, "Não terminou? Avise que volta e a data"], [30.9, "A rota do dia no Google Maps ou Waze"], [34.9, "Saída: o app calcula as horas"], [40.2, "Cartão de ponto: horas por funcionário e ajustes"], [48.7, "Menos papel, mais controle"]]],
-    ["fotos-laudo-narrado", "Fotos, laudo do portal e finalizados", "Arquivo de fotos com o controle do portal 360, o laudo de até 300 caracteres e o registro dos chamados finalizados.",
-      [[0, "Fotos, laudo e finalizados"], [6.5, "Abra o ☰ Menu"], [9.1, "🖼 Arquivo de fotos: tudo por loja e chamado"], [16.2, "Abra o serviço para ver as fotos"],
-        [21.1, "✅ Marcar como lançado no portal 360"], [26.4, "A auditoria guarda quem marcou e quando"], [32.8, "🔧 Serviços BH"], [37, "Abra o serviço"],
-        [40.4, "📝 Laudo para o portal"], [46.2, "Preencha só o que se aplica"], [53.5, "O texto cabe nos 300 caracteres: copie e cole no portal"],
-        [59.7, "📋 Chamados BH"], [63.1, "Cole a lista de Finalizados do portal"], [68.6, "Os finalizados entram sozinhos no histórico"], [73.6, "✅ Executados: filtre por finalizados no portal"]]]
+    ["fotos-laudo-voz-feminina", "Fotos, laudo do portal e finalizados", "Arquivo de fotos com o controle do portal 360, o laudo de até 300 caracteres e o registro dos chamados finalizados.",
+      [[0, "Fotos, laudo e finalizados"], [7.7, "Abra o ☰ Menu"], [10.1, "🖼 Arquivo de fotos: tudo por loja e chamado"], [18.4, "Abra o serviço para ver as fotos"],
+        [23.4, "✅ Marcar como lançado no portal 360"], [28.3, "A auditoria guarda quem marcou e quando"], [34.7, "🔧 Serviços BH"], [38.9, "Abra o serviço"],
+        [41.6, "📝 Laudo para o portal"], [47.4, "Preencha só o que se aplica"], [54.7, "O texto cabe nos 300 caracteres: copie e cole no portal"],
+        [61.1, "📋 Chamados BH"], [64.4, "Cole a lista de Finalizados do portal"], [69.9, "Os finalizados entram sozinhos no histórico"], [74.9, "✅ Executados: filtre por finalizados no portal"]]]
   ];
   function ver(c) {
     var esc = A.esc;
