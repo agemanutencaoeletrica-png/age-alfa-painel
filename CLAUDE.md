@@ -18,6 +18,12 @@ testado e o que não foi.
 com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArquivo` (PDF/foto → texto, OCR no próprio aparelho) + um leitor próprio do documento
 (ex.: `lerCnh` em `admin.js`). Não guardar a foto quando só os dados bastam (privacidade). Dizer ao dono que a leitura de foto depende da qualidade da imagem.
 
+## Regra permanente (dono, 13/12/2026): como enviar vídeos
+**Sempre que eu enviar um vídeo ao dono**, escrever na mensagem, para cada arquivo: o **nome do arquivo**, se está **SEM SOM** ou **COM SOM** (voz) e, se for para
+**trocar no app**, o **nome final exato do arquivo no repositório** (o arquivo já sai salvo com esse nome, para ele só copiar/substituir) e **em que parte do app entra**
+(ex.: aba 🎬 Como usar, `apresentacao.html`, vendas do Anuncia Aí). Vídeo só para ver/aprovar: dizer que ainda não entra no app. Não mudar o nome sem avisar
+(mudou o vídeo = nome novo para furar o cache; dizer o nome antigo que sai).
+
 ## `servicos/` — painel AGE (PWA estática, sem build)
 - Módulos em IIFE `window.AGE_*`; helper comum `window.AGE` (esc, $, $$, janela, avisar, confirmar, dinheiro, lerNumero…);
   no admin o contexto é `P` (P.sb, P.S, P.q, P.rota…).
