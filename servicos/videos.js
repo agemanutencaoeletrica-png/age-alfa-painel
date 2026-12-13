@@ -28,7 +28,19 @@
       [[0, "Fotos, laudo e finalizados"], [7.7, "Abra o ☰ Menu"], [10.1, "🖼 Arquivo de fotos: tudo por loja e chamado"], [18.4, "Abra o serviço para ver as fotos"],
         [23.4, "✅ Marcar como lançado no portal 360"], [28.3, "A auditoria guarda quem marcou e quando"], [34.7, "🔧 Serviços BH"], [38.9, "Abra o serviço"],
         [41.6, "📝 Laudo para o portal"], [47.4, "Preencha só o que se aplica"], [54.7, "O texto cabe nos 300 caracteres: copie e cole no portal"],
-        [61.1, "📋 Chamados BH"], [64.4, "Cole a lista de Finalizados do portal"], [69.9, "Os finalizados entram sozinhos no histórico"], [74.9, "✅ Executados: filtre por finalizados no portal"]]]
+        [61.1, "📋 Chamados BH"], [64.4, "Cole a lista de Finalizados do portal"], [69.9, "Os finalizados entram sozinhos no histórico"], [74.9, "✅ Executados: filtre por finalizados no portal"]]],
+    ["financeiro-pagamentos-voz-feminina", "Pagamentos da equipe", "Ler o comprovante do Pix (foto, PDF ou texto), pagar em dinheiro, ver o total do período e baixar a planilha.",
+      [[0, "Pagamentos da equipe"], [5.4, "📥 Comprovante Pix: o app lê foto ou PDF"], [8.1, "📝 Colar o texto do comprovante"], [12, "O app lê e reconhece o funcionário"], [15.9, "Confira os dados antes de salvar"],
+        [19.6, "Salve o pagamento"], [22.3, "💵 Em dinheiro: funcionário e valor"], [29, "Total do período por equipe e funcionário"], [35, "⬇ Planilha ou compartilhar o relatório"]]],
+    ["financeiro-compras-voz-feminina", "Compras e despesas", "Lançar a compra de material por nota ou à mão, ver o resultado da obra, as notas a pagar e comparar preços.",
+      [[0, "Compras e despesas"], [5.2, "📷 Nota / cupom: o app lê foto, PDF ou XML"], [8.9, "➕ Lançar à mão: loja, data e valor"], [12.7, "Escolha a área e o destino"], [15.3, "Adicione os materiais e salve"],
+        [20.5, "A compra entra no resultado da obra"], [24.1, "💳 A pagar: vencimentos"], [29.2, "✔ Quitei ao pagar"], [32.1, "📊 Comparar preços entre lojas"]]],
+    ["financeiro-notas-caixa-voz-feminina", "Notas, resultado e caixa", "Notas de serviço, recebimentos, resultado por obra e Caixa da empresa com o PDF do relatório.",
+      [[0, "Notas e resultado"], [7, "📷 Nota de serviço: o app lê foto, PDF ou XML"], [10, "💰 Recebi um depósito: envie o comprovante"], [16.5, "📊 Resultado por obra"], [22.1, "📊 Caixa da empresa"],
+        [26.1, "O que entrou, saiu e sobrou"], [32.7, "Imposto da empresa e o que falta receber"], [38.8, "📄 PDF do relatório"]]],
+    ["financeiro-impostos-voz-feminina", "Impostos e dívidas", "Ler guias e comprovantes, cadastrar parcelamentos e dívidas, marcar parcelas pagas e receber o lembrete.",
+      [[0, "Impostos e dívidas"], [4.2, "📄 Ler guia: o app lê foto ou PDF"], [8.7, "Cadastro à mão: nome, órgão, valor e parcelas"], [14, "Resumo: em aberto e já pago"], [20, "Ver todas as parcelas"],
+        [23.6, "✅ Marcar como paga"], [28.3, "📎 Ler comprovantes"], [32.7, "🔔 Lembrete no Telegram"]]]
   ];
   function ver(c) {
     var esc = A.esc;
