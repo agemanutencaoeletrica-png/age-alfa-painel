@@ -1154,6 +1154,10 @@
     else if (pre.cliente && $("#ns-cli", el)) $("#ns-cli", el).value = pre.cliente;
     if (pre.obs && $("#ns-obs", el)) $("#ns-obs", el).value = pre.obs;
     if (pre.cat) { $("#ns-" + pre.cat, el).checked = true; $("#ns-" + pre.cat, el).onchange(); $("#ns-" + pre.cat + "-desc", el).value = pre.desc || ""; }
+    // vindo da Agenda: endereço, funcionário e data já preenchidos
+    if (pre.end && $("#ns-end", el)) $("#ns-end", el).value = pre.end;
+    if (pre.cat && pre.func && $("#ns-" + pre.cat + "-func", el)) { $("#ns-" + pre.cat + "-func", el).value = pre.func; $("#ns-" + pre.cat + "-func", el).dataset.man = "1"; }
+    if (pre.cat && pre.data && $("#ns-" + pre.cat + "-data", el)) $("#ns-" + pre.cat + "-data", el).value = pre.data;
     sugerir();
     $("#ns-salvar", el).onclick = function () {
       var b = this, erro = $("#ns-erro", el);
@@ -1177,6 +1181,7 @@
         novos.forEach(function (s) { S.serv.unshift(s); });
         j.fechar();
         A.avisar("Serviço salvo", "ok");
+        if (pre.aoSalvar) { try { pre.aoSalvar(novos); } catch (e) { /* segue */ } }
         return levarChamadosDaLoja(novos).catch(function (e) { falhou(e); return { porServ: {} }; }).then(function (lv) { return { novos: novos, lv: lv }; });
       }).then(function (r) {
         if (!r) return;
@@ -5942,6 +5947,7 @@
     tiposServico: function () { return Object.keys(CAT_ORC).filter(function (k) { return k !== "eletrica_pintura"; }).map(catNome); }, porId: porId, trocar: trocar, tirar: tirar, falhou: falhou, nomeFunc: nomeFunc, carregando: carregando,
     val: val, nulo: nulo, htmlFoto: htmlFoto, hidratarFotos: hidratarFotos, infoFoto: infoFoto, registrarInfoPonto: registrarInfoPonto,
     opcoesFunc: opcoesFunc, formParte: formParte, botaoZap: botaoZap, seloOS: seloOS, abrirServico: abrirServico, abrirRelatorio: abrirRelatorio,
+    novoServico: function (obraId, pre) { novoServico(obraId, pre); },
     rota: rota, recarregar: function () { return carregarBase().then(function () { rota(); }); }, atualizarAbas: function () { desenharAbas(location.hash.slice(1) || "hoje"); }, resumoServ: resumoServ, importarChamado: importarChamado, carregarJsPdf: carregarJsPdf, baixar: baixar, baixarFotos: baixarFotos, compartilharFotos: compartilharFotos, podeCompartilharArquivo: podeCompartilharArquivo, UNIDADES: UNIDADES, carregarLeaflet: carregarLeaflet,
     // 🧾 Compras → orçamento de materiais com os itens de uma nota
     // 📑 Propostas prontas → orçamento do app já preenchido
