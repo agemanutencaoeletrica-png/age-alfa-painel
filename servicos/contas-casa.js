@@ -266,7 +266,7 @@
     if (!r.venc) {
       // ignora datas de contas ANTIGAS citadas na fatura ("MULTAS: (VENC 15/10/26, PAGO EM 22/10/26)")
       var rv = /venc[a-z.]*[^0-9\n]{0,40}(\d{2}\/\d{2}\/\d{2,4})/gi, mm, mv = null;
-      while ((mm = rv.exec(t))) { var ant = t.slice(Math.max(0, mm.index - 3), mm.index), dep = t.slice(mm.index + mm[0].length, mm.index + mm[0].length + 25); if (/\(\s*$/.test(ant) || /pag[oa]|quitad|liquid/i.test(dep)) continue; mv = mm; break; }
+      while ((mm = rv.exec(t))) { var ant = t.slice(Math.max(0, mm.index - 3), mm.index), dep = t.slice(mm.index + mm[0].length, mm.index + mm[0].length + 25); if (/\(\s*$/.test(ant) || /\bpag[oa]\b|quitad|liquid/i.test(dep)) continue; mv = mm; break; }
       if (!mv) mv = /pagar\s*at[eé][^0-9\n]{0,20}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t);
       if (mv) r.venc = dataDeTexto(mv[1]);
     }
@@ -274,7 +274,7 @@
       var tc = t.replace(/\s+/g, " "), rr = /venc[a-z.]*/gi, mr;
       while (!r.venc && (mr = rr.exec(tc))) {
         var fim = mr.index + mr[0].length, antes = tc.slice(Math.max(0, mr.index - 3), mr.index), depois = tc.slice(fim, fim + 250);
-        if (/\(\s*$/.test(antes) || /^[^0-9]{0,30}\d{2}\/\d{2}\/\d{2,4}[^)]{0,6}pag[oa]/i.test(depois)) continue;
+        if (/\(\s*$/.test(antes) || /^[^0-9]{0,30}\d{2}\/\d{2}\/\d{2,4}[^)]{0,6}\bpag[oa]\b/i.test(depois)) continue;
         var rd = /(\d{2}\/\d{2}\/\d{4})/g, md;
         while ((md = rd.exec(depois))) { if (/(emiss|postagem|refer|per[ií]odo|pago\s+em)\S*\s*:?\s*$/i.test(depois.slice(Math.max(0, md.index - 14), md.index))) continue; r.venc = dataDeTexto(md[1]); break; }
       }
@@ -304,6 +304,21 @@
     }
     if (dae) { var mh = /hist[oó]rico\s*\n?\s*([^\n]{3,80})/i.exec(t); if (mh) { var hh = mh[1].trim().toLowerCase(); r.nome = "Detran (DAE): " + hh.charAt(0).toUpperCase() + hh.slice(1); } }
     r.nome = (r.nome || "Conta").slice(0, 120); r.pessoa = pessoaDoTexto(t);
+    // conta de luz: titular (1ª linha, antes do endereço), unidade consumidora e mês de referência; avisa de débitos anteriores
+    if (r.categoria === "Luz") {
+      var l1 = t.split("\n").map(function (x) { return x.trim(); }).filter(Boolean)[0] || "";
+      if (/^[A-Za-zÀ-ú' .]{5,70}$/.test(l1) && !/\d/.test(l1) && !/cemig|energia|fatura|nota fiscal/i.test(l1)) r.titular = l1.replace(/\s+/g, " ");
+      var muc = /unidade\s+consumidora\s*:?\s*\n?\s*([\d.\-]{8,20})/i.exec(t); if (muc) r.uc = muc[1];
+      var mref = /referente\s+a\s*:?\s*\n?\s*([A-Za-z]{3}\/\d{4})/i.exec(t); if (mref) r.ref = mref[1].toUpperCase();
+      var mdeb = /(?:reavisos?[^\n]*|d[eé]bitos?\s+anteriores)([\s\S]{0,420})/i.exec(t);
+      if (mdeb) {
+        var dl = [], rd2 = /(\d{2}\/\d{4})\s+(\d{1,3}(?:\.\d{3})*,\d{2})/g, md2, vis = {};
+        while ((md2 = rd2.exec(mdeb[1]))) { if (!vis[md2[1]]) { vis[md2[1]] = 1; dl.push(md2[1] + " R$ " + md2[2]); } }
+        if (dl.length) r.notas.push("⚠️ esta fatura traz DÉBITOS ANTERIORES (" + dl.join("; ") + (/corte/i.test(mdeb[1]) ? "; sujeitos a corte" : "") + (/protest/i.test(t) ? "; há débito protestado" : "") + "). O valor desta conta NÃO quita esses meses: lance-os à parte se ainda estiverem em aberto");
+      }
+      var mmu = /multa\s+\d+\s*%[^\n]{0,40}?(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t); if (mmu) r.notas.push("o total já inclui multa de R$ " + mmu[1] + " (conta anterior paga com atraso)");
+      var parts = []; if (r.uc) parts.push("UC " + r.uc); if (r.ref) parts.push("ref. " + r.ref); if (r.titular) parts.push("titular " + r.titular); if (parts.length) r.obs = parts.join(" · ");
+    }
     if (/limites?\s+de\s+cr[eé]dito|dispon[ií]vel\s*\n?\s*R\$/i.test(t) && !r.venc) r.notas.push("esta tela é o limite do cartão, não uma conta: abra “Fatura do cartão” e envie o print com o valor e o vencimento");
     if (!(r.valor > 0)) r.notas.push("não achei o valor: digite"); if (!r.venc) r.notas.push("não achei o vencimento: escolha a data"); if (!r.pessoa) r.notas.push("não identifiquei de quem é: escolha"); if (r.categoria === "Outros" && !em) r.notas.push("confira o tipo");
     return r;
@@ -343,7 +358,9 @@
             var parSel = []; $$(".lc-par", el).forEach(function (cb) { if (cb.checked) parSel.push(itens[Number(el.dataset.i)].parcelados[Number(cb.dataset.k)]); });
             if (parSel.length) par.push({ lista: parSel, venc: venc, pessoa: pes, cartao: nome.slice(0, 40) });
             var cartaoNome = nome; $$(".lc-mer", el).forEach(function (cb) { if (cb.checked) mer.push(Object.assign({}, itens[Number(el.dataset.i)].mercado[Number(cb.dataset.k)], { cartao: cartaoNome.slice(0, 40) })); });
-            feitas.push({ base: { nome: nome, categoria: $(".lc-cat", el).value, pessoa: pes, valor: valor, avisar_dias: 3, obs: null }, venc: venc, rep: $(".lc-fixa", el).checked ? "mensal" : "unica" });
+            var xi = itens[Number(el.dataset.i)], base0 = { nome: nome, categoria: $(".lc-cat", el).value, pessoa: pes, valor: valor, avisar_dias: 3, obs: xi.obs || null };
+            if (pes === "casa" && xi.titular) base0.titular_nome = xi.titular;   // conta comum no nome de outra pessoa
+            feitas.push({ base: base0, venc: venc, rep: $(".lc-fixa", el).checked ? "mensal" : "unica" });
           });
           if (falta) { A.avisar(falta + " conta(s) marcada(s) sem nome, valor, vencimento ou pessoa. Complete ou desmarque.", "erro"); return; }
           if (!feitas.length) { A.avisar("Marque pelo menos uma conta.", "erro"); return; }
@@ -351,7 +368,7 @@
           feitas.reduce(function (pr, o) { return pr.then(function () {
             var k = o.venc + "|" + o.base.valor + "|" + semAc(o.base.nome).split(" ")[0];
             if (vistas[k]) { puladas.push(o.base.nome); o.pular = true; return null; } vistas[k] = 1;
-            return repetida(o.base.nome, datasDe(o.venc, o.rep, 0), o.base.valor).then(function (d) { if (d) { puladas.push(o.base.nome); o.pular = true; return null; } return gravarNovas(o.base, o.venc, o.rep, 0); });
+            return repetida(o.base.nome, datasDe(o.venc, o.rep, 0), o.base.valor).then(function (d) { if (d) { puladas.push(o.base.nome); o.pular = true; return null; } return gravarNovas(o.base, o.venc, o.rep, 0).catch(function (e) { if (o.base.titular_nome && /titular_nome|column/i.test(String((e && (e.message || e.details)) || e))) { delete o.base.titular_nome; return gravarNovas(o.base, o.venc, o.rep, 0); } throw e; }); });
           }); }, Promise.resolve()).then(function () { feitas = feitas.filter(function (o) { return !o.pular; }); if (puladas.length) A.avisar(puladas.length + " conta(s) já lançada(s) não foram lançadas de novo: " + puladas.join(", "), "erro"); if (!feitas.length) { j.fechar(); ver(c, P); throw null; } return par.reduce(function (pr, g) { return pr.then(function () { return gravarParcelados(g.lista, g.venc, g.pessoa, g.cartao).then(function (n) { npar += n; }); }); }, Promise.resolve()).then(function () { return mer.length ? gravarMercado(mer) : 0; }); }).then(function () {
             // ensina o app: o nome do titular que apareceu fica como regra? (só se ainda não há nenhuma regra para a pessoa)
             j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)" + (npar ? " e " + npar + " parcela(s) futura(s) de compras no cartão" : "") + (mer.length ? " e " + mer.length + " compra(s) de supermercado guardadas (só informativo)" : ""), "ok");
