@@ -37,11 +37,14 @@
     var m = t.match(/Vencimento[^0-9]{0,60}(\d{2})\/(\d{2})\/(\d{4})/i);
     if (m) { var v = m[3] + "-" + m[2] + "-" + m[1]; if (!r.vcto) r.vcto = v; }
     if (!r.valor) { m = t.match(/Valor do Documento[^0-9]{0,60}(\d{1,3}(?:\.\d{3})*,\d{2})/i); if (m) r.valor = A.lerNumero(m[1]) || 0; }
-    m = t.match(/N[°º]\s*do\s*Documento[^0-9]{0,40}(\d{1,12})\b/i); if (m) r.doc = m[1];
+    m = t.match(/(?:N[°º]|N[úu]m\.?)\s*do\s*Documento[^0-9\n]{0,40}(\d{1,12})\b/i); if (m) r.doc = m[1];
     var proprio = dig((A.CFG && A.CFG.IDENTIDADE && A.CFG.IDENTIDADE.cnpj) || "");
     var cn = (t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/g) || []).map(dig).filter(function (c) { return c !== proprio; });
     if (cn.length) r.pagCnpj = cn[0];
-    m = t.match(/Pagador\s*[:\n\t ]\s*([^\n\t]{3,80})/i); if (m) r.pagador = m[1].replace(/\s+/g, " ").trim();
+    m = t.match(/Pagador\s*:\s*([^\n\t]{3,80}?)(?:\s+CNPJ|\s+CPF|\n|\t|$)/i) || t.match(/Pagador\s*[\n\t ]\s*([^\n\t]{3,80})/i); if (m) r.pagador = m[1].replace(/\s+/g, " ").trim();
+    // nota fiscal citada nas instruções ("Chamado 26409, Nº nota fiscal 167")
+    m = t.match(/nota\s+fiscal\s*(?:n[°ºo.]*\s*)?(\d{1,9})\b/i); if (m) r.notaNum = String(Number(m[1]));
+    if (!r.doc && r.notaNum) r.doc = r.notaNum;
     m = t.match(/responsabilidade do benefici[aá]rio([\s\S]{0,500})/i);
     if (m) r.desc = m[1].replace(/\(-\)[\s\S]*$/, "").replace(/Data Limite[^\n]*/i, "").replace(/DESCONTO:[^\n]*/i, "").replace(/\s+/g, " ").trim().slice(0, 300);
     return r;
@@ -104,9 +107,14 @@
     }).join("");
   }
   function notaDe(b) { return b.nota_id ? (P.S.receitas || []).filter(function (n) { return n.id === b.nota_id; })[0] || null : null; }
-  function sugerida(valor) {   // nota ainda sem boleto, com o mesmo valor
-    var usadas = (itens || []).map(function (x) { return x.nota_id; });
-    var c = (P.S.receitas || []).filter(function (n) { return !n.recebido && usadas.indexOf(n.id) < 0 && Math.abs((Number(n.valor_bruto) || Number(n.valor) || 0) - valor) < 0.01; });
+  function numN(x) { var d = dig(x); return d ? String(Number(d)) : ""; }
+  function sugerida(valor, notaNum) {   // nota ainda sem boleto: pelo nº da nota citado no boleto, senão pelo mesmo valor
+    var usadas = (itens || []).map(function (x) { return x.nota_id; }), rs = P.S.receitas || [];
+    if (notaNum) {
+      var p = rs.filter(function (n) { return !n.recebido && usadas.indexOf(n.id) < 0 && numN(n.numero_nota) === notaNum && (!valor || Math.abs((Number(n.valor_bruto) || Number(n.valor) || 0) - valor) < 0.01); });
+      if (p.length === 1) return p[0].id;
+    }
+    var c = rs.filter(function (n) { return !n.recebido && usadas.indexOf(n.id) < 0 && Math.abs((Number(n.valor_bruto) || Number(n.valor) || 0) - valor) < 0.01; });
     return c.length === 1 ? c[0].id : "";
   }
 
@@ -135,7 +143,7 @@
           '<label>Valor (R$)<input class="bl-val" inputmode="decimal" value="' + (r.valor ? String(r.valor).replace(".", ",") : "") + '"></label>' +
           '<label>Nº do documento<input class="bl-doc" value="' + esc(r.doc || "") + '" style="width:90px"></label></div>' +
           '<label>Pagador<input class="bl-pag" value="' + esc(r.pagador || "") + '"></label>' +
-          '<label>Nota de serviço ligada<select class="bl-nota">' + notasOpcoes(sugerida(r.valor), r.valor) + "</select></label>" +
+          '<label>Nota de serviço ligada<select class="bl-nota">' + notasOpcoes(sugerida(r.valor, r.notaNum), r.valor) + "</select></label>" +
           '<label class="marca-linha"><input type="checkbox" class="bl-ok"' + (dup || r.erro ? "" : " checked") + "> Guardar este boleto</label></div>";
       }).join("") + '<div class="acoes"><button class="prim" id="bl-ok">💾 Guardar</button></div>';
     var j = A.janela(h, { titulo: "🏦 Boletos lidos (" + lidos.length + ")", larga: true }), el = j.el;
@@ -195,6 +203,17 @@
       if (!marcar) return null;
       return P.q(P.sb.from("receitas").update({ recebido: true, recebido_em: hoje() }).eq("id", n.id).select().single()).then(function (x) { P.trocar(P.S.receitas, x); });
     }).then(function () { A.avisar("✅ Boleto pago: " + din(b.valor), "ok"); depois(); }).catch(P.falhou);
+  }
+  // nota(s) recebida(s) (ex.: pelo extrato): baixa os boletos em aberto ligados a elas; devolve quantos baixou
+  function baixaPorNota(ctx, ids, data) {
+    P = ctx;
+    var fazer = function () {
+      var bs = (itens || []).filter(function (b) { return !b.pago && b.nota_id && ids.indexOf(b.nota_id) >= 0; });
+      if (!bs.length) return Promise.resolve(0);
+      bs.forEach(function (b) { b.pago = true; b.pago_em = data || hoje(); b.obs = (b.obs ? b.obs + " · " : "") + "baixa junto com a nota"; });
+      return gravar().then(function () { return bs.length; });
+    };
+    return new Promise(function (ok) { if (itens === null) carregar(ok); else ok(); }).then(fazer);
   }
   function abrirArquivo(cam) {
     var w = window.open("", "_blank");
@@ -259,5 +278,5 @@
     if (itens === null) carregar(mostrar); else mostrar();
   }
 
-  window.AGE_BOLETOS = { ver: ver, importar: importar, aviso: aviso, contar: contar, reconhece: reconhece, lerTexto: lerTexto, decodificar: decodificar, carregar: function (ctx, depois) { P = ctx; if (itens === null) carregar(depois || function () {}); else if (depois) depois(); } };
+  window.AGE_BOLETOS = { baixaPorNota: baixaPorNota, ver: ver, importar: importar, aviso: aviso, contar: contar, reconhece: reconhece, lerTexto: lerTexto, decodificar: decodificar, carregar: function (ctx, depois) { P = ctx; if (itens === null) carregar(depois || function () {}); else if (depois) depois(); } };
 })();
