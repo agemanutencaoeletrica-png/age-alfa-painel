@@ -260,13 +260,21 @@
       '<div id="busca-res" class="peq mudo" style="margin-top:4px"></div></div>';
   }
 
+  // resumo no topo: quantos serviços abertos há para ele (executar x orçamento/visita)
+  function htmlResumoAbertos() {
+    var t = D.servicos.length; if (!t) return "";
+    var orc = D.servicos.filter(function (x) { return !x.prefeitura && etapaDe(x) === "orcamento"; }).length, exe = t - orc;
+    var lojas = {}; D.servicos.forEach(function (x) { lojas[chaveLoja(x)] = 1; });
+    return '<div class="aviso estado" style="margin-top:10px"><b>📋 ' + t + " serviço" + (t > 1 ? "s" : "") + " em aberto</b> · 🔧 <b>" + exe + "</b> para executar" +
+      (orc ? " · 📐 <b>" + orc + "</b> para orçar (visita)" : "") + " · 🏪 " + Object.keys(lojas).length + (Object.keys(lojas).length > 1 ? " locais" : " local") + "</div>";
+  }
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
     var h = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Olá, ' + esc(f.nome.split(" ")[0]) + '</div>' +
       '<div class="sub">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b> · " : "") + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
-    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlBusca() + avisoFeriado();
+    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlBusca() + avisoFeriado();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';
     if (D.cnh_vencida) h += '<div class="aviso erro">🚗 Sua CNH está vencida: o veículo da empresa fica bloqueado até a renovação. Avise o responsável.</div>';
     h += '<div class="botoes-ponto">' +
