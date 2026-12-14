@@ -833,6 +833,7 @@
         '<div class="ladrilho"><div class="r">Orçamentos</div><div class="v">' + aguard.length + '</div><div class="d">' +
         A.dinheiro(aguard.reduce(function (t, o) { return t + Number(o.total); }, 0)) + " aguardando cliente</div></div>" +
         (reprov ? '<a class="ladrilho" href="#servicos" id="h-reprov" style="text-decoration:none;color:inherit;border:2px solid var(--critico)"><div class="r">🚨 Reprovados / reclamações</div><div class="v">' + reprov + '</div><div class="d">voltar e refazer</div></a>' : "") +
+        tilesChamados() +
         (visitasOrc ? '<a class="ladrilho" href="#servicos" id="h-visitas-orc" style="text-decoration:none;color:inherit"><div class="r">🧾 Visitas de orçamento</div><div class="v">' + visitasOrc + '</div><div class="d">aguardando aprovação</div></a>' : "") + "</div>";
       var daEquipe = S.serv.filter(function (s) { return s.criado_pelo_funcionario && new Date(s.criado_em) >= ini; });
       if (daEquipe.length) h += '<div class="aviso">🆕 A equipe cadastrou ' + (daEquipe.length === 1 ? "1 serviço" : daEquipe.length + " serviços") +
@@ -866,6 +867,7 @@
       if (window.AGE_BH) window.AGE_BH.aviso($("#bh-aviso", c), P);
       if (window.AGE_BOLETOS) window.AGE_BOLETOS.aviso($("#bl-aviso", c), P);
       if (window.AGE_PASTA) window.AGE_PASTA.auto(P, $("#pf-aviso", c));
+      ligarContagemChamados(c);
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });
@@ -903,9 +905,29 @@
     if (!S.semEtapa) dados.etapa = "servico";
     return q(sb.from("servicos").update(dados).eq("id", sid).select().single()).then(function (n) { trocar(S.serv, n); A.avisar("✅ Orçamento aprovado: agora é serviço a executar" + (n.funcionario_id ? " (" + nomeFunc(n.funcionario_id) + ")" : " — escolha o funcionário"), "ok"); return n; });
   }
+  // 📋 quantos chamados do BH (serviços com nº de chamado) estão abertos e quantos já foram concluídos
+  function contagemChamados() {
+    var r = { aberto: 0, andamento: 0, aguardando: 0, concluido: 0, cancelado: 0 };
+    S.serv.forEach(function (x) {
+      var o = porId(S.obras, x.obra_id); if (!o || !o.chamado) return;
+      if (x.status === "aberto") r.aberto++; else if (x.status === "em_andamento") r.andamento++; else if (x.status === "aguardando") r.aguardando++;
+      else if (x.status === "concluido") r.concluido++; else if (x.status === "cancelado") r.cancelado++;
+    });
+    r.abertos = r.aberto + r.andamento + r.aguardando;
+    return r;
+  }
+  function tilesChamados() {
+    var n = contagemChamados();
+    return '<a class="ladrilho" href="#servicos" data-cc="ativos" style="text-decoration:none;color:inherit;border-left:4px solid var(--atencao)"><div class="r">📋 Chamados abertos</div><div class="v">' + n.abertos + '</div><div class="d">' +
+      n.aberto + " novos · " + n.andamento + " em andamento" + (n.aguardando ? " · " + n.aguardando + " aguardando aprovação" : "") + '</div></a>' +
+      '<a class="ladrilho" href="#servicos" data-cc="concluido" style="text-decoration:none;color:inherit;border-left:4px solid var(--bom)"><div class="r">✅ Chamados concluídos</div><div class="v">' + n.concluido + '</div><div class="d">' + (n.cancelado ? n.cancelado + " cancelados (não contam)" : "no histórico") + "</div></a>";
+  }
+  function htmlContagemChamados() { return '<div class="ladrilhos" style="margin:0 0 12px">' + tilesChamados() + "</div>"; }
+  function ligarContagemChamados(c) { $$("[data-cc]", c).forEach(function (a) { a.onclick = function () { filtroServ.st = a.dataset.cc; }; }); }
   function verServicos(c) {
     var F = filtroServ;
     var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button class="prim" id="b-entrada">📥 Entrada de arquivos</button> <button id="b-contador">📤 Contador</button> <button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
+      htmlContagemChamados() +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
@@ -917,6 +939,7 @@
       (S.pref.length ? '<p class="mudo peq" style="margin:-4px 0 10px">Aqui ficam os clientes particulares e as lojas. As OS da prefeitura ficam na aba <a href="#prefeitura">🏛️ Prefeitura</a>.</p>' : "") +
       '<div id="lista-serv"></div>';
     c.innerHTML = h;
+    ligarContagemChamados(c);
     $("#fs-cat").value = F.cat; $("#fs-st").value = F.st; $("#fs-func").value = F.func; $("#fs-busca").value = F.busca; $("#fs-ordem").value = F.ordem || "recentes";
     ["#fs-cat", "#fs-st", "#fs-func", "#fs-ordem"].forEach(function (s) { $(s).onchange = function () { lerFiltro(); listar(); }; });
     $("#fs-busca").oninput = function () { lerFiltro(); listar(); };

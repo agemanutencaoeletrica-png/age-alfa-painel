@@ -225,6 +225,14 @@
       '<div id="busca-res" class="peq mudo" style="margin-top:4px"></div></div>';
   }
 
+  // resumo no topo: quantos serviços abertos há para ele (executar x orçamento/visita)
+  function htmlResumoAbertos() {
+    var t = D.servicos.length; if (!t) return "";
+    var orc = D.servicos.filter(function (x) { return !x.prefeitura && etapaDe(x) === "orcamento"; }).length, exe = t - orc;
+    var lojas = {}; D.servicos.forEach(function (x) { lojas[chaveLoja(x)] = 1; });
+    return '<div class="aviso estado" style="margin-top:10px"><b>📋 ' + t + " serviço" + (t > 1 ? "s" : "") + " em aberto</b> · 🔧 <b>" + exe + "</b> para executar" +
+      (orc ? " · 📐 <b>" + orc + "</b> para orçar (visita)" : "") + " · 🏪 " + Object.keys(lojas).length + (Object.keys(lojas).length > 1 ? " locais" : " local") + "</div>";
+  }
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
@@ -256,7 +264,7 @@
         }).join("") + "</div>";
     });
 
-    h += htmlBusca();
+    h += htmlResumoAbertos() + htmlBusca();
     // OS da prefeitura numa área separada dos serviços particulares
     var dePref = D.servicos.filter(function (s) { return s.prefeitura; }), particulares = D.servicos.filter(function (s) { return !s.prefeitura; });
     if (dePref.length) {
