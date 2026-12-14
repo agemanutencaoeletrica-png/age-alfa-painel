@@ -1469,6 +1469,13 @@
         return ex;
       });
     },
+    // 📥 Ler arquivo: é uma NFS-e (DANFSe, XML ABRASF ou "nota fiscal de serviço") com o CNPJ da AGE? Só então a entrada única manda para cá
+    reconheceNota: function (t) {
+      t = String(t || ""); var meu = dig((A.CFG.EMPRESA || {}).documento);
+      var nf = /DANFSe|documento\s+auxiliar\s+da\s+nfs-?e|<\s*(?:\w+:)?(?:CompNfse|Nfse|InfNfse)\b/i.test(t) || (/nota\s+fiscal\s+(eletr[oô]nica\s+)?de\s+servi[cç]os?/i.test(t) && /prestador/i.test(t));
+      return !!(nf && meu.length >= 11 && t.replace(/\D/g, "").indexOf(meu) >= 0);
+    },
+    lerArquivos: function (ctx, fs, depois) { P = ctx; depois = depois || function () {}; if (fs.length > 1) lote(fs, depois); else receber(fs[0], depois); },
     baixaPelasEntradas: function (ctx, f, depois) { P = ctx; loteDepositos([f], depois); },
     datalist: function (ctx, id) { P = ctx; return datalist(id); }, aReceber: function (S) { return (S.receitas || []).filter(function (n) { return !n.recebido; }); } };
 })();

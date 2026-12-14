@@ -370,7 +370,25 @@
       });
     });
   }
+  // arquivo sem extensão ou com tipo vazio (ex.: baixado do WhatsApp como "167 - EMPRESA S.A"): descobre pelo começo do conteúdo e devolve o File com nome/tipo certos
+  function tipoReal(f) {
+    if (!f || !f.slice) return Promise.resolve(f);
+    var nome = f.name || "", ok = /\.(pdf|jpe?g|png|webp|heic|xml|txt|csv|xlsx|xls|docx?)$/i.test(nome) && f.type;
+    if (ok) return Promise.resolve(f);
+    return f.slice(0, 8).arrayBuffer().then(function (ab) {
+      var b = new Uint8Array(ab), h = String.fromCharCode.apply(null, Array.prototype.slice.call(b, 0, 5));
+      var tipo = "", ext = "";
+      if (h === "%PDF-") { tipo = "application/pdf"; ext = ".pdf"; }
+      else if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) { tipo = "image/jpeg"; ext = ".jpg"; }
+      else if (b[0] === 0x89 && h.slice(1, 4) === "PNG") { tipo = "image/png"; ext = ".png"; }
+      else if (h.slice(0, 4) === "RIFF") { tipo = "image/webp"; ext = ".webp"; }
+      else if (/^<\?xml|^<\w/.test(h)) { tipo = "text/xml"; ext = ".xml"; }
+      if (!tipo) return f;
+      return new File([f], (/\.[A-Za-z0-9]{1,5}$/.test(nome) && /\.(pdf|jpe?g|png|webp|xml)$/i.test(nome) ? nome.replace(/\.[A-Za-z0-9]+$/, "") : nome) + ext, { type: tipo });
+    }, function () { return f; });
+  }
   function textoDoArquivo(f, op) {
+    if (!(/pdf|image\//.test(f.type) || /\.(pdf|jpe?g|png|webp|heic|xml|txt|csv)$/i.test(f.name || ""))) return tipoReal(f).then(function (g) { return textoDoArquivo(g, op); });
     if (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || "")) return lerPdf(f);
     if (/^image\//.test(f.type)) return ocr(f, op).then(function (o) { return { texto: o.texto, imagem: f, giro: o.giro }; });
     return f.text().then(function (t) { return { texto: t, xml: /xml/i.test(f.type) || /\.xml$/i.test(f.name || "") || /<infNFe/i.test(t) }; });
@@ -1142,6 +1160,6 @@
     }).catch(function (e) { $("#ex-st", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
   }
 
-  window.AGE_PAG = { ver: ver, receber: receber, lerPix: lerPix, lerArquivo: textoDoArquivo, extrato: extrato, importarExtrato: importarExtrato, escolherExtrato: escolherExtrato,
+  window.AGE_PAG = { ver: ver, receber: receber, lerPix: lerPix, lerArquivo: textoDoArquivo, tipoReal: tipoReal, extrato: extrato, importarExtrato: importarExtrato, escolherExtrato: escolherExtrato,
     carregarPdfjs: function () { return carregarScript(PDFJS + "pdf.min.js", function () { return !!window.pdfjsLib; }).then(function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js"; }); } };
 })();

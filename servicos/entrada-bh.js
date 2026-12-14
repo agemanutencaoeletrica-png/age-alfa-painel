@@ -24,6 +24,8 @@
   }
   // além do que o BH manda: acordos de dívida, guias de imposto, contas/faturas/boletos, documentos da firma e comprovantes de Pix
   function porTextoGeral(t) {
+    // nota fiscal de serviço que a AGE emitiu (NFS-e com o CNPJ dela) → 🧾 Faturamento
+    if (window.AGE_FAT && window.AGE_FAT.reconheceNota && window.AGE_FAT.reconheceNota(t)) return "nota";
     var d = porTexto(t), I = window.AGE_IMP;
     // boleto que a AGE emitiu (o CNPJ dela aparece) é 🏦 Boletos; boleto de outra empresa (conta a pagar) é 🏠 Contas de casa
     if (d === "boletos") { var cn = String((A.CFG.EMPRESA || {}).documento || "").replace(/\D/g, ""); if (cn && t.replace(/\D/g, "").indexOf(cn) < 0 && window.AGE_CASA && window.AGE_CASA.reconhece && window.AGE_CASA.reconhece(t)) return "contas"; }
@@ -62,7 +64,12 @@
   }
   window.AGE_BH_TEXTO = textoDe;
   // devolve { f, dest, texto, nome }
-  function classificar(f) {
+  function classificar(f0) {
+    // arquivo sem extensão (ex.: "167 - EMPRESA S.A" baixado do WhatsApp): reconhece PDF/foto pelo conteúdo
+    var pt = window.AGE_PAG && window.AGE_PAG.tipoReal ? window.AGE_PAG.tipoReal(f0) : Promise.resolve(f0);
+    return pt.then(function (f) { return classificar2(f); });
+  }
+  function classificar2(f) {
     var e = ext(f), r = { f: f, nome: f.name || "arquivo", dest: "", texto: "" };
     if (e === "xlsx" || e === "xls") {
       if (!window.AGE_FER) return Promise.resolve(r);
@@ -85,12 +92,13 @@
   function arq(r) { return r.f || new File([r.texto || ""], "texto colado.txt", { type: "text/plain" }); }
   var ROT = { chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"], boletos: ["🏦", "Boletos", "guardar e avisar do vencimento"],
     acordo: ["🤝", "Acordo de dívida", "Contas de casa (da firma: Impostos e dívidas)"], impostos: ["🧾", "Guia de imposto", "Impostos e dívidas"], contas: ["🏠", "Conta / fatura / boleto", "Contas de casa"],
-    firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"],
+    nota: ["🧾", "Nota fiscal de serviço (emitida pela AGE)", "Faturamento: lançar a nota e o recebimento"],
+        firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"],
     feriados: ["📅", "Feriados e horários", "aviso para você e a equipe"], lojas: ["🏪", "Lojas", "dados atualizados das lojas"], "": ["❓", "Não reconheci", ""] };
 
   function abrir(ctx) {
     P = ctx;
-    var j = A.janela('<p class="peq mudo" style="margin-top:0">Jogue aqui <b>qualquer arquivo ou texto</b> que o BH mandar (PDF, planilha, Word, print, e-mail colado). O app reconhece e manda para o lugar certo: <b>chamados, feriados, lojas, pagamentos, pedidos de nota, contas e faturas (luz, telefone, boletos), acordos de dívida, guias de imposto e documentos da firma (CNPJ, banco, CNH, certidões)</b>. Você confere em cada tela antes de salvar.</p>' +
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">Jogue aqui <b>qualquer arquivo ou texto</b> que o BH mandar (PDF, planilha, Word, print, e-mail colado). O app reconhece e manda para o lugar certo: <b>chamados, feriados, lojas, pagamentos, pedidos de nota, contas e faturas (luz, telefone, boletos), acordos de dívida, guias de imposto e documentos da firma (CNPJ, banco, CNH, certidões) e notas fiscais de serviço que a AGE emitiu</b>. Você confere em cada tela antes de salvar.</p>' +
       '<div id="en-zona" style="border:2px dashed var(--borda,#999);border-radius:10px;padding:18px;text-align:center;margin-bottom:8px">📥 Arraste os arquivos para cá ou <button class="prim" id="en-esc">escolher arquivos</button>' +
       '<input id="en-arq" type="file" multiple accept=".pdf,.xlsx,.xls,.doc,.docx,.csv,.txt,.jpg,.jpeg,.png,.webp,.heic" style="display:none"></div>' +
       '<label for="en-txt">…ou cole o texto aqui</label><textarea id="en-txt" rows="3" placeholder="Cole aqui (Ctrl+V)"></textarea>' +
@@ -143,6 +151,7 @@
         }
         else if (k === "impostos") window.AGE_IMP.abrirGuias(P, g.map(arq));
         else if (k === "contas") window.AGE_CASA.lerArquivos(P, g.map(arq));
+        else if (k === "nota") window.AGE_FAT.lerArquivos(P, g.map(arq), function () { if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
         else if (k === "firma") window.AGE_LERDOC.janelaDados(g.map(arq), P);
         else if (k === "pagamento") { location.hash = "#pagamentos"; window.AGE_PAG.receber({ arquivos: g.map(arq) }, P); }
         else if (k === "lojas") { window.AGE_BH_HOOKS.lojas(g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " arquivo(s) de lojas: importe um de cada vez.", "erro"); }
