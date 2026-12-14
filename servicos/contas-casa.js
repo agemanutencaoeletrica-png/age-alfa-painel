@@ -218,10 +218,25 @@
     if (d <= (Number(x.avisar_dias) || 3)) return { k: "breve", txt: "⏰ vence " + (d === 1 ? "amanhã" : "em " + d + " dias"), cor: "#c58a00" };
     return { k: "ok", txt: "vence em " + d + " dias", cor: "#5b6472" };
   }
+  // "dia 13 (sex, 13/12/2026)": o dia do mês em destaque e o dia da semana
+  function diaVenc(iso) {
+    var d = new Date(iso + "T12:00:00"), sem = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()];
+    return "dia " + Number(String(iso).slice(8, 10)) + " (" + sem + ", " + dataBr(iso) + ")";
+  }
+  // calendário do mês: as faturas agrupadas pelo dia de vencimento (do 1º ao último dia)
+  function htmlCalendario(L) {
+    if (!L.length) return "";
+    var por = {}; L.forEach(function (x) { (por[x.vencimento] = por[x.vencimento] || []).push(x); });
+    return '<details class="cartao" open><summary><b>📅 Dias de vencimento do mês</b> <span class="peq mudo">· ' + L.length + " conta(s)</span></summary>" + Object.keys(por).sort().map(function (v) {
+      var s0 = por[v][0], hojeV = v === hoje(), atr = v < hoje() && por[v].some(function (x) { return !x.pago_em; });
+      return '<div class="linha" style="gap:8px;margin-top:6px;align-items:flex-start"><div style="min-width:84px"><b style="font-size:1.15em;' + (atr || hojeV ? "color:#c0392b" : "") + '">dia ' + Number(v.slice(8, 10)) + '</b><div class="peq mudo">' + esc(diaVenc(v).replace(/^dia \d+ \(/, "").replace(/\)$/, "")) + "</div></div><div style=\"flex:1\">" +
+        por[v].map(function (x) { return '<div class="peq">' + (x.pago_em ? "✔ " : "") + esc(x.nome) + (x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "") + " — <b>" + din(x.valor) + "</b> · " + esc(PESSOAS[x.pessoa || "eu"]) + (x.pago_em ? "" : ' <span style="color:' + situacao(x).cor + '">' + esc(situacao(x).txt) + "</span>") + "</div>"; }).join("") + "</div></div>";
+    }).join("") + "</details>";
+  }
   function cartao(x) {
     var s = situacao(x), p = x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "";
     return '<div class="cartao" style="border-left:4px solid ' + s.cor + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(x.nome) + esc(p) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
-      '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>" + esc(PESSOAS[x.pessoa || "eu"]) + "</b> · vence " + esc(dataBr(x.vencimento)) + '</span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
+      '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>" + esc(PESSOAS[x.pessoa || "eu"]) + "</b> · <b>📅 vence " + esc(diaVenc(x.vencimento)) + '</b></span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
       '<div style="text-align:right"><b>' + din(x.pago_em && x.valor_pago !== null && x.valor_pago !== undefined ? x.valor_pago : x.valor) + "</b></div></div>" +
       '<div class="acoes">' + (x.pago_em ? '<button class="peq" data-des="' + esc(x.id) + '">↩ Desfazer pagamento</button>' : '<button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button>') + '<button class="peq" data-ed="' + esc(x.id) + '">Editar</button><button class="peq perigo" data-ap="' + esc(x.id) + '">Apagar</button></div></div>';
   }
@@ -302,7 +317,7 @@
       '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cc-mes" value="' + esc(mes) + '"></label><label style="width:190px">Tipo de conta<select id="cc-cat"><option value="">Todas</option>' + catsTodas().map(function (k) { return '<option' + (k === catFiltro ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="cartao"><b>' + esc(mesBr(mes)) + '</b><div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:6px">' + kpi("Total do mês", din(total)) + kpi("Já pago", din(pago), "#1b7f3b") + kpi("A pagar", din(aPagar), aPagar > 0 ? "#b7791f" : "") + kpi("Atrasadas (todas)", din(atrasT), atrasT > 0 ? "#c0392b" : "") + "</div>" +
       (Object.keys(porCat).length > 1 ? '<div class="peq mudo" style="margin-top:6px">' + Object.keys(porCat).map(function (k) { return esc(k) + ": <b>" + din(porCat[k]) + "</b>"; }).join(" · ") + "</div>" : "") + "</div>" +
-      tabelaPessoas() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
+      htmlCalendario(L) + tabelaPessoas() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
       (L.length ? L.map(cartao).join("") : '<div class="cartao vazio">' + (contas.length ? "Nada com esse filtro." : "Nenhuma conta neste mês. Toque em + Lançar conta.") + "</div>") +
       '<details class="cartao" id="cc-bal"><summary><b>📊 Balanço por mês</b> <span class="peq mudo">· tudo que será pago, o que já foi pago e o total por pessoa</span></summary><div id="cc-bal-corpo"></div></details>' +
       (modelos.length ? '<details class="cartao"><summary><b>🔁 Contas fixas (' + modelos.filter(function (m) { return m.ativo; }).length + ' ativas)</b></summary>' + modelos.map(function (m) {
