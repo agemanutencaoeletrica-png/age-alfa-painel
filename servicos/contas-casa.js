@@ -297,7 +297,21 @@
     return '<div class="cartao"><b>Por pessoa — ' + esc(mesBr(mes)) + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:4px"><thead><tr>' + ["", "Total do mês", "Já pago", "A pagar", "Atrasadas"].map(function (h, i) { return '<th class="peq mudo" style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px">' + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
       linhas.map(function (l) { return "<tr>" + [esc(l.nome), din(l.tot), din(l.pago), din(l.aPagar), din(l.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:1px solid var(--borda,#e3e3e3)">' + v + "</td>"; }).join("") + "</tr>"; }).join("") +
       "<tr>" + ["<b>Tudo</b>", din(T.tot), din(T.pago), din(T.aPagar), din(T.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:2px solid var(--borda,#999)"><b>' + v + "</b></td>"; }).join("") + "</tr></tbody></table></div>" +
-      '<p class="peq mudo" style="margin:4px 0 0">“Atrasadas” são as de todos os meses que ainda não foram pagas.</p></div>';
+      '<p class="peq mudo" style="margin:4px 0 0">“Atrasadas” são as de todos os meses que ainda não foram pagas.</p><div class="acoes"><button class="peq" id="cc-res-cp">📋 Copiar resumo por pessoa</button><button class="peq" id="cc-res-sh">📤 Compartilhar</button></div></div>';
+  }
+  // texto pronto: por pessoa, o que falta pagar no mês (com dia, valor e situação) + atrasadas de meses anteriores
+  function resumoMes() {
+    var emo = { eu: "👤", elaine: "👩", casa: "🏠" }, linhas = ["🏠 Contas de " + mesBr(mes)], tudo = 0;
+    PES_ORDEM.forEach(function (k) {
+      var l = contas.filter(function (x) { return (x.pessoa || "eu") === k; }), ab = l.filter(function (x) { return !x.pago_em; }), at2 = atrasadas.filter(function (x) { return (x.pessoa || "eu") === k && String(x.vencimento).slice(0, 7) !== mes; });
+      if (!l.length && !at2.length) return;
+      var ap = soma(ab, "valor"), ta = soma(at2, "valor"); tudo += ap + ta;
+      linhas.push("", emo[k] + " " + PESSOAS[k] + " — a pagar " + din(ap + ta) + " (total do mês " + din(soma(l, "valor")) + ", já pago " + din(soma(l.filter(function (x) { return x.pago_em; }), "pago")) + ")");
+      at2.concat(ab).sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; }).forEach(function (x) { linhas.push("• dia " + dataBr(x.vencimento).slice(0, 5) + " " + x.nome + (x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "") + " — " + din(x.valor) + " — " + situacao(x).txt.replace(/^[^\wÀ-ú]+/, "")); });
+    });
+    if (linhas.length === 1) return "";
+    linhas.push("", "Total a pagar: " + din(r2(tudo)));
+    return linhas.join("\n");
   }
   function soma(l, k) { return r2(l.reduce(function (s0, x) { return s0 + (k === "pago" ? (Number(x.valor_pago) || Number(x.valor) || 0) : (Number(x.valor) || 0)); }, 0)); }
   // 📊 balanço dos 12 meses do ano: o que será pago, o que já foi pago, o que falta e o total de cada pessoa
@@ -309,18 +323,18 @@
       var L = r.data || [], h = hoje(), meses = [];
       for (var m = 1; m <= 12; m++) {
         var pre = ano + "-" + ("0" + m).slice(-2), l = L.filter(function (x) { return String(x.vencimento).slice(0, 7) === pre; }), np = l.filter(function (x) { return !x.pago_em; });
-        meses.push({ pre: pre, n: l.length, tot: soma(l, "valor"), pago: soma(l.filter(function (x) { return x.pago_em; }), "pago"), aPagar: soma(np, "valor"), atr: soma(np.filter(function (x) { return x.vencimento < h; }), "valor"), pes: PES_ORDEM.map(function (k) { return soma(l.filter(function (x) { return (x.pessoa || "eu") === k; }), "valor"); }) });
+        meses.push({ pre: pre, n: l.length, tot: soma(l, "valor"), pago: soma(l.filter(function (x) { return x.pago_em; }), "pago"), aPagar: soma(np, "valor"), atr: soma(np.filter(function (x) { return x.vencimento < h; }), "valor"), pes: PES_ORDEM.map(function (k) { return soma(l.filter(function (x) { return (x.pessoa || "eu") === k; }), "valor"); }), ap: PES_ORDEM.map(function (k) { return soma(np.filter(function (x) { return (x.pessoa || "eu") === k; }), "valor"); }) });
       }
-      var T = meses.reduce(function (t, o) { return { n: t.n + o.n, tot: t.tot + o.tot, pago: t.pago + o.pago, aPagar: t.aPagar + o.aPagar, atr: t.atr + o.atr, pes: t.pes.map(function (v, i) { return v + o.pes[i]; }) }; }, { n: 0, tot: 0, pago: 0, aPagar: 0, atr: 0, pes: [0, 0, 0] });
-      var cab = ["Mês", "Contas", "Total", "Já pago", "A pagar", "Atrasadas"].concat(PES_ORDEM.map(function (k) { return PESSOAS[k]; }));
-      function linhaH(nome, o, forte) { var cel = [nome, o.n, din(o.tot), din(o.pago), din(o.aPagar), din(o.atr)].concat(o.pes.map(din)); return "<tr>" + cel.map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ";padding:3px 6px;border-top:" + (forte ? "2px solid var(--borda,#999)" : "1px solid var(--borda,#e3e3e3)") + '">' + (forte ? "<b>" + v + "</b>" : v) + "</td>"; }).join("") + "</tr>"; }
+      var T = meses.reduce(function (t, o) { return { n: t.n + o.n, tot: t.tot + o.tot, pago: t.pago + o.pago, aPagar: t.aPagar + o.aPagar, atr: t.atr + o.atr, pes: t.pes.map(function (v, i) { return v + o.pes[i]; }), ap: t.ap.map(function (v, i) { return v + o.ap[i]; }) }; }, { n: 0, tot: 0, pago: 0, aPagar: 0, atr: 0, pes: [0, 0, 0], ap: [0, 0, 0] });
+      var cab = ["Mês", "Contas", "Total", "Já pago", "A pagar", "Atrasadas"].concat(PES_ORDEM.map(function (k) { return PESSOAS[k]; }), PES_ORDEM.map(function (k) { return "A pagar: " + PESSOAS[k]; }));
+      function linhaH(nome, o, forte) { var cel = [nome, o.n, din(o.tot), din(o.pago), din(o.aPagar), din(o.atr)].concat(o.pes.map(din), o.ap.map(din)); return "<tr>" + cel.map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ";padding:3px 6px;border-top:" + (forte ? "2px solid var(--borda,#999)" : "1px solid var(--borda,#e3e3e3)") + '">' + (forte ? "<b>" + v + "</b>" : v) + "</td>"; }).join("") + "</tr>"; }
       el.innerHTML = '<div class="linha" style="gap:8px;align-items:flex-end;margin-top:6px"><label style="width:120px">Ano<input type="number" id="bl-ano" min="2000" max="2100" value="' + ano + '"></label><button class="peq" id="bl-csv">⬇ Planilha (CSV)</button></div>' +
         '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:6px"><thead><tr>' + cab.map(function (t, i) { return '<th class="peq mudo" style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px">' + esc(t) + "</th>"; }).join("") + "</tr></thead><tbody>" +
         meses.map(function (o) { return linhaH(esc(mesBr(o.pre).replace(/ de \d+$/, "")), o, false); }).join("") + linhaH("Ano " + ano, T, true) + "</tbody></table></div>" +
-        '<p class="peq mudo" style="margin:4px 0 0">Total = o que está lançado no mês. Já pago = valor realmente pago. A pagar = ainda não pago (inclui as atrasadas). As colunas por pessoa somam o total.</p>';
+        '<p class="peq mudo" style="margin:4px 0 0">Total = o que está lançado no mês. Já pago = valor realmente pago. A pagar = ainda não pago (inclui as atrasadas). As colunas por pessoa somam o total; “A pagar” por pessoa é o que ainda falta pagar de cada um em cada mês.</p>';
       $("#bl-ano", el).onchange = function () { var a = parseInt(this.value, 10); if (a > 1999) { anoBal = a; balanco(c); } };
       $("#bl-csv", el).onclick = function () {
-        var linhasCsv = [cab.join(";")].concat(meses.map(function (o) { return [o.pre, o.n, f2(o.tot), f2(o.pago), f2(o.aPagar), f2(o.atr)].concat(o.pes.map(f2)).join(";"); }), [["Ano " + ano, T.n, f2(T.tot), f2(T.pago), f2(T.aPagar), f2(T.atr)].concat(T.pes.map(f2)).join(";")]);
+        var linhasCsv = [cab.join(";")].concat(meses.map(function (o) { return [o.pre, o.n, f2(o.tot), f2(o.pago), f2(o.aPagar), f2(o.atr)].concat(o.pes.map(f2), o.ap.map(f2)).join(";"); }), [["Ano " + ano, T.n, f2(T.tot), f2(T.pago), f2(T.aPagar), f2(T.atr)].concat(T.pes.map(f2), T.ap.map(f2)).join(";")]);
         var blob = new Blob(["\ufeff" + linhasCsv.join("\n")], { type: "text/csv;charset=utf-8" });
         if (P.baixar) P.baixar(blob, "balanco-contas-" + ano + ".csv"); else { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "balanco-contas-" + ano + ".csv"; document.body.appendChild(a); a.click(); a.remove(); }
       };
@@ -371,6 +385,10 @@
       }).join("") + "</details>" : "");
     $("#cc-nova", c).onclick = function () { lancar(null, c); };
     $("#cc-ler", c).onclick = function () { lerContas(c); };
+    if ($("#cc-res-cp", c)) {
+      $("#cc-res-cp", c).onclick = function () { var t = resumoMes(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar("Resumo copiado", "ok"); }, function () { window.prompt("Copie:", t); }); else window.prompt("Copie:", t); };
+      $("#cc-res-sh", c).onclick = function () { var t = resumoMes(); if (navigator.share) navigator.share({ text: t }).catch(function () { /* cancelou */ }); else A.abrirZap("https://wa.me/?text=" + encodeURIComponent(t)); };
+    }
     $("#cc-regras", c).onclick = function () { regrasModal(c); };
     $$("[data-pes]", c).forEach(function (b) { b.onclick = function () { pesFiltro = b.dataset.pes; desenhar(c); }; });
     $("#cc-bal", c).ontoggle = function () { if (this.open) balanco(c); };
@@ -462,5 +480,5 @@
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
     else { pend = fs; location.hash = "#casa"; }
   }
-  window.AGE_CASA = { reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta };
+  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta };
 })();
