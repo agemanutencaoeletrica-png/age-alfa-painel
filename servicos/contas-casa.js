@@ -324,19 +324,97 @@
     return r;
   }
   function textoDe(f) { return window.AGE_PAG && window.AGE_PAG.lerArquivo ? window.AGE_PAG.lerArquivo(f).then(function (r) { return r.texto || ""; }) : Promise.reject(new Error("O leitor de documentos não carregou. Atualize a página (Ctrl+F5).")); }
+  // ---------- comprovante de PAGAMENTO (Pix/transferência de quem pagou uma conta da casa): dá baixa na conta em aberto ----------
+  var RE_COMPROVANTE = /comprovante\s+de\s+(?:pagamento|transfer[eê]ncia|pix)/i;
+  function lerComprovante(txt) {
+    var t = String(txt || "").replace(/\r/g, "");
+    if (!RE_COMPROVANTE.test(t) || !/\bpix\b|transfer[eê]ncia|pagamento/i.test(t)) return null;
+    var ls = t.split("\n").map(function (x) { return x.trim(); }).filter(Boolean), r = { favorecido: "", pagador: "" };
+    var px = window.AGE_PAG && window.AGE_PAG.lerPix ? window.AGE_PAG.lerPix(t) : {};
+    var tot = /total\s*:?\s*R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t);
+    r.valor = tot ? A.lerNumero(tot[1]) : Number(px.valor) || 0; r.data = px.data || ""; r.hora = px.hora || ""; r.id = px.id || "";
+    for (var i = 0; i < ls.length - 1; i++) {
+      if (!r.pagador && /^de$/i.test(ls[i])) r.pagador = ls[i + 1];
+      if (!r.favorecido && /^para$/i.test(ls[i])) r.favorecido = ls[i + 1];
+    }
+    if (!r.favorecido) { var mf = /(?:favorecido|recebedor|benefici[aá]rio|destinat[aá]rio)\s*:?\s*\n?\s*([^\n]{3,80})/i.exec(t); if (mf) r.favorecido = mf[1].trim(); }
+    r.firma = ehDaFirma(t);
+    return r.valor > 0 ? r : null;
+  }
+  // o recebedor é uma empresa de conta (luz, água, gás, telefone...)? Serve para a Entrada de arquivos mandar o Pix para a casa e não para os Pagamentos da firma
+  function ehPagamentoDeConta(txt) {
+    var c = lerComprovante(txt); if (!c || c.firma) return false;
+    var n = semAc(c.favorecido);
+    return EMISSORES.some(function (e) { return e[1] !== "*telecom" ? e[0].test(n) : false; });
+  }
+  function baixaJanela(c, comps) {
+    var j = A.janela('<div id="bx-st" class="peq">🔎 Procurando a conta em aberto...</div><div id="bx-corpo"></div>', { titulo: "✅ Comprovante de pagamento", larga: true, semRascunho: true });
+    run(P.sb.from("contas_casa").select("id,nome,categoria,pessoa,valor,vencimento,pago_em,valor_pago,obs,parcela_n,parcela_total").order("vencimento", { ascending: false }).limit(2000)).then(function (r) {
+      var todas = r.data || [];
+      $("#bx-st", j.el).textContent = comps.length + " comprovante(s) lido(s). Confira e toque em Dar baixa: o app já escolheu a conta em aberto com o mesmo valor.";
+      $("#bx-corpo", j.el).innerHTML = comps.map(function (cp, i) {
+        var em = null, nf = semAc(cp.favorecido); EMISSORES.some(function (e) { if (e[0].test(nf)) { em = e; return true; } return false; });
+        var chave = ""; if (!em) { (nf.match(/[a-z]{4,}/g) || []).some(function (w) { if (!/^(distribuicao|banco|ltda|comercio|servicos|brasil|pagamentos|instituicao|sociedade)$/.test(w)) { chave = w; return true; } return false; }); }
+        var dup = cp.id ? todas.filter(function (x) { return String(x.obs || "").indexOf(cp.id) >= 0; })[0] : null;
+        var cand = todas.filter(function (x) { return !x.pago_em; }).map(function (x) {
+          var nx = semAc(x.nome), igualV = Math.abs((Number(x.valor) || 0) - cp.valor) < 0.01;
+          var nomeOk = em ? (nx.indexOf(semAc(em[2]).split(" ")[0]) >= 0 || x.categoria === em[1]) : (chave && nx.indexOf(chave) >= 0);
+          return { x: x, igualV: igualV, nomeOk: !!nomeOk, pt: (igualV ? 2 : 0) + (nomeOk ? 1 : 0) };
+        }).filter(function (o) { return o.igualV || o.nomeOk; }).sort(function (a, b) { return b.pt - a.pt || String(a.x.vencimento).localeCompare(String(b.x.vencimento)); }).slice(0, 6);
+        var melhor = cand.length && cand[0].pt >= 3 ? 0 : cand.length === 1 && cand[0].igualV ? 0 : -1;
+        var quando = (cp.data ? dataBr(cp.data) : "") + (cp.hora ? " " + cp.hora : "");
+        return '<div class="cartao bx" data-i="' + i + '"><div><b>💸 ' + din(cp.valor) + "</b> para <b>" + esc(cp.favorecido || "—") + "</b>" + (quando ? " em " + esc(quando) : "") + (cp.pagador ? ' <span class="mudo peq">(pago por ' + esc(cp.pagador) + ")</span>" : "") + '</div><div class="peq mudo">📄 ' + esc(cp.arquivo || "") + "</div>" +
+          (cp.firma ? '<div class="peq" style="color:var(--perigo,#c0392b)">🏢 Aparece o CNPJ da <b>FIRMA</b>: tudo da firma fica na firma. Não dei baixa aqui; use 💰 Pagamentos.</div>' :
+           dup ? '<div class="peq" style="color:var(--perigo,#c0392b)">⚠️ Este comprovante já foi lançado na conta <b>' + esc(dup.nome) + "</b>. Não lanço duas vezes.</div>" :
+           '<div style="margin-top:6px">' + (cand.length ? cand.map(function (o, k) {
+             return '<label class="marca-linha" style="font-weight:400;display:block"><input type="radio" name="bx' + i + '" value="' + esc(o.x.id) + '"' + (k === melhor ? " checked" : "") + "> <b>" + esc(o.x.nome) + "</b>" + (o.x.parcela_total ? " (" + o.x.parcela_n + "/" + o.x.parcela_total + ")" : "") + " — " + esc(PESSOAS[o.x.pessoa || "eu"] || "") + " — vence " + esc(dataBr(o.x.vencimento)) + " — " + din(o.x.valor) + ' <span class="selo ' + (o.igualV ? "bom" : "atencao") + '">' + (o.igualV ? "mesmo valor" : "valor diferente") + "</span></label>";
+           }).join("") : '<div class="peq mudo">Não achei conta em aberto com esse valor/nome.</div>') +
+           '<label class="marca-linha" style="font-weight:400;display:block"><input type="radio" name="bx' + i + '" value="" ' + (melhor < 0 ? "checked" : "") + '> ➕ Nenhuma dessas: lançar como conta <b>já paga</b></label>' +
+           '<div class="linha bx-nova" style="gap:8px;flex-wrap:wrap;margin:4px 0 0 22px"><label style="flex:2;min-width:180px">Conta<input class="bx-nome" maxlength="120" value="' + esc(((em ? em[2] + (/^(luz|água|agua)$/i.test(em[2]) ? " (" + (nf.match(/[a-z]{4,}/) || [""])[0].replace(/^./, function (m) { return m.toUpperCase(); }) + ")" : "") : cp.favorecido) || "Conta").slice(0, 120)) + '"></label><label style="width:170px">De quem é<select class="bx-pes"><option value="">— escolha —</option>' + PES_SEL.map(function (k) { return '<option value="' + k + '">' + esc(k === "casa" ? "🏡 Contas comuns" : PESSOAS[k]) + "</option>"; }).join("") + "</select></label></div>" +
+           '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:6px"><label style="width:170px">Pago em<input type="date" class="bx-d" value="' + esc(cp.data || hoje()) + '"></label><label style="width:170px">Valor pago (R$)<input class="bx-v" inputmode="decimal" value="' + f2(cp.valor) + '"></label></div>' +
+           '<div class="acoes"><button class="prim bx-ok">✔ Dar baixa</button></div><div class="peq mudo">Confira antes de salvar. Se o valor pago for menor que o da conta, ela fica marcada como paga com o valor do comprovante.</div>') + "</div>";
+      }).join("") + '<div class="acoes"><button id="bx-x">Fechar</button></div>';
+      $("#bx-x", j.el).onclick = function () { j.fechar(); };
+      $$(".bx", j.el).forEach(function (el) {
+        var cp = comps[Number(el.dataset.i)], ok = $(".bx-ok", el); if (!ok) return;
+        var trocar = function () { var v = (el.querySelector("input[type=radio]:checked") || {}).value; var nv = $(".bx-nova", el); if (nv) nv.style.display = v ? "none" : ""; };
+        $$("input[type=radio]", el).forEach(function (rd) { rd.onchange = trocar; }); trocar();
+        ok.onclick = function () {
+          var sel = (el.querySelector("input[type=radio]:checked") || {}).value || "", d = $(".bx-d", el).value, v = num($(".bx-v", el).value);
+          if (!d || !(v > 0)) { A.avisar("Informe a data e o valor pagos.", "erro"); return; }
+          var nota = "Pix" + (cp.id ? " " + cp.id : "") + " em " + dataBr(d) + (cp.hora ? " " + cp.hora : "");
+          ok.disabled = true;
+          var feito;
+          if (sel) {
+            var x = todas.filter(function (y) { return y.id === sel; })[0];
+            feito = run(P.sb.from("contas_casa").update({ pago_em: d, valor_pago: v, obs: ((x && x.obs ? x.obs + " · " : "") + nota).slice(0, 500) }).eq("id", sel));
+          } else {
+            var nome = $(".bx-nome", el).value.trim(), pes = $(".bx-pes", el).value;
+            if (!nome || !pes) { ok.disabled = false; A.avisar("Para lançar como conta já paga, informe o nome e de quem é.", "erro"); return; }
+            var em2 = null, nf2 = semAc(cp.favorecido); EMISSORES.some(function (e) { if (e[0].test(nf2)) { em2 = e; return true; } return false; });
+            feito = run(P.sb.from("contas_casa").insert({ nome: nome, categoria: em2 && em2[1] !== "*telecom" ? em2[1] : "Outros", pessoa: pes, valor: v, vencimento: d, pago_em: d, valor_pago: v, avisar_dias: 3, obs: nota }));
+          }
+          feito.then(function () { j.fechar(); mes = d.slice(0, 7); if (cAtual && document.body.contains(cAtual)) ver(cAtual, P); A.avisar("✔ Pagamento registrado: " + din(v), "ok"); }).catch(function (e) { ok.disabled = false; erro(e); });
+        };
+      });
+    }).catch(function (e) { $("#bx-st", j.el).innerHTML = '<span style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
+  }
   function lerContas(c, fsIni) {
     var inp = fsIni ? null : document.createElement("input");
     if (inp) { inp.type = "file"; inp.multiple = true; inp.accept = "application/pdf,.pdf,image/*"; inp.style.display = "none"; document.body.appendChild(inp); }
     function processar(fs) {
       if (!fs.length) return;
-      var j = A.janela('<div id="lc-st" class="peq">🔎 Lendo as contas...</div><div id="lc-corpo"></div>', { titulo: "📷 Ler contas", larga: true, semRascunho: true }), itens = [];
+      var j = A.janela('<div id="lc-st" class="peq">🔎 Lendo as contas...</div><div id="lc-corpo"></div>', { titulo: "📷 Ler contas", larga: true, semRascunho: true }), itens = [], comps = [], soComp = false;
       fs.reduce(function (pr, f, i) {
         return pr.then(function () { $("#lc-st", j.el).textContent = "🔎 Lendo " + f.name + " (" + (i + 1) + " de " + fs.length + ")... foto pode levar até 1 minuto"; return textoDe(f); })
-          .then(function (t) { var r = lerConta(t, f.name); r.arquivo = f.name; r.mercado = acharMercado(t); r.parcelados = acharParcelados(t); r.firma = ehDaFirma(t); itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
+          .then(function (t) { var cpv = lerComprovante(t); if (cpv) { cpv.arquivo = f.name; comps.push(cpv); return; } var r = lerConta(t, f.name); r.arquivo = f.name; r.mercado = acharMercado(t); r.parcelados = acharParcelados(t); r.firma = ehDaFirma(t); itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
       }, Promise.resolve()).then(function () {
+        if (comps.length) baixaJanela(c, comps);   // comprovante de pagamento: dá baixa na conta em aberto
+        if (comps.length && !itens.length) { soComp = true; j.fechar(); return []; }
         var vs = itens.map(function (x) { return x.venc; }).filter(Boolean).sort();
         return vs.length ? run(P.sb.from("contas_casa").select("nome,vencimento,valor").gte("vencimento", vs[0]).lte("vencimento", vs[vs.length - 1]).limit(2000)).then(function (r) { return r.data || []; }).catch(function () { return []; }) : [];
       }).then(function (ex) {
+        if (soComp) return;
         itens.forEach(function (x) { x.dup = !!x.venc && ex.some(function (y) { return y.vencimento === x.venc && Math.abs((Number(y.valor) || 0) - x.valor) < 0.01 && (semAc(y.nome).indexOf(semAc(x.nome).split(" ")[0]) >= 0 || semAc(x.nome).indexOf(semAc(y.nome).split(" ")[0]) >= 0); }); });
         $("#lc-st", j.el).textContent = itens.length + " conta(s) lida(s). Confira e toque em Lançar: o app já preencheu o valor, o vencimento, o tipo e de quem é.";
         $("#lc-corpo", j.el).innerHTML = itens.map(function (x, i) {
@@ -732,10 +810,17 @@
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
     else { pend = fs; location.hash = "#casa"; }
   }
+  // chamado pela Entrada de arquivos: comprovante de pagamento de conta da casa
+  function baixas(ctx, fs) {
+    P = ctx;
+    var comps = [];
+    fs.reduce(function (pr, f) { return pr.then(function () { return textoDe(f); }).then(function (t) { var cp = lerComprovante(t); if (cp) { cp.arquivo = f.name; comps.push(cp); } }); }, Promise.resolve())
+      .then(function () { if (comps.length) baixaJanela(cAtual || document.createElement("div"), comps); else A.avisar("Não reconheci comprovante de pagamento neste arquivo.", "erro"); }).catch(erro);
+  }
   function acordos(ctx, fs) {
     P = ctx;
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) acordoCasa(cAtual, fs);
     else { pendAc = fs || []; location.hash = "#casa"; }
   }
-  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _acharParcelados: acharParcelados, _ehDaFirma: ehDaFirma, acordos: acordos, _repetida: repetida };
+  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _acharParcelados: acharParcelados, _ehDaFirma: ehDaFirma, acordos: acordos, _repetida: repetida, baixas: baixas, ehPagamentoDeConta: ehPagamentoDeConta, _lerComprovante: lerComprovante };
 })();
