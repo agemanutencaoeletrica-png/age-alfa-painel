@@ -5,6 +5,7 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var P = null, semTab = false, ocultas = [], ordem = [], travada = false, abas = [], confExiste = {}, regs = [], filtro = "";
+  var SO_CASA = { listacompras: 1, orccasa: 1, manutcasa: 1, metascasa: 1, docscasa: 1 };   // só no app doméstico
   var FIXAS = { hoje: 1, config: 1 };       // estas abas não podem ser escondidas
   var TIPOS = [["texto", "Texto"], ["numero", "Número"], ["valor", "Valor em R$"], ["data", "Data"], ["simnao", "Sim ou não"], ["lista", "Escolha de uma lista"]];
   var MODELOS = [
@@ -38,6 +39,7 @@
   function menu(base) {
     var perm = (window.AGE_CONFIG || {}).ABAS_PERMITIDAS;
     if (Array.isArray(perm)) base = base.filter(function (a) { return perm.indexOf(a[0]) >= 0; });   // app dos parceiros: só estas abas
+    else base = base.filter(function (a) { return !SO_CASA[a[0]]; });   // abas do app doméstico (kit casa-app) não aparecem no painel da AGE
     var m = base.filter(function (a) { return FIXAS[a[0]] || ocultas.indexOf(a[0]) < 0; });
     abas.forEach(function (t) { m.push(["x-" + t.id, (t.icone || "📋") + " " + t.nome]); });
     m = ordenar(m);

@@ -1,0 +1,3 @@
+dist/
+clientes/*.json
+!clientes/.gitkeep

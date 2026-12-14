@@ -1,0 +1,8 @@
+{
+  "slug": "casa-silva",
+  "nome": "Casa Silva",
+  "pessoa1": "Ana",
+  "pessoa2": "Beto",
+  "supabase": { "url": "", "anonKey": "" },
+  "abas": ["casa", "listacompras", "orccasa", "agenda", "manutcasa", "metascasa", "docscasa", "lixeira"]
+}
