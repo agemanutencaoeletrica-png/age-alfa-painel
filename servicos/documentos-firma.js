@@ -114,13 +114,36 @@
         return '<div class="cartao" data-i="' + i + '"><div class="peq"><b>' + (it.pdf ? "📄" : "🖼") + " " + esc(it.f.name) + "</b> · " + kb(it.f.size) + "</div>" +
           '<label>Nome do documento<input type="text" class="df-n" list="df-sug" value="' + esc(it.nome) + '"></label>' +
           '<label>Categoria<select class="df-c">' + CATEG.map(function (x, k) { return '<option value="' + esc(x) + '"' + (k === chuteCat(it.nome) ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select></label>" +
-          '<label>Validade (opcional)<input type="date" class="df-v"></label></div>';
+          '<label>Validade (opcional)<input type="date" class="df-v"></label>' +
+          '<div class="df-lido peq mudo" data-lido="' + i + '">' + (window.AGE_LERDOC && window.AGE_PAG ? '<span class="carregando"></span> Lendo o documento para preencher os dados...' : "") + "</div></div>";
       }).join("") + '<datalist id="df-sug">' + ATALHOS.map(function (a) { return '<option value="' + esc(a[0]) + '">'; }).join("") + "</datalist>" +
       '<div class="acoes"><button class="prim" id="df-ok">💾 Guardar</button><button id="df-cancela">Cancelar</button></div><div id="df-msg" class="peq"></div>', { titulo: "Adicionar documentos" });
     $$(".df-n", j.el).forEach(function (inp, i) {
       inp.addEventListener("change", function () { var k = chuteCat(inp.value); if (k >= 0) $$(".df-c", j.el)[i].selectedIndex = k; });
     });
     $("#df-cancela", j.el).onclick = function () { j.fechar(); };
+    // leitura automática (foto ou PDF): sugere nome, categoria e validade e mostra os dados para conferir e guardar em 🏢 Dados da empresa
+    var lidos = {}, existentes = [];
+    if (window.AGE_LERDOC && window.AGE_PAG) {
+      (window.AGE_EMPRESA ? window.AGE_EMPRESA.lista(P) : Promise.resolve([])).then(function (l) { existentes = l || []; }, function () { /* tudo novo */ }).then(function () {
+        return itens.reduce(function (pr, it, i) {
+          return pr.then(function () {
+            var cx = $('[data-lido="' + i + '"]', j.el); if (!cx) return null;
+            return window.AGE_LERDOC.lerTexto(it.f).then(function (t) {
+              var r = window.AGE_LERDOC.identificar(t); lidos[i] = r;
+              var card = cx.parentNode;
+              if (r) {
+                var nome = $(".df-n", card), cat = $(".df-c", card), val = $(".df-v", card);
+                if (nome.value === it.nome) nome.value = r.nome;
+                if (r.categoria >= 0) cat.selectedIndex = r.categoria;
+                if (r.validade && !val.value) val.value = r.validade;
+              }
+              cx.className = "df-lido"; cx.innerHTML = window.AGE_LERDOC.blocoHTML(r, existentes);
+            }).catch(function (e) { cx.innerHTML = "Não consegui ler este arquivo (" + esc(A.msgErro ? A.msgErro(e) : (e && e.message) || e) + "). Preencha à mão."; });
+          });
+        }, Promise.resolve());
+      });
+    }
     $("#df-ok", j.el).onclick = function () {
       var btn = this; btn.disabled = true;
       var cxs = $$("[data-i]", j.el), feitos = 0, falhas = [];
@@ -131,7 +154,14 @@
         cadeia = cadeia.then(function () {
           var nome = ($(".df-n", cx).value || "").replace(/\s+/g, " ").trim();
           if (!nome) throw new Error("Escreva o nome de " + it.f.name + ".");
-          return guardar(it, { nome: nome, categoria: $(".df-c", cx).value, validade: $(".df-v", cx).value || null }).then(function () { feitos++; });
+          return guardar(it, { nome: nome, categoria: $(".df-c", cx).value, validade: $(".df-v", cx).value || null }).then(function () {
+            feitos++;
+            var i = Number(cx.dataset.i), r = lidos[i];
+            if (r && window.AGE_LERDOC) {
+              var dd = window.AGE_LERDOC.coletar($('[data-lido="' + i + '"]', cx) || cx, r);
+              if (dd.length) return window.AGE_LERDOC.gravar(P, dd).catch(function (e) { falhas.push("Dados de " + it.f.name + " não foram para Dados da empresa: " + A.msgErro(e)); });
+            }
+          });
         }).catch(function (e) { falhas.push(it.f.name + ": " + A.msgErro(e)); });
       });
       cadeia.then(function () {

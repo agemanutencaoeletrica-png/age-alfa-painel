@@ -4,7 +4,7 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var P = null, dados = null, semTabela = false, filtro = "";
-  var GRUPOS = ["Identificação", "Fiscal", "Endereço e contato", "Banco", "Contador e responsável técnico", "Sites e links", "Perfis e canais", "Outros"];
+  var GRUPOS = ["Identificação", "Fiscal", "Endereço e contato", "Banco", "Dados pessoais do titular", "Contador e responsável técnico", "Sites e links", "Perfis e canais", "Outros"];
   // o que já sabemos da AGE (entra sozinho na primeira vez; depois tudo é editável)
   var PADRAO = [
     ["Identificação", "Nome fantasia", "AGE Elétrica e Pintura", 10],
@@ -39,10 +39,17 @@
     ["Perfis e canais", "WhatsApp com mensagem pronta", "https://wa.me/5531988589772?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento.", 40]
   ];
 
+  // dados bancários separados (para copiar um por um); só entram se ainda não existirem (grupo + nome)
+  var NOVOS = [
+    ["Banco", "Banco", "Itaú", 11],
+    ["Banco", "Agência", "9748", 12],
+    ["Banco", "Conta", "99892-0", 13]
+  ];
+
   // app dos parceiros do BH: começa só com o nome/CNPJ da própria empresa (nada da AGE)
   if ((A.CFG && A.CFG.MODO) === "parceiro-bh") {
     var E = A.CFG.EMPRESA || {};
-    PADRAO.length = 0; LINKS.length = 0;
+    PADRAO.length = 0; LINKS.length = 0; NOVOS.length = 0;
     [["Identificação", "Nome fantasia", E.nome || "", 10], ["Identificação", "CNPJ", String(E.documento || "").replace(/^CNPJ\s*/i, ""), 30], ["Banco", "Banco / agência / conta", A.CFG.BANCO_PADRAO || "", 10]]
       .forEach(function (x) { if (x[2]) PADRAO.push(x); });
   }
@@ -54,8 +61,8 @@
 
   // grava os links que ainda não estão na lista (compara pelo endereço)
   function faltamLinks() {
-    var tem = {}; dados.forEach(function (x) { tem[String(x.valor || "").trim()] = 1; });
-    var falta = LINKS.filter(function (x) { return !tem[x[2]]; });
+    var tem = {}, temK = {}; dados.forEach(function (x) { tem[String(x.valor || "").trim()] = 1; temK[x.grupo + "|" + x.rotulo] = 1; });
+    var falta = LINKS.filter(function (x) { return !tem[x[2]]; }).concat(NOVOS.filter(function (x) { return !temK[x[0] + "|" + x[1]]; }));
     if (!falta.length) return null;
     return Promise.resolve(P.sb.from("empresa_dados").insert(falta.map(function (x) { return { grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3] }; })).select()).then(function (r) {
       if (r.error) return null;
@@ -76,7 +83,7 @@
       return r;
     }).then(function (r) { if (r.error) throw r.error; dados = r.data || []; semTabela = false; return faltamLinks(); })
       .catch(function (e) {
-        dados = PADRAO.concat(LINKS).map(function (x, i) { return { id: "p" + i, grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3], padrao: true }; });
+        dados = PADRAO.concat(LINKS, NOVOS).map(function (x, i) { return { id: "p" + i, grupo: x[0], rotulo: x[1], valor: x[2], ordem: x[3], padrao: true }; });
         semTabela = semT(e); if (!semTabela) A.avisar(A.msgErro ? A.msgErro(e) : e.message, "erro");
       }).then(depois);
   }
@@ -87,7 +94,7 @@
     var b = String(filtro || "").toLowerCase().trim();
     var ls = dados.filter(function (x) { return !b || (x.rotulo + " " + x.valor + " " + x.grupo).toLowerCase().indexOf(b) >= 0; });
     var grupos = GRUPOS.concat(dados.map(function (x) { return x.grupo; }).filter(function (g, i, a) { return GRUPOS.indexOf(g) < 0 && a.indexOf(g) === i; }));
-    c.innerHTML = '<div class="cab-secao"><h2>🏢 Dados da empresa</h2><span><button class="prim" id="em-novo">+ Novo dado</button> <button id="em-tudo">📋 Copiar tudo</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🏢 Dados da empresa</h2><span><button class="prim" id="em-novo">+ Novo dado</button> <button id="em-lerdoc">📄 Ler documento</button> <button id="em-banco">💳 Dados bancários</button> <button id="em-tudo">📋 Copiar tudo</button> <button id="em-tudo-c">📤 Compartilhar tudo</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Um lugar só com as informações da firma, para consultar e <b>copiar</b> sem ficar procurando. <b>Não guarde senhas aqui.</b></p>' +
       (semTabela ? '<div class="aviso">Para guardar e editar, rode no Supabase o <b>supabase.sql</b> atualizado (tabela <b>empresa_dados</b>). Enquanto isso, esta tela mostra os dados já conhecidos, só para copiar.</div>' : "") +
       '<input id="em-busca" type="search" placeholder="🔍 Buscar (ex.: inscrição, CNPJ, banco)" style="margin-bottom:8px">' +
@@ -95,19 +102,52 @@
         var gs = ls.filter(function (x) { return x.grupo === g; }); if (!gs.length) return "";
         return '<h3 style="margin:14px 0 4px">' + esc(g) + '</h3><div class="cartao tabela-caixa"><table><tbody>' + gs.map(function (x) {
           return '<tr><td style="width:34%"><b>' + esc(x.rotulo) + '</b></td><td style="word-break:break-word">' + (/^https?:\/\//.test(x.valor || "") ? '<a href="' + esc(x.valor) + '" target="_blank" rel="noopener">' + esc(x.valor) + "</a>" : esc(x.valor || "—")) +
-            '</td><td style="white-space:nowrap"><button class="peq" data-em-cp="' + x.id + '">📋 Copiar</button>' + (semTabela ? "" : ' <button class="peq" data-em-ed="' + x.id + '">Editar</button>') + "</td></tr>";
+            '</td><td style="white-space:nowrap"><button class="peq" data-em-cp="' + x.id + '">📋 Copiar</button> <button class="peq" data-em-sh="' + x.id + '" title="Compartilhar">📤</button>' + (semTabela ? "" : ' <button class="peq" data-em-ed="' + x.id + '">Editar</button>') + "</td></tr>";
         }).join("") + "</tbody></table></div>";
       }).join("") + (ls.length ? "" : '<div class="cartao vazio">Nada com essa busca.</div>');
     $("#em-busca", c).value = filtro;
     $("#em-busca", c).oninput = function () { filtro = this.value; var pos = this.selectionStart; ver(c, P); var n = $("#em-busca", c); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* sem seleção */ } };
     $("#em-novo", c).onclick = function () { if (semTabela) { A.avisar("Rode o supabase.sql no Supabase para poder editar.", "erro"); return; } form(c, null); };
-    $("#em-tudo", c).onclick = function () {
-      copiar(((A.CFG.EMPRESA || {}).nome || "AGE") + " — dados da empresa\n" + grupos.map(function (g) {
-        var gs = dados.filter(function (x) { return x.grupo === g; }); return gs.length ? "\n" + g + "\n" + gs.map(function (x) { return x.rotulo + ": " + (x.valor || ""); }).join("\n") : "";
-      }).join("\n"), "Todos os dados copiados");
+    $("#em-tudo", c).onclick = function () { copiar(textoTudo(grupos), "Todos os dados copiados"); };
+    $("#em-tudo-c", c).onclick = function () { compartilhar(textoTudo(grupos)); };
+    $("#em-banco", c).onclick = function () { blocoBanco(); };
+    $("#em-lerdoc", c).onclick = function () {
+      if (semTabela) { A.avisar("Rode o supabase.sql no Supabase para poder guardar os dados lidos.", "erro"); return; }
+      if (!window.AGE_LERDOC || !window.AGE_PAG) { A.avisar("Leitor de documentos indisponível.", "erro"); return; }
+      var inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/*,application/pdf,.pdf";
+      inp.onchange = function () { var fs = Array.prototype.slice.call(inp.files || []); if (fs.length) window.AGE_LERDOC.janelaDados(fs, P, function () { dados = null; ver(c, P); }); };
+      inp.click();
     };
+    $$("[data-em-sh]", c).forEach(function (bt) { bt.onclick = function () { var x = dados.filter(function (y) { return String(y.id) === bt.dataset.emSh; })[0]; compartilhar(x.rotulo + ": " + (x.valor || "")); }; });
     $$("[data-em-cp]", c).forEach(function (bt) { bt.onclick = function () { var x = dados.filter(function (y) { return String(y.id) === bt.dataset.emCp; })[0]; copiar(x.valor || "", x.rotulo + " copiado"); }; });
     $$("[data-em-ed]", c).forEach(function (bt) { bt.onclick = function () { form(c, dados.filter(function (y) { return String(y.id) === bt.dataset.emEd; })[0]); }; });
+  }
+
+  function textoTudo(grupos) {
+    return ((A.CFG.EMPRESA || {}).nome || "AGE") + " — dados da empresa\n" + grupos.map(function (g) {
+      var gs = dados.filter(function (x) { return x.grupo === g; }); return gs.length ? "\n" + g + "\n" + gs.map(function (x) { return x.rotulo + ": " + (x.valor || ""); }).join("\n") : "";
+    }).join("\n");
+  }
+  // 📤 menu de compartilhar do celular; no computador abre o WhatsApp com o texto pronto
+  function compartilhar(t) {
+    if (navigator.share) navigator.share({ text: t }).catch(function () { /* cancelou */ });
+    else A.abrirZap("https://wa.me/?text=" + encodeURIComponent(t));
+  }
+  function valorDe(g, r) { var x = dados.filter(function (y) { return y.grupo === g && y.rotulo === r; })[0]; return x && x.valor ? x.valor : ""; }
+  // bloco pronto para mandar a quem vai pagar/transferir: razão social, CNPJ e dados do banco
+  function blocoBanco() {
+    var linhas = [], rs = valorDe("Identificação", "Razão social") || valorDe("Identificação", "Nome fantasia"), cn = valorDe("Identificação", "CNPJ");
+    if (rs) linhas.push(rs); if (cn) linhas.push("CNPJ: " + cn);
+    var bc = valorDe("Banco", "Banco"), ag = valorDe("Banco", "Agência"), ct = valorDe("Banco", "Conta");
+    if (bc || ag || ct) { if (bc) linhas.push("Banco: " + bc); if (ag) linhas.push("Agência: " + ag); if (ct) linhas.push("Conta: " + ct); }
+    else { var junto = valorDe("Banco", "Banco / agência / conta"); if (junto) linhas.push(junto); }
+    var tt = valorDe("Banco", "Titular da conta"); if (tt) linhas.push("Titular: " + tt);
+    var px = valorDe("Banco", "Chave Pix"); if (px) linhas.push("Pix: " + px);
+    if (!linhas.length) { A.avisar("Nenhum dado bancário cadastrado ainda.", "erro"); return; }
+    var t = "Dados para pagamento\n" + linhas.join("\n");
+    var j = A.janela('<pre style="white-space:pre-wrap;word-break:break-word;margin:0">' + esc(t) + '</pre><div class="acoes"><button class="prim" id="eb-cp">📋 Copiar</button><button id="eb-sh">📤 Compartilhar</button></div>', { titulo: "💳 Dados bancários" });
+    $("#eb-cp", j.el).onclick = function () { copiar(t, "Dados bancários copiados"); };
+    $("#eb-sh", j.el).onclick = function () { compartilhar(t); };
   }
 
   function form(c, x) {
