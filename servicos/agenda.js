@@ -208,6 +208,20 @@
     $$(".ag-ci", raiz).forEach(function (el) { el.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } }; });
     ligarDia();
   }
+  function linkAppFunc(f) { return new URL("funcionario.html", location.href).href.split("#")[0].split("?")[0] + "#t=" + f.token; }
+  // depois de salvar com responsável: confirma que já aparece no app dele e oferece o aviso pelo WhatsApp (com rota e link do app)
+  function avisoEnvio(v) {
+    var f = ((P.S.func) || []).filter(function (x) { return x.id === v.funcionario_id; })[0]; if (!f) return;
+    var quando = A.dataSimples(v.data) + (v.hora_ini ? " às " + String(v.hora_ini).slice(0, 5) : "") + (v.hora_fim ? " (até " + String(v.hora_fim).slice(0, 5) + ")" : "");
+    var t = "Olá, " + f.nome.split(" ")[0] + "! Novo compromisso na sua agenda da *AGE Elétrica e Pintura*:\n\n*" + v.titulo + "*\n🗓 " + quando +
+      (v.onde ? "\n📍 " + v.onde + "\n🧭 Rota: " + "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(String(v.onde).replace(/^\s*(na|no|em)\s+/i, "").trim()) : "") +
+      (v.obs ? "\n\n" + v.obs : "") + "\n\nTambém está no seu app (Minha agenda), com o botão de rota:\n" + linkAppFunc(f);
+    var j2 = A.janela('<p>✅ Salvo. O compromisso já aparece no app de <b>' + esc(f.nome.split(" ")[0]) + '</b> (o app atualiza sozinho em até 2 minutos).</p>' +
+      '<p class="peq mudo">Para ele ser avisado agora, use o botão do WhatsApp (já vai com o endereço, a rota e o link do app).</p><div class="acoes">' +
+      (f.telefone ? '<a class="botao zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, t)) + '">📲 Avisar ' + esc(f.nome.split(" ")[0]) + ' no WhatsApp</a>' : '<span class="mudo peq">Cadastre o telefone dele na Equipe para avisar pelo WhatsApp.</span>') +
+      '<button id="ae-x">Fechar</button></div>', { titulo: "📲 Enviado ao app" });
+    $("#ae-x", j2.el).onclick = function () { j2.fechar(); };
+  }
   function nomeFunc(id) { var f = ((P.S.func) || []).filter(function (x) { return x.id === id; })[0]; return f ? f.nome : "funcionário"; }
   function htmlDia(di) {
     var L = itensDo(di);
@@ -242,7 +256,7 @@
       '<label>Onde<input class="a-onde" maxlength="200" value="' + esc(e.onde || "") + '" placeholder="Endereço ou local"></label>' +
       '<label>Responsável (opcional)<select class="a-func"><option value="">—</option>' + ((P.S.func) || []).filter(function (f) { return f.ativo !== false; }).map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === e.funcionario_id ? " selected" : "") + ">" + esc(f.nome) + "</option>"; }).join("") + "</select></label>" +
       '<label>Observação<textarea class="a-obs" rows="3" maxlength="2000">' + esc(e.obs || "") + '</textarea></label></div>' +
-      '<div class="acoes"><button class="prim" id="a-ok">💾 Salvar</button><button id="a-mod-salvar" title="Guarda este compromisso (sem o dia) como modelo para usar de novo">⭐ Salvar como modelo</button>' + (novo ? "" : '<button class="perigo" id="a-del">Apagar</button>') + '<button id="a-x">Cancelar</button></div>', { titulo: novo ? "📅 Novo compromisso" : "📅 Editar compromisso" });
+      '<div class="acoes"><button class="prim" id="a-ok">💾 Salvar</button><button class="prim" id="a-env" title="Salva e manda para o app do responsável escolhido">📲 Salvar e enviar ao app</button><button id="a-mod-salvar" title="Guarda este compromisso (sem o dia) como modelo para usar de novo">⭐ Salvar como modelo</button>' + (novo ? "" : '<button class="perigo" id="a-del">Apagar</button>') + '<button id="a-x">Cancelar</button></div>', { titulo: novo ? "📅 Novo compromisso" : "📅 Editar compromisso" });
     $("#a-x", j.el).onclick = function () { j.fechar(); };
     function aplicarMod(m) {
       $(".a-tit", j.el).value = m.titulo || m.nome; $(".a-tipo", j.el).value = TIPOS[m.tipo] ? m.tipo : "outro"; $(".a-ini", j.el).value = m.ini || ""; $(".a-fim", j.el).value = m.fim || "";
@@ -256,18 +270,22 @@
       l.push({ nome: t, titulo: t, tipo: $(".a-tipo", j.el).value, ini: $(".a-ini", j.el).value, fim: $(".a-fim", j.el).value, aviso: $(".a-av", j.el).value === "" ? null : Number($(".a-av", j.el).value), onde: $(".a-onde", j.el).value.trim(), obs: $(".a-obs", j.el).value.trim() });
       guardarMods(l); A.avisar("Modelo “" + t + "” guardado (⭐ na lista de modelos)", "ok");
     };
-    $("#a-ok", j.el).onclick = function () {
+    function salvar(enviar) {
       var v = { titulo: $(".a-tit", j.el).value.trim(), tipo: $(".a-tipo", j.el).value, data: $(".a-data", j.el).value, hora_ini: $(".a-ini", j.el).value || null, hora_fim: $(".a-fim", j.el).value || null,
         avisar_min: $(".a-av", j.el).value === "" ? null : Number($(".a-av", j.el).value), lembrete_enviado: null, onde: $(".a-onde", j.el).value.trim() || null, funcionario_id: $(".a-func", j.el).value || null, obs: $(".a-obs", j.el).value.trim() || null };
       if (!v.titulo) { A.avisar("Escreva o que é o compromisso.", "erro"); return; }
       if (!v.data) { A.avisar("Escolha o dia.", "erro"); return; }
       if (v.hora_ini && v.hora_fim && v.hora_fim < v.hora_ini) { A.avisar("O fim não pode ser antes do início.", "erro"); return; }
+      if (enviar && !v.funcionario_id) { A.avisar("Escolha o Responsável para enviar ao app dele.", "erro"); return; }
       var op = novo ? P.sb.from("agenda_eventos").insert(v).select() : P.sb.from("agenda_eventos").update(v).eq("id", e.id).select();
       run(op).then(function (r) {
         if (novo) ev.push((r.data || [v])[0]); else Object.keys(v).forEach(function (k) { e[k] = v[k]; });
         sel = v.data; var d = deIso(sel); mes = new Date(d.getFullYear(), d.getMonth(), 1); j.fechar(); desenhar(); A.avisar("Compromisso salvo", "ok");
+        if (enviar) avisoEnvio(v);
       }).catch(function (er) { A.avisar(/avisar_min|lembrete_enviado/.test(String(er && er.message)) ? "Rode o agenda.sql atualizado no Supabase (novas colunas do aviso)." : (A.msgErro ? A.msgErro(er) : er.message), "erro"); });
-    };
+    }
+    $("#a-ok", j.el).onclick = function () { salvar(false); };
+    $("#a-env", j.el).onclick = function () { salvar(true); };
     if (!novo) $("#a-del", j.el).onclick = function () {
       if (!A.confirmar("Apagar “" + e.titulo + "”?")) return;
       run(P.sb.from("agenda_eventos").delete().eq("id", e.id)).then(function () { ev = ev.filter(function (x) { return x.id !== e.id; }); j.fechar(); desenhar(); }).catch(function (er) { A.avisar(A.msgErro ? A.msgErro(er) : er.message, "erro"); });
