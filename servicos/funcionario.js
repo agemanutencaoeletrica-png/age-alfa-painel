@@ -130,7 +130,10 @@
         // nº de identificação dos serviços fora do BH (servicos/numero-servico.sql; sem o SQL, segue sem o número)
         return Promise.resolve(sb.rpc("func_numeros", { p_token: TOKEN })).then(function (n) {
           r.data.numeros = n && !n.error && n.data && typeof n.data === "object" && !Array.isArray(n.data) ? n.data : {}; return r;
-        }, function () { r.data.numeros = {}; return r; });
+        }, function () { r.data.numeros = {}; return r; }).then(function () {
+          // nº do funcionário (servicos/numero-funcionario.sql; sem o SQL, segue sem o número)
+          return Promise.resolve(sb.rpc("func_numero", { p_token: TOKEN })).then(function (n) { r.data.numero_func = n && !n.error && n.data ? n.data : null; return r; }, function () { r.data.numero_func = null; return r; });
+        });
       });
     });
   }
@@ -229,7 +232,7 @@
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
     var h = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Olá, ' + esc(f.nome.split(" ")[0]) + '</div>' +
-      '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
+      '<div class="sub">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b> · " : "") + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + avisoFeriado();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';

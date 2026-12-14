@@ -5613,7 +5613,7 @@
   function verEquipe(c) {
     c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
-        return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + esc(f.nome) + "</h3>" +
+        return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + (f.numero ? '<span class="selo">Nº ' + esc(String(f.numero).padStart(2, "0")) + "</span> " : "") + esc(f.nome) + "</h3>" +
           '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloCnh(f) +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
           (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
