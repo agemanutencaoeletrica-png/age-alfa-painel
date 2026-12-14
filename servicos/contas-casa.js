@@ -95,6 +95,8 @@
     [/unimed|amil\b|hapvida|bradesco sa[uú]de|sulam[eé]rica|notredame/i, "Saúde", "Plano de saúde"],
     [/escola|col[eé]gio|faculdade|universidade|mensalidade escolar/i, "Escola", "Escola"],
     [/nubank|ita[uú]card|cart[aã]o de cr[eé]dito|fatura do cart|c6 bank|banco inter/i, "Cartão", "Cartão de crédito"],
+    [/protev|prote[cç][aã]o veicular/i, "Carro", "Proteção veicular (Protev)"],
+    [/fixo\s*\+\s*banda\s*larga[^\n]{0,10}/i, "*telecom", "Internet"],
     [/\bvivo\b|\bclaro\b|\btim\b|\boi\b|algar|telef[oô]nica|brisanet|desktop|gvt/i, "*telecom", "Telefone"]
   ];
   function dataDeTexto(t) { var m = /(\d{2})\/(\d{2})\/(\d{2,4})/.exec(t || ""); if (!m) return ""; var a = Number(m[3]); if (a < 100) a += 2000; return iso(a, Number(m[2]), Number(m[1])); }
@@ -104,18 +106,40 @@
     if (d < limite) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 9000);   // o fator recomeçou em 22/02/2025
     return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
   }
+  var MESES_AB = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+  // "15/dez" (sem ano): usa o ano atual; se a data ficou mais de 6 meses para trás, é do ano seguinte
+  function dataAbreviada(t) {
+    var m = /(\d{1,2})\s*\/\s*(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?(?:\s*\/?\s*(\d{2,4}))?/i.exec(semAc(t || ""));
+    if (!m) return "";
+    var hoje = new Date(), a = m[3] ? Number(m[3]) : hoje.getFullYear(); if (a < 100) a += 2000;
+    var d = new Date(a, MESES_AB[m[2].toLowerCase()] - 1, Number(m[1]));
+    if (!m[3] && d < new Date(hoje.getFullYear(), hoje.getMonth() - 6, hoje.getDate())) d = new Date(a + 1, d.getMonth(), d.getDate());
+    return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
   function lerConta(txt, arquivo) {
     var t = String(txt || ""), r = { valor: 0, venc: "", nome: "", categoria: "Outros", pessoa: "", notas: [], de: "" };
     var m47 = /(\d{5})[.\s]?(\d{5})\s+(\d{5})[.\s]?(\d{6})\s+(\d{5})[.\s]?(\d{6})\s+(\d)\s+(\d{14})/.exec(t);
     var m48 = /(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d/.exec(t);
     if (m47) { var s47 = m47.slice(1).join(""); r.valor = r2(Number(s47.slice(37, 47)) / 100); r.venc = dataDoFator(Number(s47.slice(33, 37))); r.de = "boleto (linha digitável)"; }
     else if (m48) { var d44 = m48[1] + m48[2] + m48[3] + m48[4]; r.valor = r2(Number(d44.slice(4, 15)) / 100); r.de = "conta (código de barras)"; }
+    // código de barras de boleto bancário (44 dígitos corridos, podendo quebrar a linha): fator de vencimento + valor
+    if (!r.valor) {
+      var mcb = /c[oó]digo\s+de\s+barras\s*:?\s*((?:\d[\s.]*){44,48})/i.exec(t), dg = mcb ? mcb[1].replace(/\D/g, "") : "";
+      if (dg.length >= 44 && dg.charAt(0) !== "8") { dg = dg.slice(0, 44); r.valor = r2(Number(dg.slice(9, 19)) / 100); r.venc = dataDoFator(Number(dg.slice(5, 9))); r.de = "boleto (código de barras)"; }
+    }
     if (!r.venc) { var mv = /venc[a-z.]*[^0-9\n]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t) || /pagar\s*at[eé][^0-9\n]{0,20}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mv) r.venc = dataDeTexto(mv[1]); }
+    if (!r.venc) { var mv2 = /venc[a-z.]*:?[\s\S]{0,40}?(\d{2}\/\d{2}\/\d{4})/i.exec(t); if (mv2) r.venc = dataDeTexto(mv2[1]); }   // rótulo e data em linhas/colunas separadas
+    if (!r.venc) { var mab = /venc[a-z.]*[\s\S]{0,20}?(\d{1,2}\s*\/\s*[a-zçã]{3,9}(?:\s*\/?\s*\d{2,4})?)/i.exec(t); if (mab) { var da = dataAbreviada(mab[1]); if (da) { r.venc = da; r.de = r.de || "texto da conta"; } } }
     var dae = /documento de arrecada[cç][aã]o estadual|\bdae\b/i.test(t);
     if (!r.venc && dae) { var mval0 = /validade[\s:]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mval0) { r.venc = dataDeTexto(mval0[1]); r.de = (r.de ? r.de + " + " : "") + "guia DAE (validade)"; } }
     if (!(r.valor > 0)) {
       var mval = /(?:valor\s*(?:do\s*documento|a\s*pagar|total|cobrado|da\s*fatura)|total\s*a\s*pagar|total\s*da\s*fatura|total\s*geral|valor\s*cobrado)[^0-9\n]{0,30}(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t);
       if (mval) { r.valor = A.lerNumero(mval[1]); r.de = r.de || "texto da conta"; }
+      if (!mval && !dae) {   // "Total R$ 297" (sem centavos) ou "Detalhes da conta R$ 115,57": só vale se houver um único valor em reais na tela
+        var mtt = /\btotal\s*R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)(?![\d,])/i.exec(t);
+        if (mtt) { r.valor = A.lerNumero(mtt[1]); r.de = r.de || "texto da conta (total)"; }
+        else { var todos = (t.match(/R\$\s*\d{1,3}(?:\.\d{3})*,\d{2}/g) || []).map(function (x) { return x.replace(/\s/g, ""); }).filter(function (x, i, a) { return a.indexOf(x) === i; }); if (todos.length === 1) { r.valor = A.lerNumero(todos[0].replace("R$", "")); r.de = r.de || "único valor da tela"; } }
+      }
       if (!mval && dae) { var mtot = /\btotal\s*R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t); if (mtot) { r.valor = A.lerNumero(mtot[1]); r.de = r.de || "guia DAE (total)"; } }
     }
     var n = semAc(t), em = null; EMISSORES.some(function (e) { var m = e[0].exec(n); if (m) { em = { m: m[0], cat: e[1], nome: e[2] }; return true; } return false; });
@@ -123,10 +147,11 @@
       if (em.cat === "*telecom") { em.cat = /internet|fibra|banda larga|wi-?fi/.test(n) && !/celular|movel|linha movel/.test(n) ? "Internet" : "Telefone"; em.nome = em.cat; }
       r.categoria = em.cat; r.nome = em.nome + (/^(luz|água|agua|telefone|internet)$/i.test(em.nome) ? " (" + em.m.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + ")" : "");
     } else {
-      var mb = /benefici[aá]rio[:\s]*\n?\s*([^\n]{3,60})/i.exec(t); r.nome = mb ? mb[1].replace(/[\d.\/-]{8,}.*$/, "").trim() : String(arquivo || "Conta").replace(/\.[a-z0-9]+$/i, "");
+      var mb = /benefici[aá]rio[:\s]*\n?\s*([^\n]{3,60})/i.exec(t); var mcn = /\n\s*([^\n]{3,60})\s*\n\s*CNPJ\s*:/i.exec(t); r.nome = mb ? mb[1].replace(/[\d.\/-]{8,}.*$/, "").trim() : mcn ? mcn[1].trim() : String(arquivo || "Conta").replace(/\.[a-z0-9]+$/i, "");
     }
     if (dae) { var mh = /hist[oó]rico\s*\n?\s*([^\n]{3,80})/i.exec(t); if (mh) { var hh = mh[1].trim().toLowerCase(); r.nome = "Detran (DAE): " + hh.charAt(0).toUpperCase() + hh.slice(1); } }
     r.nome = (r.nome || "Conta").slice(0, 120); r.pessoa = pessoaDoTexto(t);
+    if (/limites?\s+de\s+cr[eé]dito|dispon[ií]vel\s*\n?\s*R\$/i.test(t) && !r.venc) r.notas.push("esta tela é o limite do cartão, não uma conta: abra “Fatura do cartão” e envie o print com o valor e o vencimento");
     if (!(r.valor > 0)) r.notas.push("não achei o valor: digite"); if (!r.venc) r.notas.push("não achei o vencimento: escolha a data"); if (!r.pessoa) r.notas.push("não identifiquei de quem é: escolha"); if (r.categoria === "Outros" && !em) r.notas.push("confira o tipo");
     return r;
   }
@@ -394,5 +419,5 @@
     };
   }
 
-  window.AGE_CASA = { ver: ver };
+  window.AGE_CASA = { ver: ver, _lerConta: lerConta };
 })();
