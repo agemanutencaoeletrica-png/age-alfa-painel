@@ -75,6 +75,13 @@
       if (!window.AGE_FER) return Promise.resolve(r);
       return window.AGE_FER.ehPlanilha(f).then(function (ok) { r.dest = ok ? "feriados" : ""; return r; }, function () { return r; });
     }
+    if (e === "docx" && window.AGE_PAG && window.AGE_PAG.lerArquivo) {
+      // Word: lê o texto; nota fiscal, comprovante, conta etc. seguem o caminho certo. O que não for reconhecido continua sendo o documento das lojas (como antes)
+      return window.AGE_PAG.lerArquivo(f).then(function (x) {
+        r.texto = x.texto || ""; var d = porTextoGeral(r.texto);
+        r.dest = d && d !== "firma" ? d : "lojas"; return r;
+      }, function () { r.dest = "lojas"; return r; });
+    }
     if (e === "doc" || e === "docx") { r.dest = "lojas"; return Promise.resolve(r); }
     if (ehPdf(f) && window.AGE_OSPDF) {
       return window.AGE_OSPDF.ler(f).then(function (itens) { return itens; }, function () { return []; }).then(function (itens) {

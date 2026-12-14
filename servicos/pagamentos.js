@@ -383,12 +383,54 @@
       else if (b[0] === 0x89 && h.slice(1, 4) === "PNG") { tipo = "image/png"; ext = ".png"; }
       else if (h.slice(0, 4) === "RIFF") { tipo = "image/webp"; ext = ".webp"; }
       else if (/^<\?xml|^<\w/.test(h)) { tipo = "text/xml"; ext = ".xml"; }
+      else if (b[0] === 0x50 && b[1] === 0x4B) return f.arrayBuffer().then(function (ab) { return ehDocx(new Uint8Array(ab)) ? new File([f], nome.replace(/\.(zip|docx?)$/i, "") + ".docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }) : f; }, function () { return f; });
       if (!tipo) return f;
       return new File([f], (/\.[A-Za-z0-9]{1,5}$/.test(nome) && /\.(pdf|jpe?g|png|webp|xml)$/i.test(nome) ? nome.replace(/\.[A-Za-z0-9]+$/, "") : nome) + ext, { type: tipo });
     }, function () { return f; });
   }
+  // ---- Word (.docx): é um zip; lê o texto de word/document.xml (cabeçalho e rodapé também) no próprio aparelho, sem biblioteca externa ----
+  function zipEntradas(bytes) {
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), fim = -1, i;
+    for (i = bytes.length - 22; i >= Math.max(0, bytes.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { fim = i; break; }
+    if (fim < 0) throw new Error("arquivo zip inválido");
+    var n = dv.getUint16(fim + 10, true), pos = dv.getUint32(fim + 16, true), saida = {};
+    for (i = 0; i < n; i++) {
+      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      var met = dv.getUint16(pos + 10, true), comp = dv.getUint32(pos + 20, true), nl = dv.getUint16(pos + 28, true), el = dv.getUint16(pos + 30, true), cl = dv.getUint16(pos + 32, true), lo = dv.getUint32(pos + 42, true);
+      var nome = new TextDecoder().decode(bytes.subarray(pos + 46, pos + 46 + nl));
+      saida[nome] = { met: met, comp: comp, lo: lo };
+      pos += 46 + nl + el + cl;
+    }
+    return saida;
+  }
+  function zipLer(bytes, ent) {
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), lo = ent.lo;
+    if (dv.getUint32(lo, true) !== 0x04034b50) return Promise.reject(new Error("arquivo zip inválido"));
+    var ini = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), dados = bytes.subarray(ini, ini + ent.comp);
+    if (ent.met === 0) return Promise.resolve(dados);
+    if (ent.met !== 8 || typeof DecompressionStream === "undefined") return Promise.reject(new Error("este navegador não abre Word (.docx): use o Chrome atualizado ou salve o arquivo como PDF"));
+    var ds = new DecompressionStream("deflate-raw");
+    return new Response(new Blob([dados]).stream().pipeThrough(ds)).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+  }
+  function xmlParaTexto(xml) {
+    var t = String(xml).replace(/<w:tab\b[^>]*\/>/g, "\t").replace(/<w:(?:br|cr)\b[^>]*\/>/g, "\n").replace(/<\/w:p>/g, "\n").replace(/<\/w:tc>/g, "\t").replace(/<[^>]+>/g, "");
+    return t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(Number(d)); }).replace(/&amp;/g, "&")
+      .replace(/[ \u00a0]+/g, " ").replace(/\n[ \t]*\n+/g, "\n").trim();
+  }
+  function ehDocx(bytes) {
+    try { var e = zipEntradas(bytes); return !!e["word/document.xml"]; } catch (x) { return false; }
+  }
+  function lerDocx(f) {
+    return f.arrayBuffer().then(function (ab) {
+      var bytes = new Uint8Array(ab), e = zipEntradas(bytes);
+      if (!e["word/document.xml"]) throw new Error("não é um documento do Word (.docx)");
+      var nomes = ["word/document.xml"].concat(Object.keys(e).filter(function (k) { return /^word\/(header|footer)\d*\.xml$/.test(k); }));
+      return Promise.all(nomes.map(function (k) { return zipLer(bytes, e[k]).then(function (b) { return xmlParaTexto(new TextDecoder().decode(b)); }); }));
+    }).then(function (partes) { return { texto: partes.join("\n").trim() }; });
+  }
   function textoDoArquivo(f, op) {
-    if (!(/pdf|image\//.test(f.type) || /\.(pdf|jpe?g|png|webp|heic|xml|txt|csv)$/i.test(f.name || ""))) return tipoReal(f).then(function (g) { return textoDoArquivo(g, op); });
+    if (/\.docx$/i.test(f.name || "") || /wordprocessingml/i.test(f.type || "")) return lerDocx(f);
+    if (!(/pdf|image\//.test(f.type) || /\.(pdf|jpe?g|png|webp|heic|xml|txt|csv)$/i.test(f.name || ""))) return tipoReal(f).then(function (g) { return g === f ? (/\.(xlsx?|doc|zip|rar|7z)$/i.test(f.name || "") ? Promise.reject(new Error("não sei ler este tipo de arquivo: use PDF, foto, Word (.docx) ou texto")) : f.text().then(function (t) { return { texto: t }; })) : textoDoArquivo(g, op); });
     if (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || "")) return lerPdf(f);
     if (/^image\//.test(f.type)) return ocr(f, op).then(function (o) { return { texto: o.texto, imagem: f, giro: o.giro }; });
     return f.text().then(function (t) { return { texto: t, xml: /xml/i.test(f.type) || /\.xml$/i.test(f.name || "") || /<infNFe/i.test(t) }; });
@@ -731,7 +773,7 @@
       '<div class="filtros" id="pg-formas">' + [["", "Todos"], ["pix", "Pix"], ["especie", "💵 Dinheiro (espécie)"]].map(function (x) {
         return '<button class="' + (filtro.forma === x[0] ? "prim" : "") + '" data-forma="' + x[0] + '">' + x[1] + "</button>";
       }).join("") + "</div>" +
-      '<input type="file" id="pg-arq" accept="image/*,application/pdf,.pdf,.zip,application/zip" multiple class="oculto">' +
+      '<input type="file" id="pg-arq" accept="image/*,application/pdf,.pdf,.zip,application/zip,.docx" multiple class="oculto">' +
       '<p class="mudo peq" style="margin-top:-4px">No celular: no app do banco, abra o comprovante, toque em <b>Compartilhar → AGE Painel</b>. Ou toque em 📥 e escolha a imagem/PDF.</p>' +
       '<div class="filtros"><select id="pg-per" aria-label="Período"><option value="semana">Esta semana</option><option value="passada">Semana passada</option><option value="4sem">Últimas 4 semanas</option>' +
       '<option value="mes">Este mês</option><option value="mespassado">Mês passado</option><option value="tudo">Tudo</option><option value="datas">Escolher datas</option></select>' +
