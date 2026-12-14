@@ -976,7 +976,7 @@
           seloFeriado(o) +
           (o.telefone || o.email ? '<div class="peq mudo">' + (o.telefone ? "📞 " + esc(o.telefone) + " " : "") + (o.email ? "✉ " + esc(o.email) : "") + "</div>" : "") +
           partes.map(function (s) {
-            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) +
+            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) +
               (s.status === "aguardando" ? '<button class="peq bom" data-aprovar="' + s.id + '" title="O cliente aprovou o orçamento">✅ Aprovado → executar</button>' : "") +
               (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe</span>' : "") +
               '<span class="peq">' + (s.funcionario_id ? "👷 " + esc(nomeFunc(s.funcionario_id)) : '<span class="selo critico">sem funcionário</span>') + "</span>" +
@@ -1318,6 +1318,15 @@
     var atras = v.data < A.isoLocal(new Date());
     return '<span class="selo ' + (atras ? "critico" : "atencao") + '" title="' + esc(v.falta || "") + '">↩️ ' + (atras ? "voltar (atrasado): " : "voltar em ") + esc(A.dataSimples(v.data)) + "</span>";
   }
+  // 🚨 URGENTE: marca na 1ª linha da descrição do serviço (sem SQL novo). O dono marca/tira na caixa de chamados ou na janela do serviço.
+  var RE_URG = /🚨 URGENTE/;
+  function ehUrgente(s) { return !!(s && s.status !== "concluido" && s.status !== "cancelado" && RE_URG.test(String(s.descricao || "").split("\n")[0])); }
+  function seloUrgente(s) { return ehUrgente(s) ? '<span class="selo critico">🚨 URGENTE</span>' : ""; }
+  function comUrgencia(linha1, on) {
+    var l = String(linha1 || "").replace(/(?: · )?🚨 URGENTE/g, "").trim();
+    return on ? (l ? l + " · " : "") + "🚨 URGENTE" : l;
+  }
+  function urgenteNaCaixa(c) { return c.urgente === undefined || c.urgente === null ? /^(urgente|emergencial|cr[ií]tica)$/i.test(String(c.prioridade || "")) : !!c.urgente; }
   function pendenciaChamado(o) {
     if (!o || !o.chamado || ehPrefObra(o)) return null;
     var p = o.portal || {}, st = String(p.status || ""), os = String(p.osSit || "");
@@ -1468,8 +1477,34 @@
       situacao: sit, outro: !!p.outroPrest, detalhes: true, portal: p, encerramento: enc,
       cat: /pintura|pintar|parede|piso|alvenaria/.test(sa) && !/tomada|eletric|ilumina|lumin|quadro|disjuntor|cabo|fio/.test(sa) ? "pintura" : "eletrica" };
   }
+  // print da tela Detalhes: os rótulos ficam numa linha e os valores na de baixo ("Prioridade Número Status Locais Árvore Abertura Solicitante Centro Coordenador").
+  // Reescreve no formato "rótulo / valor", que o resto do leitor já entende.
+  function verticalizarDetalhes(t) {
+    var ls = t.split("\n"), saida = [], ok = false;
+    for (var i = 0; i < ls.length; i++) {
+      var l = ls[i].trim();
+      if (/^Prioridade\s+N[úu]mero\s+Status\b/i.test(l)) {
+        var j = i + 1; while (j < ls.length && !ls[j].trim()) j++;
+        var m = (ls[j] || "").trim().match(/^(Normal|Alta|Urgente|Baixa|Emergencial|Cr[ií]tica)\s+(\d{3,8})\s+(.+?)\s+(\d{2}\/\d{2}\/\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?)\s+(.+?)\s+(\d{3,4})(?:\s+(.+))?$/i);
+        var ms = m && m[3].match(/^(Em atendimento|Em andamento|Aguardando\s+\S+|Aberto|Novo|Pendente|Finalizado|Cancelado)\s+(.*)$/i);
+        if (m && ms) {
+          var rest = ms[2], k = rest.indexOf("|"), loc = rest, arv = "";
+          if (k > 0) { var antes = rest.slice(0, k).trim(), sp = antes.lastIndexOf(" "); loc = sp > 0 ? antes.slice(0, sp).trim() : ""; arv = (sp > 0 ? antes.slice(sp + 1) : antes) + rest.slice(k).replace(/\s+/g, " "); arv = arv.replace(/\s*\|\s*/g, " | ").replace(" | ", " | "); }
+          saida.push("Prioridade", m[1], "N\u00famero", m[2], "Status", ms[1], "Status Chamado", ms[1], "Locais", loc, "\u00c1rvore", arv.trim(), "Abertura", m[4], "Solicitante", m[5], "Centro", m[6], "Coordenador", m[7] || "");
+          ok = true; i = j; continue;
+        }
+      }
+      if (ok && /^Atendente\s+Motivo\b/i.test(l)) {
+        var j2 = i + 1; while (j2 < ls.length && !ls[j2].trim()) j2++;
+        var v = (ls[j2] || "").trim(), mo = v.match(/^(.+?)\s+(Outros|Corretiva|Preventiva|[A-ZÀ-Ú][a-zà-ú]+)$/);
+        if (mo) { saida.push("Atendente", mo[1], "Motivo", mo[2]); i = j2; continue; }
+      }
+      saida.push(ls[i]);
+    }
+    return ok ? saida.join("\n") : t;
+  }
   function lerChamado(texto) {
-    var t = String(texto || "").replace(/\r/g, "");
+    var t = verticalizarDetalhes(String(texto || "").replace(/\r/g, ""));
     var pdfCh = lerChamadoPdf(t); if (pdfCh && pdfCh.numero) return pdfCh;   // PDF "CHAMADO MANUTENÇÃO Nº ..."
     // tela "Detalhes" do portal: rótulo numa linha e valor na linha seguinte
     var ls = t.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
@@ -1907,7 +1942,7 @@
             '<tr class="grupo-loja"><td colspan="6" class="peq" style="font-weight:600;background:rgba(127,127,127,.12)">🏪 ' + esc(l ? nomeLoja(l) : c.centro || c.loja) + " · " + q + " chamados nesta loja</td></tr>" : "";
           return cab + "<tr><td>" + (a.ja ? (a.atualizar ? '<input type="checkbox" data-cxa="' + esc(c.numero) + '"' + (marcAt(c, a) ? " checked" : "") + ' aria-label="Atualizar ' + esc(c.numero) + '">' : "") : '<input type="checkbox" data-cx="' + esc(c.numero) + '"' + (marc(c, a) ? " checked" : "") + ' aria-label="Lançar ' + esc(c.numero) + '">') + "</td><td>" + esc(c.numero) +
             "</td><td>" + esc(c.data || "") + "</td><td>" + (l ? esc(nomeLoja(l)) : esc(c.centro || c.loja || "—")) + '</td><td class="peq">' + esc(String(c.desc || "").slice(0, 70)) +
-            "</td><td>" + '<span class="selo ' + a.cor + '">' + esc(a.txt) + "</span>" + (a.dup ? ' <button class="peq bom" data-cx-vinc="' + esc(c.numero) + '">🔗 Vincular a esse serviço</button>' : "") + (c.portal ? " " + seloPortal(c.portal) : c.situacao && !a.ignorar ? ' <span class="peq mudo">' + esc(c.situacao) + "</span>" : "") + "</td></tr>";
+            "</td><td>" + '<label class="peq" style="white-space:nowrap;font-weight:400"><input type="checkbox" data-cx-urg="' + esc(c.numero) + '"' + (urgenteNaCaixa(c) ? " checked" : "") + '> 🚨 urgente</label> <span class="selo ' + a.cor + '">' + esc(a.txt) + "</span>" + (a.dup ? ' <button class="peq bom" data-cx-vinc="' + esc(c.numero) + '">🔗 Vincular a esse serviço</button>' : "") + (c.portal ? " " + seloPortal(c.portal) : c.situacao && !a.ignorar ? ' <span class="peq mudo">' + esc(c.situacao) + "</span>" : "") + "</td></tr>";
         }).join("") + "</tbody></table></div>" +
         '<div class="duas"><div><label for="cx-cat">Área (para os que não dizem)</label><select id="cx-cat"><option value="eletrica">⚡ Elétrica</option><option value="pintura">🖌️ Pintura</option></select></div>' +
         (S.semEtapa ? "<div></div>" : '<div><label for="cx-etapa">Etapa (o que o funcionário vai fazer)</label><select id="cx-etapa"><option value="auto">Automático: “fazer orçamento” → 📐 Orçamento; o resto → 🔧 Serviço</option><option value="orcamento">📐 Orçamento (visita para orçar)</option><option value="servico">🔧 Serviço (executar)</option></select></div>') + "</div>" +
@@ -1916,6 +1951,9 @@
         '<div class="acoes">' + botao("cx-lancar") + "</div>";
       $$("[data-cx]", el).forEach(function (cb) {
         cb.onchange = function () { var l = lerCaixa(); l.forEach(function (c) { if (c.numero === cb.dataset.cx) c.marcado = cb.checked; }); gravarCaixa(l); desenhar(); };
+      });
+      $$("[data-cx-urg]", el).forEach(function (cb) {
+        cb.onchange = function () { var l = lerCaixa(); l.forEach(function (c) { if (c.numero === cb.dataset.cxUrg) c.urgente = cb.checked; }); gravarCaixa(l); desenhar(); };
       });
       $$("[data-cx-vinc]", el).forEach(function (bt) {
         bt.onclick = function () {
@@ -1955,6 +1993,7 @@
         if (pv) obrasAt.push({ obra: o, portal: pv });
         S.serv.filter(function (x) { return x.obra_id === o.id; }).forEach(function (x) {
           var d = String(x.descricao || ""), l1 = /^Chamado nº/.test(d) ? d.split("\n")[0] : "Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "");
+          if (c.urgente === true || c.urgente === false) l1 = comUrgencia(l1, c.urgente);   // só mexe se o dono marcou/desmarcou na caixa
           var corpo = !c.desc || (/Histórico:/.test(d) && !/Histórico:/.test(c.desc)) ? d.split("\n").slice(/^Chamado nº/.test(d) ? 1 : 0).join("\n") : c.desc;
           var dados = { descricao: l1 + "\n" + corpo };
           // finalizado no portal: o serviço que ainda estava aberto no app passa a concluído
@@ -1992,7 +2031,7 @@
     A.ocupado(b, true, "Vinculando...");
     q(sb.from("obras").update(dadosObra).eq("id", obra.id).select().single()).then(function (o) {
       trocar(S.obras, o);
-      var l1 = "Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "") + (c.prioridade ? " · prioridade " + c.prioridade : "");
+      var l1 = comUrgencia("Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "") + (c.prioridade ? " · prioridade " + c.prioridade : ""), urgenteNaCaixa(c));
       return Promise.all(S.serv.filter(function (x) { return x.obra_id === o.id; }).map(function (x) {
         var antes = String(x.descricao || "").trim();
         return q(sb.from("servicos").update({ descricao: l1 + "\n" + (c.desc || "") + (antes ? "\nAnotação anterior: " + antes : "") }).eq("id", x.id).select().single()).then(function (n) { trocar(S.serv, n); });
@@ -2018,7 +2057,7 @@
         var c = sel.filter(function (x) { return x.numero === o.chamado; })[0];
         var fin = c.portal && /finaliz/i.test((c.portal.status || "") + " " + (c.portal.osSit || "")) || /finaliz/i.test(c.situacao || "");
         var sv = { obra_id: o.id, categoria: c.cat && c.desc ? c.cat : catPadrao, status: fin ? "concluido" : "aberto", concluido_em: fin ? ((c.portal && c.portal.finalizado_em) || isoDeBR(c.data) || A.isoLocal(new Date())) + "T12:00:00" : null,
-          descricao: "Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "") + (c.prioridade ? " · prioridade " + c.prioridade : "") + "\n" +
+          descricao: comUrgencia("Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "") + (c.prioridade ? " · prioridade " + c.prioridade : ""), urgenteNaCaixa(c)) + "\n" +
             (c.desc || "Ver a descrição do problema no portal do cliente.") };
         if (!S.semEtapa && etapaPadrao) sv.etapa = fin ? "servico" : etapaPadrao === "auto" ? etapaPelaDescricao(c.desc) : etapaPadrao;
         // mesma loja com chamado aberto: vai para o mesmo funcionário (não mexe nos já finalizados)
@@ -2083,7 +2122,7 @@
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
-      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloVolta(s) +
+      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloUrgente(s) + seloVolta(s) +
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
       "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
@@ -2106,6 +2145,7 @@
       '<label for="es-desc">O que fazer</label><textarea id="es-desc" rows="4">' + esc(s.descricao || "") + "</textarea>" +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="es-assin"' + (s.pede_assinatura ? " checked" : "") + '> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label>' +
       '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
+      (s.status === "concluido" || s.status === "cancelado" ? "" : '<div class="acoes"><button id="es-urg" class="' + (ehUrgente(s) ? "" : "perigo") + '">' + (ehUrgente(s) ? "✔ Tirar a marca de urgente" : "🚨 Marcar como URGENTE") + "</button></div>") +
       '<hr class="sep"><h3>Registros de ponto neste serviço</h3><div id="es-pontos">' + carregando() + "</div>" +
       '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
       { titulo: "Serviço de " + A.CATEG[s.categoria].nome, larga: true });
@@ -2143,6 +2183,14 @@
     }).catch(function (e) { $("#es-pontos", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
 
     $("#es-laudo", el).onclick = function () { window.AGE_LAUDO.abrir(P, s, o); };
+    if ($("#es-urg", el)) $("#es-urg", el).onclick = function () {
+      var b = this, on = !ehUrgente(s), ls = String(s.descricao || "").split("\n");
+      ls[0] = comUrgencia(ls[0], on);
+      A.ocupado(b, true, "Salvando...");
+      q(sb.from("servicos").update({ descricao: ls.join("\n") }).eq("id", s.id).select().single()).then(function (n) {
+        trocar(S.serv, n); A.avisar(on ? "🚨 Serviço marcado como URGENTE." : "Marca de urgente retirada.", "ok"); j.fechar(); rota(); abrirServico(s.id);
+      }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    };
     // visitei a loja e não terminei: o serviço NÃO é concluído (o chamado segue aberto), ganha a data de volta e um registro na descrição
     $("#es-voltar", el).onclick = function () {
       var hojeIso = A.isoLocal(new Date()), amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
