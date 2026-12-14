@@ -125,8 +125,13 @@
     return sb.rpc("func_dados", { p_token: TOKEN }).then(function (r) {
       if (r.error || !r.data) return r;
       return Promise.resolve(sb.rpc("func_agenda", { p_token: TOKEN })).then(function (a) {
-        r.data.agenda = a && !a.error && Array.isArray(a.data) ? a.data : []; return r;
-      }, function () { r.data.agenda = []; return r; });
+        r.data.agenda = a && !a.error && Array.isArray(a.data) ? a.data : [];
+      }, function () { r.data.agenda = []; }).then(function () {
+        // nº de identificação dos serviços fora do BH (servicos/numero-servico.sql; sem o SQL, segue sem o número)
+        return Promise.resolve(sb.rpc("func_numeros", { p_token: TOKEN })).then(function (n) {
+          r.data.numeros = n && !n.error && n.data && typeof n.data === "object" && !Array.isArray(n.data) ? n.data : {}; return r;
+        }, function () { r.data.numeros = {}; return r; });
+      });
     });
   }
   function carregar() {
@@ -190,6 +195,36 @@
     return h;
   }
 
+  // ---------- busca: nº da loja, nº do chamado, nº do serviço, cliente, endereço ----------
+  var BUSCA = "";
+  function norm(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  function numeroDe(s) { return D && D.numeros && D.numeros[s.id] !== undefined && D.numeros[s.id] !== null ? Number(D.numeros[s.id]) : null; }
+  function selaNumero(s) { var n = numeroDe(s); return n === null ? "" : '<span class="selo" title="Número de identificação do serviço">Nº ' + ("0000" + n).slice(-4) + "</span>"; }
+  function textoBusca(s) {
+    var n = numeroDe(s);
+    return norm([s.cliente, s.referencia, s.descricao, s.protocolo, s.endereco, s.prefeitura, s.secretaria, s.observacoes, n === null ? "" : "n " + ("0000" + n).slice(-4)].filter(Boolean).join(" \n "));
+  }
+  function bate(texto, q) {
+    var runs = {}; (texto.match(/\d+/g) || []).forEach(function (d) { runs[String(Number(d))] = 1; });
+    return norm(q).split(/\s+/).filter(Boolean).every(function (t) {
+      if (/^\d+$/.test(t)) return !!runs[String(Number(t))] || (t.length >= 3 && texto.indexOf(t) >= 0);   // 320 acha 0320; 39958 acha "Chamado nº 39958"
+      return texto.indexOf(t) >= 0;
+    });
+  }
+  function aplicarBusca() {
+    var q = BUSCA.trim(), achou = 0, total = 0;
+    $$("[data-busca]").forEach(function (el) {
+      total++; var ok = !q || bate(el.getAttribute("data-busca"), q);
+      el.style.display = ok ? "" : "none"; if (ok) achou++;
+    });
+    var r = $("#busca-res"); if (r) r.textContent = q ? (achou ? achou + " de " + total + " serviço(s)" : "Nenhum serviço encontrado para “" + q + "”.") : "";
+  }
+  function htmlBusca() {
+    if (!D.servicos.length) return "";
+    return '<div class="cartao" style="margin-top:14px"><label style="margin:0">🔎 Buscar serviço<input id="busca" type="search" inputmode="search" autocomplete="off" placeholder="nº da loja, nº do chamado, cliente…" value="' + esc(BUSCA) + '"></label>' +
+      '<div id="busca-res" class="peq mudo" style="margin-top:4px"></div></div>';
+  }
+
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
@@ -221,6 +256,7 @@
         }).join("") + "</div>";
     });
 
+    h += htmlBusca();
     // OS da prefeitura numa área separada dos serviços particulares
     var dePref = D.servicos.filter(function (s) { return s.prefeitura; }), particulares = D.servicos.filter(function (s) { return !s.prefeitura; });
     if (dePref.length) {
@@ -236,6 +272,7 @@
     app.innerHTML = h;
 
     A.ligarInstalar($("#b-instalar"));
+    if ($("#busca")) { $("#busca").oninput = function () { BUSCA = this.value; aplicarBusca(); }; aplicarBusca(); }
     $("#b-atualizar").onclick = function () { carregar().then(function () { A.avisar("Atualizado"); }); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
     if ($("#b-km")) $("#b-km").onclick = fluxoKm;
@@ -263,7 +300,7 @@
   }
   function cartaoServico(s) {
     var h = "", cheg = chegadaNaLoja(s);
-    h += '<div class="cartao"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) +
+    h += '<div class="cartao" data-busca="' + esc(textoBusca(s)) + '"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + selaNumero(s) +
       (s.data_prevista ? '<span class="dir mudo peq">📅 ' + A.dataSimples(s.data_prevista) + "</span>" : "") + "</div>" +
       (s.prefeitura ? '<div class="aviso" style="margin:8px 0 0">🏛️ <b>' + esc(s.prefeitura) + "</b>" + (s.protocolo ? " · OS/Protocolo <b>" + esc(s.protocolo) + "</b>" : "") +
         (s.tipo_publico ? "<br>" + esc(TIPO_PUBLICO[s.tipo_publico] || "") : "") + (s.secretaria ? " · " + esc(s.secretaria) : "") +
