@@ -39,6 +39,8 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
   (interessados com data de retorno, R$ 300,00 de instalação + R$ 180,00/mês (mensalidade padrão desde 12/12/2026; parceiros já cadastrados mantêm o valor que está na ficha deles)).
 - SQLs ficam em `servicos/*.sql` e são **rodados pelo dono**; ao criar um, avisar e dizer o nome do arquivo.
 
+- **Dados da empresa / titular + leitura de documentos** (14/12/2026, sem SQL novo; `empresa.js`, `leitor-docs-firma.js` = `window.AGE_LERDOC`): em 🏢 Dados da empresa cada linha tem 📋 Copiar e 📤 Compartilhar (menu do celular; no PC abre o WhatsApp), mais "📤 Compartilhar tudo", "💳 Dados bancários" (bloco pronto: razão social, CNPJ, banco, agência, conta, titular, Pix) e "📄 Ler documento" (só os dados, o arquivo não é guardado). Grupo novo "Dados pessoais do titular". Em 📁 Documentos da firma o arquivo é lido ao anexar: sugere nome, categoria e validade e mostra os dados em caixas editáveis ("confira antes de salvar"; marcadas só o que é novo/diferente) que vão para `empresa_dados` ao guardar. Reconhece Cartão CNPJ, dados bancários/comprovante, CNH (nome, CPF, nº, categoria, validade) e certidões (validade). Testado com texto simulado e Supabase simulado; **não** com PDF/foto real nem no celular (o leitor do Cartão CNPJ lê por rótulos; o layout real pode variar). Vale para AGE e parceiros BH (mesmos arquivos).
+
 ## `parceiros-bh/` — kit dos parceiros do BH
 - Cada parceiro tem **o próprio Supabase** e o próprio link; `gerar.mjs` (um) e `gerar-todos.mjs` (lista `parceiros.json`) montam o app em `dist/`.
 - Modo `parceiro-bh` e `ABAS_PERMITIDAS` em `config.js`. Abas padrão do parceiro definidas pelo dono (ver `gerar.mjs`);
