@@ -714,7 +714,11 @@
     if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { A.avisar("O leitor de arquivos não carregou. Atualize a página.", "erro"); return; }
     var itens = [];
     var j = A.janela('<p class="peq mudo" style="margin:0 0 8px">Escolha o <b>print, foto ou PDF</b> do acordo (ex.: “Detalhes do seu acordo” do app do banco). O app lê o credor, o contrato, os valores e <b>todas as parcelas</b> (as já pagas ficam marcadas). <b>Confira antes de cadastrar.</b></p>' +
-      '<div class="acoes"><button class="prim" id="ac-esc">📄 Escolher arquivos</button></div><input type="file" id="ac-arq" accept="application/pdf,image/*" multiple class="oculto">' +
+      '<div class="acoes"><button class="prim" id="ac-esc">📄 Escolher arquivos</button> <button id="ac-mao-b">✍️ Digitar à mão</button></div><input type="file" id="ac-arq" accept="application/pdf,image/*" multiple class="oculto">' +
+      '<div class="cartao oculto" id="ac-mao"><b>✍️ Acordo digitado</b><div class="duas"><div><label>Credor</label><input id="am-cred" maxlength="120" placeholder="Ex.: Banco Inter"></div><div><label>Nº do contrato</label><input id="am-num" maxlength="80"></div></div>' +
+      '<div class="duas"><div><label>Entrada (R$) — 1ª parcela</label><input id="am-ent" inputmode="decimal"></div><div><label>Vencimento da entrada</label><input type="date" id="am-ve"></div></div>' +
+      '<div class="duas"><div><label>Parcelas depois da entrada</label><input id="am-n" type="number" min="0" max="120" value="0"></div><div><label>Valor de cada uma (R$)</label><input id="am-vp" inputmode="decimal"></div></div>' +
+      '<p class="peq mudo" style="margin:2px 0">As demais vencem no mesmo dia de cada mês. Depois você ajusta qualquer data ou valor, e marca as já pagas.</p><div class="acoes"><button class="prim" id="am-ok">Montar as parcelas</button></div></div>' +
       '<div id="ac-st" class="peq" style="margin:8px 0"></div><div id="ac-lista"></div><p class="peq" id="ac-msg" style="color:var(--critico)"></p>' +
       '<div class="acoes"><button class="prim" id="ac-ok" disabled>💾 Cadastrar</button><button id="ac-fechar">Fechar</button></div>', { titulo: "🤝 Ler acordo de dívida", larga: true, semRascunho: true, aoFechar: function () { refrescar(); if (depois) depois(); } }), el = j.el;
     function existente(it) { return it.contrato ? dividas().filter(function (d) { return d.numero && String(d.numero).replace(/\D/g, "") === it.contrato; })[0] : null; }
@@ -759,6 +763,16 @@
     }
     $("#ac-esc", el).onclick = function () { $("#ac-arq", el).value = ""; $("#ac-arq", el).click(); };
     $("#ac-arq", el).onchange = function () { var fs = Array.prototype.slice.call(this.files || []).slice(0, 10); if (fs.length) iniciar(fs); };
+    $("#ac-mao-b", el).onclick = function () { $("#ac-mao", el).classList.toggle("oculto"); };
+    $("#am-ok", el).onclick = function () {
+      var ent = lerValor($("#am-ent", el).value), ve = $("#am-ve", el).value, n = Math.max(0, Math.min(120, parseInt($("#am-n", el).value, 10) || 0)), vp = lerValor($("#am-vp", el).value), cred = $("#am-cred", el).value.trim(), num0 = $("#am-num", el).value.replace(/\D/g, "");
+      if (!(ent > 0) || !ve) { $("#ac-msg", el).textContent = "Informe o valor e o vencimento da entrada (1ª parcela)."; return; }
+      if (n > 0 && !(vp > 0)) { $("#ac-msg", el).textContent = "Informe o valor de cada parcela."; return; }
+      $("#ac-msg", el).textContent = "";
+      var ps = montarParcelasAcordo({ entrada: ent, vencEntrada: ve, nDemais: n, valorDemais: n ? vp : null, parcelas: [], dia: null }), total = ent + (n ? n * vp : 0);
+      itens.push({ nome: "digitado à mão", nomeDivida: ((cred ? cred + " — " : "") + "Acordo").slice(0, 200), credor: cred, contrato: num0, total: Math.round(total * 100) / 100, atualizado: null, desconto: null, pctDesc: null, parcelas: ps });
+      $("#ac-st", el).textContent = "Confira e toque em Cadastrar."; $("#ac-mao", el).classList.add("oculto"); desenhar();
+    };
     $("#ac-fechar", el).onclick = function () { j.fechar(); };
     if (arquivosIni && arquivosIni.length) iniciar(arquivosIni);
     $("#ac-ok", el).onclick = function () {
