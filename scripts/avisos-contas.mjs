@@ -22,7 +22,7 @@ async function rpc(nome, corpo) {
   if (!r.ok) throw new Error(`${nome}: ${r.status} ${txt.slice(0, 200)}`);
   return txt ? JSON.parse(txt) : null;
 }
-const PESSOA = { eu: "", elaine: " [Elaine]", casa: " [Casa]" };
+const PESSOA = { eu: "", elaine: " [Elaine]", casa: " [Comum]" };
 // quando vence / quando venceu / dias de atraso
 const quando = (i) => i.dias < 0 ? `venceu em ${data(i.vencimento)} — ${-i.dias} dia${i.dias === -1 ? "" : "s"} de atraso` : i.dias === 0 ? `vence HOJE (${data(i.vencimento)})` : `vence em ${data(i.vencimento)}${i.dias === 1 ? " (amanhã)" : ` (em ${i.dias} dias)`}`;
 const linha = (i) => `• ${i.nome}${PESSOA[i.pessoa] || ""}${i.parcela_total ? ` (${i.parcela_n}/${i.parcela_total})` : ""} — ${reais(i.valor)} — ${quando(i)}`;
@@ -32,9 +32,9 @@ export function montarMensagem(itens) {
   if (g("atraso").length) blocos.push(`⚠️ ATRASADAS (${reais(soma(g("atraso")))})\n${g("atraso").map(linha).join("\n")}`);
   if (g("hoje").length) blocos.push(`🔴 VENCEM HOJE (${reais(soma(g("hoje")))})\n${g("hoje").map(linha).join("\n")}`);
   if (g("antes").length) blocos.push(`⏰ VENCEM EM BREVE (${reais(soma(g("antes")))})\n${g("antes").map(linha).join("\n")}`);
-  const rot = { eu: "Minhas", elaine: "Elaine", casa: "Casa" }, por = Object.keys(rot).map((k) => [rot[k], soma(itens.filter((i) => (i.pessoa || "eu") === k))]).filter((x) => x[1] > 0);
+  const rot = { eu: "Minhas", elaine: "Elaine", casa: "Contas comuns" }, por = Object.keys(rot).map((k) => [rot[k], soma(itens.filter((i) => (i.pessoa || "eu") === k))]).filter((x) => x[1] > 0);
   const totais = por.length > 1 ? `\n\nPor pessoa: ${por.map((x) => `${x[0]} ${reais(x[1])}`).join(" · ")}` : "";
-  return `🏠 AGE — contas de casa\n\n${blocos.join("\n\n")}${totais}\n\nDepois de pagar, marque como paga na aba Contas de casa do painel.`;
+  return `🏠 AGE — contas de casa\n\n${blocos.join("\n\n")}${totais}\n\nDepois de pagar, marque como paga no painel (Contas de casa; as comuns em Contas comuns).`;
 }
 async function principal() {
   const itens = await rpc("lembretes_contas", { p_chave: env.LEMBRETE_CHAVE });
