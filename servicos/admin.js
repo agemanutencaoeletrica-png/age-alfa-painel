@@ -280,6 +280,36 @@
     return { total: total, emAberto: emAberto };
   }
 
+  // chegada repetida: nova "chegada" na mesma loja/serviço sem saída no meio (o app antigo deixava bater duas vezes). Fica a 1ª.
+  function chaveLocal(p) {   // mesma loja (ou mesmo cliente) = mesmo local, mesmo com chamados diferentes
+    var sv = p.servico_id ? porId(S.serv, p.servico_id) : null, o = sv ? porId(S.obras, sv.obra_id) : null;
+    return o ? (o.loja_id ? "L" + o.loja_id : "C" + String(o.cliente || "").trim().toLowerCase()) : "S" + (p.servico_id || "");
+  }
+  function pontosRepetidos(pontos) {
+    var ord = pontos.slice().sort(function (a, b) { return new Date(a.criado_em) - new Date(b.criado_em); }), dentro = {}, rep = [];
+    ord.forEach(function (p) {
+      var k = p.funcionario_id;
+      if (p.tipo === "saida") { dentro[k] = null; return; }
+      if (p.tipo !== "chegada") return;
+      var d = dentro[k];
+      if (d && chaveLocal(d) === chaveLocal(p)) rep.push(p);
+      else dentro[k] = p;
+    });
+    return rep;
+  }
+  function removerRepetidos(rep, depois) {
+    if (!rep.length) return;
+    if (!A.confirmar("Remover " + rep.length + " chegada(s) repetida(s)? Fica a primeira de cada loja; a remoção entra no histórico de ajustes.")) return;
+    var ids = rep.map(function (p) { return p.id; });
+    q(sb.from("pontos").delete().in("id", ids).select()).then(function (r) {
+      var feitos = r && r.length !== undefined ? r.length : ids.length;
+      if (!window.AGE_PONTOAUD || !window.AGE_PONTOAUD.anotar) return feitos;
+      return rep.reduce(function (pr, p) {
+        return pr.then(function () { return window.AGE_PONTOAUD.anotar(P, { em: new Date().toISOString(), func: p.funcionario_id, nome: nomeFunc(p.funcionario_id), dia: A.isoLocal(new Date(p.criado_em)), acao: "apagou", tipo: p.tipo, de: A.hora(p.criado_em), para: "", motivo: "Chegada repetida na mesma loja (duplicidade)", ponto: p.id }); });
+      }, Promise.resolve()).then(function () { return feitos; });
+    }).then(function (n) { A.avisar(n + " chegada(s) repetida(s) removida(s)", "ok"); if (depois) depois(); }).catch(falhou);
+  }
+
   // ---------- fotos (pasta privada; links temporários de 1 hora) ----------
   function htmlFoto(caminho, etiqueta) {
     if (/^manual\//.test(String(caminho))) return '<span class="selo atencao" title="Registro lançado pelo responsável, sem foto">✍ ' + esc(etiqueta || "Lançado pelo responsável") + "</span>";
@@ -834,6 +864,7 @@
         '<div class="ladrilho"><div class="r">Orçamentos</div><div class="v">' + aguard.length + '</div><div class="d">' +
         A.dinheiro(aguard.reduce(function (t, o) { return t + Number(o.total); }, 0)) + " aguardando cliente</div></div>" +
         (reprov ? '<a class="ladrilho" href="#servicos" id="h-reprov" style="text-decoration:none;color:inherit;border:2px solid var(--critico)"><div class="r">🚨 Reprovados / reclamações</div><div class="v">' + reprov + '</div><div class="d">voltar e refazer</div></a>' : "") +
+        tilesChamados() +
         (visitasOrc ? '<a class="ladrilho" href="#servicos" id="h-visitas-orc" style="text-decoration:none;color:inherit"><div class="r">🧾 Visitas de orçamento</div><div class="v">' + visitasOrc + '</div><div class="d">aguardando aprovação</div></a>' : "") + "</div>";
       var daEquipe = S.serv.filter(function (s) { return s.criado_pelo_funcionario && new Date(s.criado_em) >= ini; });
       if (daEquipe.length) h += '<div class="aviso">🆕 A equipe cadastrou ' + (daEquipe.length === 1 ? "1 serviço" : daEquipe.length + " serviços") +
@@ -855,10 +886,11 @@
         meus.forEach(registrarInfoPonto);
         h += '<div class="cartao"><div class="linha"><h3>' + esc(f.nome) + "</h3>" + est +
           (meus.some(function (p) { return p.lat === null; }) ? '<span class="selo critico">sem GPS</span>' : "") +
+          (pontosRepetidos(meus).length ? '<span class="selo atencao" title="Remova em Ponto → 🧹 Remover repetidas">⚠️ ' + pontosRepetidos(meus).length + ' chegada(s) repetida(s)</span>' : "") +
           '<span class="dir forte">' + (meus.length ? A.duracao(hr.total) + (hr.emAberto ? " até agora" : "") : "") + "</span></div>" +
           (chegada ? '<div class="peq mudo">Chegada ' + A.hora(chegada.criado_em) + (o ? " · último local: " + esc(o.cliente) : "") + "</div>" : "") +
           usosKm(kms.filter(function (k) { return k.funcionario_id === f.id; })).reverse().map(linhaUsoHoje).join("") +
-          (meus.length || kms.some(function (k) { return k.funcionario_id === f.id; }) ? '<div class="fotos">' + meus.map(function (p) { return htmlFoto(p.foto, A.TIPO_PONTO[p.tipo] + " " + A.hora(p.criado_em)); }).join("") +
+          (meus.length || kms.some(function (k) { return k.funcionario_id === f.id; }) ? '<div class="fotos">' + meus.map(function (p) { return htmlFoto(p.foto, (pontosRepetidos(meus).indexOf(p) >= 0 ? "⚠ repetida " : "") + A.TIPO_PONTO[p.tipo] + " " + A.hora(p.criado_em)); }).join("") +
             kms.filter(function (k) { return k.funcionario_id === f.id; }).map(function (k) { return htmlFoto(k.foto, "🚗 KM " + A.hora(k.criado_em)); }).join("") + "</div>" : "") +
           "</div>";
       });
@@ -867,6 +899,7 @@
       if (window.AGE_BH) window.AGE_BH.aviso($("#bh-aviso", c), P);
       if (window.AGE_BOLETOS) window.AGE_BOLETOS.aviso($("#bl-aviso", c), P);
       if (window.AGE_PASTA) window.AGE_PASTA.auto(P, $("#pf-aviso", c));
+      ligarContagemChamados(c);
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });
@@ -904,22 +937,58 @@
     if (!S.semEtapa) dados.etapa = "servico";
     return q(sb.from("servicos").update(dados).eq("id", sid).select().single()).then(function (n) { trocar(S.serv, n); A.avisar("✅ Orçamento aprovado: agora é serviço a executar" + (n.funcionario_id ? " (" + nomeFunc(n.funcionario_id) + ")" : " — escolha o funcionário"), "ok"); return n; });
   }
+  // 📋 quantos chamados do BH (serviços com nº de chamado) estão abertos e quantos já foram concluídos
+  function contagemChamados() {
+    var r = { aberto: 0, andamento: 0, aguardando: 0, concluido: 0, cancelado: 0 };
+    S.serv.forEach(function (x) {
+      var o = porId(S.obras, x.obra_id); if (!o || !o.chamado) return;
+      if (x.status === "aberto") r.aberto++; else if (x.status === "em_andamento") r.andamento++; else if (x.status === "aguardando") r.aguardando++;
+      else if (x.status === "concluido") r.concluido++; else if (x.status === "cancelado") r.cancelado++;
+    });
+    r.abertos = r.aberto + r.andamento + r.aguardando;
+    return r;
+  }
+  function tilesChamados() {
+    var n = contagemChamados();
+    return '<a class="ladrilho" href="#servicos" data-cc="ativos" style="text-decoration:none;color:inherit;border-left:4px solid var(--atencao)"><div class="r">📋 Chamados abertos</div><div class="v">' + n.abertos + '</div><div class="d">' +
+      n.aberto + " novos · " + n.andamento + " em andamento" + (n.aguardando ? " · " + n.aguardando + " aguardando aprovação" : "") + '</div></a>' +
+      '<a class="ladrilho" href="#servicos" data-cc="concluido" style="text-decoration:none;color:inherit;border-left:4px solid var(--bom)"><div class="r">✅ Chamados concluídos</div><div class="v">' + n.concluido + '</div><div class="d">' + (n.cancelado ? n.cancelado + " cancelados (não contam)" : "no histórico") + "</div></a>";
+  }
+  function htmlContagemChamados() { return '<div class="ladrilhos" style="margin:0 0 12px">' + tilesChamados() + "</div>"; }
+  function ligarContagemChamados(c) { $$("[data-cc]", c).forEach(function (a) { a.onclick = function () { filtroServ.st = a.dataset.cc; }; }); }
   function verServicos(c) {
     var F = filtroServ;
     var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button class="prim" id="b-entrada">📥 Entrada de arquivos</button> <button id="b-contador">📤 Contador</button> <button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
+      htmlContagemChamados() +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
       '<option value="concluido">Concluídos</option><option value="cancelado">Cancelados</option><option value="equipe">Criados pela equipe</option><option value="todos">Todos</option></select>' +
       '<select id="fs-func" aria-label="Funcionário"><option value="">Todos os funcionários</option><option value="-">Sem funcionário</option>' +
       S.func.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
+      '<select id="fs-coord" aria-label="Coordenador do BH"><option value="">Coordenador (orçamentos feitos)</option></select>' +
       '<select id="fs-ordem" aria-label="Ordem"><option value="recentes">📅 Mais recentes primeiro</option><option value="antigos">📅 Mais antigos primeiro</option><option value="loja">🏪 Por nº da loja</option></select>' +
       '<input id="fs-busca" type="search" placeholder="Buscar cliente, endereço ou nº do chamado"></div>' +
       (S.pref.length ? '<p class="mudo peq" style="margin:-4px 0 10px">Aqui ficam os clientes particulares e as lojas. As OS da prefeitura ficam na aba <a href="#prefeitura">🏛️ Prefeitura</a>.</p>' : "") +
-      '<div id="lista-serv"></div>';
+      '<div id="barra-coord" style="margin:0 0 10px"></div><div id="lista-serv"></div>';
     c.innerHTML = h;
+    ligarContagemChamados(c);
     $("#fs-cat").value = F.cat; $("#fs-st").value = F.st; $("#fs-func").value = F.func; $("#fs-busca").value = F.busca; $("#fs-ordem").value = F.ordem || "recentes";
-    ["#fs-cat", "#fs-st", "#fs-func", "#fs-ordem"].forEach(function (s) { $(s).onchange = function () { lerFiltro(); listar(); }; });
+    (function () {   // coordenadores lidos nos chamados (com a quantidade de chamados de cada um)
+      var cont = {}, nomes = {}, sem = 0;
+      S.obras.forEach(function (o) { if (!o.chamado || ehPrefObra(o) || !S.serv.some(function (x) { return x.obra_id === o.id && x.status === "aguardando"; })) return; var cd = coordenadorObra(o); if (!cd) { sem++; return; } cont[cd.chave] = (cont[cd.chave] || 0) + 1; nomes[cd.chave] = nomes[cd.chave] || cd.nome; });
+      $("#fs-coord").innerHTML = '<option value="">Coordenador (orçamentos feitos)</option>' + Object.keys(cont).sort().map(function (k) { return '<option value="' + esc(k) + '">👤 ' + esc(nomes[k]) + " (" + cont[k] + ")</option>"; }).join("") +
+        (sem ? '<option value="-">Orçados sem coordenador lido (' + sem + ")</option>" : "");
+      $("#fs-coord").value = F.coord || "";
+      if ($("#fs-coord").value !== (F.coord || "")) F.coord = "";
+    })();
+    ["#fs-cat", "#fs-st", "#fs-func", "#fs-ordem", "#fs-coord"].forEach(function (s) {
+      $(s).onchange = function () {
+        // escolher um coordenador mostra os chamados em que a AGE já fez o orçamento (muda a situação se estava em "abertos")
+        if (s === "#fs-coord" && $("#fs-coord").value && $("#fs-st").value === "ativos") $("#fs-st").value = "aguardando";
+        lerFiltro(); listar();
+      };
+    });
     $("#fs-busca").oninput = function () { lerFiltro(); listar(); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
     $("#b-chamado").onclick = function () { importarChamado(); };
@@ -927,7 +996,7 @@
     $("#b-entrada").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-feriados").onclick = function () { if (window.AGE_FER) window.AGE_FER.ver(P); };
     if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso"), P, function () { if ($("#lista-serv")) listar(); });
-    function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
+    function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.coord = $("#fs-coord").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
 
     function passa(s) {
       if (F.cat && s.categoria !== F.cat) return false;
@@ -942,6 +1011,7 @@
     function listar() {
       var obras = S.obras.filter(function (o) {
         if (ehPrefObra(o)) return false;
+        if (F.coord) { var cdo = coordenadorObra(o); if (F.coord === "-" ? (cdo || !o.chamado) : (!cdo || cdo.chave !== F.coord)) return false; }
         if (F.busca && ((o.cliente || "") + " " + (o.endereco || "") + " " + (o.telefone || "") + " " + (o.chamado || "")).toLowerCase().indexOf(F.busca) < 0) return false;
         var partes = S.serv.filter(function (s) { return s.obra_id === o.id; });
         if (!partes.length) return F.st === "todos" && !F.cat && !F.func;
@@ -965,6 +1035,12 @@
         grupos[k].push(o);
       });
       var l = $("#lista-serv");
+      var bc = $("#barra-coord");
+      if (bc) {
+        var nomeSel = F.coord && F.coord !== "-" && obras.length ? (coordenadorObra(obras[0]) || {}).nome : "";
+        bc.innerHTML = nomeSel ? '<button class="prim" id="b-msg-coord">📋 Mensagem para ' + esc(nomeSel.split(" ")[0]) + " com estes " + obras.length + " chamado(s)</button>" : "";
+        if (nomeSel) $("#b-msg-coord").onclick = function () { mensagemCoordenador(obras.slice().sort(function (a, b) { return dataObra(a) - dataObra(b); }), nomeSel); };
+      }
       if (!obras.length) { l.innerHTML = '<div class="cartao vazio">Nenhum serviço com este filtro.</div>'; return; }
       l.innerHTML = ordemG.map(function (k) {
         var g = grupos[k];
@@ -973,8 +1049,8 @@
       }).join("");
       function cartaoObra(o) {
         var partes = S.serv.filter(function (s) { return s.obra_id === o.id && passa(s); });
-        return '<div class="cartao"><div class="linha"><h3>' + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) +
-          '<span class="dir"><button class="peq" data-parte="' + o.id + '">+ Parte</button> <button class="peq" data-orc-obra="' + o.id + '">💲 Orçamento</button> ' +
+        return '<div class="cartao"><div class="linha"><h3>' + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + (coordenadorObra(o) ? '<span class="selo" title="Coordenador do BH">👤 ' + esc(coordenadorObra(o).nome) + "</span>" : "") +
+          '<span class="dir">' + (coordenadorObra(o) ? '<button class="peq" data-msg-coord="' + o.id + '" title="Mensagem para o coordenador">📋 Coordenador</button> ' : "") + '<button class="peq" data-parte="' + o.id + '">+ Parte</button> <button class="peq" data-orc-obra="' + o.id + '">💲 Orçamento</button> ' +
           '<button class="peq" data-obra="' + o.id + '">Editar</button></span></div>' +
           (o.endereco ? '<div class="peq"><a href="' + A.linkEndereco(o.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(o.endereco) + "</a></div>" : "") +
           seloFeriado(o) +
@@ -997,6 +1073,7 @@
       $$("[data-aprovar]", l).forEach(function (b) {
         b.onclick = function (ev) { ev.stopPropagation(); A.ocupado(b, true, "..."); aprovarOrcamento(b.dataset.aprovar).then(function () { listar(); }).catch(function (e) { A.ocupado(b, false); falhou(e); }); };
       });
+      $$("[data-msg-coord]", l).forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var o = porId(S.obras, b.dataset.msgCoord); if (o) mensagemCoordenador([o], coordenadorObra(o).nome); }; });
       $$("[data-parte]", l).forEach(function (b) { b.onclick = function () { novoServico(b.dataset.parte); }; });
       $$("[data-obra]", l).forEach(function (b) { b.onclick = function () { editarObra(b.dataset.obra); }; });
       $$("[data-orc-obra]", l).forEach(function (b) { b.onclick = function () { orcamentoDaObra(b.dataset.orcObra); }; });
@@ -1020,6 +1097,44 @@
     var t = new Date(o.criado_em || 0).getTime();
     S.serv.forEach(function (x) { if (x.obra_id === o.id) t = Math.max(t, new Date(x.criado_em || 0).getTime()); });
     return t;
+  }
+  // coordenador do BH que cuida do chamado: vem da tela Detalhes do portal e fica na descrição ("· Coordenador: Ramon ·")
+  function coordenadorObra(o) {
+    if (!o) return null;
+    var textos = [o.observacoes].concat(S.serv.filter(function (x) { return x.obra_id === o.id; }).map(function (x) { return x.descricao; }));
+    for (var i = 0; i < textos.length; i++) {
+      var m = String(textos[i] || "").match(/Coordenador:\s*([^·\n]+)/i);
+      if (m && m[1].trim()) { var nome = m[1].trim().replace(/\s+/g, " "); return { nome: nome, chave: semAcento(nome).toLowerCase() }; }
+    }
+    return null;
+  }
+  // mensagem para o coordenador do BH com os chamados orçados (copiar ou compartilhar); lista = obras
+  function mensagemCoordenador(lista, nomeCoord) {
+    var primeiro = String(nomeCoord || "").split(" ")[0] || "";
+    var motivos = { mat: "estão aguardando os materiais, que ainda não chegaram", apr: "estão aguardando a aprovação do orçamento", lista: "" };
+    var linhaDe = function (o) {
+      var sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0], d = sv ? String(sv.descricao || "") : "", ab = aberturaChamado(o);
+      var txt = d.split("\n").slice(1).join(" ").split(" · ")[0].trim() || d.split("\n")[0].replace(/^Chamado n[ºo]\s*\d+\s*(\([^)]*\))?\s*/i, "").split(" · ")[0].trim();
+      return "• " + o.cliente + (o.chamado ? " · Chamado " + o.chamado : "") + (ab ? " · aberto " + A.data(ab) : "") + (txt ? " — " + (txt.length > 110 ? txt.slice(0, 110) + "…" : txt) : "");
+    };
+    var j = A.janela('<label for="mc-mot">Assunto</label><select id="mc-mot"><option value="mat">📦 Os materiais não chegaram</option><option value="apr">🧾 Aguardando aprovação do orçamento</option><option value="lista">📋 Só a lista dos chamados</option></select>' +
+      '<div id="mc-lista" style="margin:8px 0">' + lista.map(function (o, i) { return '<label class="marca-linha"><input type="checkbox" data-mc="' + i + '" checked> ' + esc(o.cliente) + (o.chamado ? " · " + esc(o.chamado) : "") + "</label>"; }).join("") + "</div>" +
+      '<label for="mc-txt">Mensagem (pode editar)</label><textarea id="mc-txt" rows="10"></textarea>' +
+      '<div class="acoes"><button class="prim" id="mc-comp">📤 Compartilhar (WhatsApp)</button><button id="mc-cop">📋 Copiar</button></div>', { titulo: "Mensagem para " + (nomeCoord || "o coordenador") });
+    var el = j.el;
+    function montar() {
+      var m = $("#mc-mot", el).value, esc2 = lista.filter(function (o, i) { return $('[data-mc="' + i + '"]', el).checked; });
+      $("#mc-txt", el).value = (primeiro ? "Olá, " + primeiro + "! " : "Olá! ") + (m === "lista" ? "Segue a lista dos chamados em que a AGE já fez o orçamento:" : "Os chamados abaixo, em que a AGE já fez o orçamento, " + motivos[m] + ":") +
+        "\n\n" + esc2.map(linhaDe).join("\n") + (m === "mat" ? "\n\nPode verificar, por favor? Assim que os materiais chegarem, a AGE executa." : m === "apr" ? "\n\nPode verificar a aprovação, por favor?" : "") + "\n\nObrigado.";
+    }
+    $("#mc-mot", el).onchange = montar;
+    $$("[data-mc]", el).forEach(function (c) { c.onchange = montar; });
+    montar();
+    $("#mc-comp", el).onclick = function () { A.compartilhar({ titulo: "Chamados AGE", texto: $("#mc-txt", el).value }); };
+    $("#mc-cop", el).onclick = function () {
+      var t = $("#mc-txt", el).value;
+      (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { A.avisar("Mensagem copiada. Cole no WhatsApp.", "ok"); }, function () { window.prompt("Copie a mensagem:", t); });
+    };
   }
   function seloChamado(o) {
     if (!o || !o.chamado) return "";
@@ -2310,7 +2425,7 @@
           var hr = calcHoras(ps, dia === hojeIso ? Date.now() : null);
           var ch = ps.filter(function (p) { return p.tipo === "chegada"; }), sa = ps.filter(function (p) { return p.tipo === "saida"; });
           var ars = ps.map(areaDe).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
-          return { dia: dia, func: ps[0].funcionario_id, areas: ars, area: ars.length === 1 ? ars[0] : ars.length ? "misto" : "", pontos: ps, horas: hr, chegada: ch[0], saida: sa[sa.length - 1], semGps: ps.filter(function (p) { return p.lat === null && !/^manual\//.test(p.foto); }).length };
+          return { dia: dia, func: ps[0].funcionario_id, repetidos: pontosRepetidos(ps), areas: ars, area: ars.length === 1 ? ars[0] : ars.length ? "misto" : "", pontos: ps, horas: hr, chegada: ch[0], saida: sa[sa.length - 1], semGps: ps.filter(function (p) { return p.lat === null && !/^manual\//.test(p.foto); }).length };
         }).sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : nomeFunc(a.func).localeCompare(nomeFunc(b.func)); });
 
         var todosDias = dias;
@@ -2342,12 +2457,19 @@
             '<span class="peq">Chegada <b>' + (d.chegada ? A.hora(d.chegada.criado_em) : "—") + "</b> · Saída <b>" + (d.saida ? A.hora(d.saida.criado_em) : "—") + "</b></span>" +
             (d.horas.emAberto ? '<span class="selo atencao">' + (d.dia === hojeIso ? "ainda trabalhando" : "sem saída") + "</span>" : "") +
             (d.semGps ? '<span class="selo critico">' + d.semGps + " sem GPS</span>" : "") +
+            (d.repetidos.length ? '<span class="selo atencao">⚠️ ' + d.repetidos.length + " chegada(s) repetida(s)</span> " + '<button class="peq" data-pt-rep="' + esc(d.dia + "|" + d.func) + '">🧹 Remover repetidas</button>' : "") +
             (d.horas.emAberto && d.dia !== hojeIso && d.chegada ? '<button class="peq" data-pt-saida="' + esc(d.dia + "|" + d.func) + '">➕ Lançar saída</button>' : "") +
             '<button class="peq" data-pt-ajustar="' + esc(d.dia + "|" + d.func) + '" title="Conferir e corrigir chegada e saída (fica registrado)">🛠 Ajustar</button>' +
             '<span class="dir forte">' + A.duracao(d.horas.total) + "</span></div>" +
-            '<div class="fotos">' + d.pontos.map(function (p) { return htmlFoto(p.foto, A.TIPO_PONTO[p.tipo] + " " + A.hora(p.criado_em)); }).join("") + "</div></div>";
+            '<div class="fotos">' + d.pontos.map(function (p) { return htmlFoto(p.foto, (d.repetidos.indexOf(p) >= 0 ? "⚠ repetida " : "") + A.TIPO_PONTO[p.tipo] + " " + A.hora(p.criado_em)); }).join("") + "</div></div>";
         });
         l.innerHTML = h;
+        $$("[data-pt-rep]", l).forEach(function (b) {
+          b.onclick = function () {
+            var par = b.dataset.ptRep.split("|"), d = dias.filter(function (x) { return x.dia === par[0] && x.func === par[1]; })[0];
+            if (d) removerRepetidos(d.repetidos, carregar);
+          };
+        });
         hidratarFotos(l);
         // auditoria: corrigir hora, acrescentar ou apagar registro lançado pelo responsável (com motivo e histórico)
         $$("[data-pt-ajustar]", l).forEach(function (b) {
@@ -2407,9 +2529,27 @@
   // =================================================================
   var filtroVeic = null;
   function placaVeic(id) { var v = porId(S.veic, id); return v ? v.placa : "—"; }
+  function nomeComb(c) { return { reserva: "reserva", "1/4": "1/4", "1/2": "1/2", "3/4": "3/4", cheio: "cheio" }[c] || String(c || ""); }
+  // KM de ponto a ponto: diferença entre registros seguidos (saída do carro → loja A → loja B → fim)
+  function trechosUso(u) {
+    var seq = [u.ini].concat(u.lojas || [], [u.fim]).filter(Boolean), t = [];
+    for (var i = 1; i < seq.length; i++) {
+      var a = seq[i - 1], b = seq[i], d = b.km - a.km;
+      t.push({ de: a, para: b, km: d, ruim: d < 0,
+        nome: (a.tipo === "inicio" ? "Saída do carro" : (lojaDoKm(a) || "loja")) + " → " + (b.tipo === "fim" ? "fim (devolveu)" : (lojaDoKm(b) || "loja")) });
+    }
+    return t;
+  }
+  function htmlTrechos(u) {
+    var t = trechosUso(u);
+    if (!t.length) return "";
+    return '<div class="peq" style="margin-top:4px"><b>KM ponto a ponto:</b><br>' + t.map(function (x) { return esc(x.nome) + ": <b>" + (x.ruim ? "KM inconsistente" : A.numero(x.km, 0) + " km") + "</b>"; }).join("<br>") + "</div>";
+  }
+  function refUso(u) { return u.ini || u.fim || (u.lojas && u.lojas[0]); }
+  function lojaDoKm(k) { var s = k && k.servico_id ? porId(S.serv, k.servico_id) : null, o = s ? porId(S.obras, s.obra_id) : null; return o ? o.cliente : ""; }
   function registrarInfoKm(k) {
-    infoFoto[k.foto] = "<b>🚗 " + esc(placaVeic(k.veiculo_id)) + " · " + (k.tipo === "fim" ? "fim do uso" : "início do uso") + "</b> · " + esc(nomeFunc(k.funcionario_id)) +
-      "<br>KM informado: <b>" + A.numero(k.km, 0) + "</b> · " + A.dataHora(k.criado_em) + " (hora do servidor)<br>" +
+    infoFoto[k.foto] = "<b>🚗 " + esc(placaVeic(k.veiculo_id)) + " · " + (k.tipo === "fim" ? "fim do uso" : k.tipo === "loja" ? "saída da loja / serviço" : "início do uso") + "</b> · " + esc(nomeFunc(k.funcionario_id)) +
+      "<br>KM informado: <b>" + A.numero(k.km, 0) + "</b>" + (k.combustivel ? " · ⛽ combustível: <b>" + esc(nomeComb(k.combustivel)) + "</b>" : "") + " · " + A.dataHora(k.criado_em) + " (hora do servidor)<br>" +
       (k.lat !== null ? '<a href="' + A.linkMapa(k.lat, k.lng) + '" target="_blank" rel="noopener">📍 Ver no mapa</a> <span class="mudo peq">(precisão ±' + Math.round(k.precisao || 0) + " m)</span>" :
         '<span class="selo critico">sem GPS</span>');
   }
@@ -2420,19 +2560,23 @@
       var c = k.funcionario_id + "|" + k.veiculo_id;
       if (k.tipo === "inicio") {
         if (abertos[c]) usos.push(abertos[c]);
-        abertos[c] = { func: k.funcionario_id, veic: k.veiculo_id, ini: k, fim: null };
+        abertos[c] = { func: k.funcionario_id, veic: k.veiculo_id, ini: k, fim: null, lojas: [] };
+      } else if (k.tipo === "loja") {
+        if (!abertos[c]) abertos[c] = { func: k.funcionario_id, veic: k.veiculo_id, ini: null, fim: null, lojas: [] };
+        abertos[c].lojas.push(k);
       } else if (abertos[c]) { abertos[c].fim = k; usos.push(abertos[c]); delete abertos[c]; }
-      else usos.push({ func: k.funcionario_id, veic: k.veiculo_id, ini: null, fim: k });
+      else usos.push({ func: k.funcionario_id, veic: k.veiculo_id, ini: null, fim: k, lojas: [] });
     });
     Object.keys(abertos).forEach(function (c) { usos.push(abertos[c]); });
     usos.forEach(function (u) { u.km = u.ini && u.fim ? u.fim.km - u.ini.km : null; });
-    return usos.sort(function (a, b) { return new Date((b.ini || b.fim).criado_em) - new Date((a.ini || a.fim).criado_em); });
+    return usos.sort(function (a, b) { return new Date(refUso(b).criado_em) - new Date(refUso(a).criado_em); });
   }
   function linhaUsoHoje(u) {
     return '<div class="peq" style="margin-top:4px">🚗 <b>' + esc(placaVeic(u.veic)) + "</b> · " +
-      (u.ini ? "início " + A.hora(u.ini.criado_em) + " (" + A.numero(u.ini.km, 0) + " km)" : "sem início") + " → " +
-      (u.fim ? "fim " + A.hora(u.fim.criado_em) + " (" + A.numero(u.fim.km, 0) + " km)" : '<span class="selo atencao">em uso</span>') +
-      (u.km !== null ? " · <b>" + A.numero(u.km, 0) + " km rodados</b>" : "") + "</div>";
+      (u.ini ? "início " + A.hora(u.ini.criado_em) + " (" + A.numero(u.ini.km, 0) + " km" + (u.ini.combustivel ? ", ⛽ " + esc(nomeComb(u.ini.combustivel)) : "") + ")" : "sem início") +
+      (u.lojas || []).map(function (k) { return " → 🏪 " + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " (" + A.numero(k.km, 0) + " km" + (k.combustivel ? ", ⛽ " + esc(nomeComb(k.combustivel)) : "") + ")"; }).join("") + " → " +
+      (u.fim ? "fim " + A.hora(u.fim.criado_em) + " (" + A.numero(u.fim.km, 0) + " km" + (u.fim.combustivel ? ", ⛽ " + esc(nomeComb(u.fim.combustivel)) : "") + ")" : '<span class="selo atencao">em uso</span>') +
+      (u.km !== null ? " · <b>" + A.numero(u.km, 0) + " km rodados</b>" : "") + "</div>" + (u.lojas && u.lojas.length ? htmlTrechos(u) : "");
   }
 
   function verVeiculos(c) {
@@ -2480,12 +2624,13 @@
           return '<div class="linha"><b>' + esc(placaVeic(vid)) + '</b><span class="dir">' + A.numero(tot[vid].km, 0) + " km · " + tot[vid].usos + " uso(s)</span></div>";
         }).join("") + "</div>" : "") +
         usos.map(function (u) {
-          var dia = (u.ini || u.fim).criado_em;
+          var dia = refUso(u).criado_em;
           return '<div class="cartao"><div class="linha"><b>🚗 ' + esc(placaVeic(u.veic)) + "</b><span>" + esc(nomeFunc(u.func)) + "</span>" +
             (u.km !== null ? '<span class="dir forte">' + A.numero(u.km, 0) + " km</span>" : '<span class="dir selo atencao">' + (u.ini ? "sem registro de fim" : "sem registro de início") + "</span>") + "</div>" +
-            '<div class="peq mudo">' + A.data(dia) + " · " + (u.ini ? "início " + A.hora(u.ini.criado_em) + " com " + A.numero(u.ini.km, 0) + " km" + (u.ini.lat === null ? " (sem GPS)" : "") : "—") +
-            " → " + (u.fim ? "fim " + A.hora(u.fim.criado_em) + " com " + A.numero(u.fim.km, 0) + " km" + (u.fim.lat === null ? " (sem GPS)" : "") : "—") + "</div>" +
-            '<div class="fotos">' + [u.ini, u.fim].filter(Boolean).map(function (k) { return htmlFoto(k.foto, (k.tipo === "fim" ? "Fim " : "Início ") + A.hora(k.criado_em)); }).join("") + "</div></div>";
+            '<div class="peq mudo">' + A.data(dia) + " · " + (u.ini ? "início " + A.hora(u.ini.criado_em) + " com " + A.numero(u.ini.km, 0) + " km" + (u.ini.combustivel ? " · ⛽ " + esc(nomeComb(u.ini.combustivel)) : "") + (u.ini.lat === null ? " (sem GPS)" : "") : "—") +
+            " → " + (u.fim ? "fim " + A.hora(u.fim.criado_em) + " com " + A.numero(u.fim.km, 0) + " km" + (u.fim.combustivel ? " · ⛽ " + esc(nomeComb(u.fim.combustivel)) : "") + (u.fim.lat === null ? " (sem GPS)" : "") : "—") + "</div>" +
+            (u.lojas && u.lojas.length ? '<div class="peq" style="margin-top:4px">' + u.lojas.map(function (k) { return "🏪 Saída " + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " · " + A.numero(k.km, 0) + " km" + (k.combustivel ? " · ⛽ " + esc(nomeComb(k.combustivel)) : ""); }).join("<br>") + "</div>" : "") + htmlTrechos(u) +
+            '<div class="fotos">' + [u.ini].concat(u.lojas || [], [u.fim]).filter(Boolean).map(function (k) { return htmlFoto(k.foto, (k.tipo === "fim" ? "Fim " : k.tipo === "loja" ? "Saída loja " : "Início ") + A.hora(k.criado_em)); }).join("") + "</div></div>";
         }).join("") + '<p class="mudo peq">Toque na foto para ver o painel do carro e o local (GPS). Os lugares visitados aparecem no <a href="#ponto">Ponto</a> (chegada e saída com GPS).</p>';
         hidratarFotos(l);
       }).catch(function (e) { l.innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
@@ -2495,10 +2640,11 @@
   function csvKm(usos) {
     if (!usos || !usos.length) { A.avisar("Nada para exportar neste período."); return; }
     var cel = function (t) { t = String(t === null || t === undefined ? "" : t); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-    var linhas = [["Data", "Veículo", "Funcionário", "Início (hora)", "KM início", "Fim (hora)", "KM fim", "KM rodados"]];
+    var linhas = [["Data", "Veículo", "Funcionário", "Início (hora)", "KM início", "Combustível início", "Fim (hora)", "KM fim", "Combustível fim", "KM rodados", "Paradas em lojas (hora, KM, combustível)", "KM ponto a ponto"]];
     usos.slice().reverse().forEach(function (u) {
-      linhas.push([A.data((u.ini || u.fim).criado_em), placaVeic(u.veic), nomeFunc(u.func), u.ini ? A.hora(u.ini.criado_em) : "", u.ini ? u.ini.km : "",
-        u.fim ? A.hora(u.fim.criado_em) : "", u.fim ? u.fim.km : "", u.km === null ? "" : u.km]);
+      linhas.push([A.data(refUso(u).criado_em), placaVeic(u.veic), nomeFunc(u.func), u.ini ? A.hora(u.ini.criado_em) : "", u.ini ? u.ini.km : "", u.ini ? nomeComb(u.ini.combustivel) : "",
+        u.fim ? A.hora(u.fim.criado_em) : "", u.fim ? u.fim.km : "", u.fim ? nomeComb(u.fim.combustivel) : "", u.km === null ? "" : u.km,
+        (u.lojas || []).map(function (k) { return (lojaDoKm(k) ? lojaDoKm(k) + " " : "") + A.hora(k.criado_em) + " " + k.km + " km " + nomeComb(k.combustivel); }).join(" | "), trechosUso(u).map(function (x) { return x.nome + " " + x.km + " km"; }).join(" | ")]);
     });
     var csv = "﻿" + linhas.map(function (l) { return l.map(cel).join(";"); }).join("\r\n");
     var a = document.createElement("a");
@@ -5552,7 +5698,7 @@
   function verEquipe(c) {
     c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
-        return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + esc(f.nome) + "</h3>" +
+        return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + (f.numero ? '<span class="selo">Nº ' + esc(String(f.numero).padStart(2, "0")) + "</span> " : "") + esc(f.nome) + "</h3>" +
           '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloCnh(f) +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
           (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
