@@ -84,7 +84,7 @@
 
   function arq(r) { return r.f || new File([r.texto || ""], "texto colado.txt", { type: "text/plain" }); }
   var ROT = { chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"], boletos: ["🏦", "Boletos", "guardar e avisar do vencimento"],
-    acordo: ["🤝", "Acordo de dívida", "Impostos e dívidas → parcelas"], impostos: ["🧾", "Guia de imposto", "Impostos e dívidas"], contas: ["🏠", "Conta / fatura / boleto", "Contas de casa"],
+    acordo: ["🤝", "Acordo de dívida", "Contas de casa (da firma: Impostos e dívidas)"], impostos: ["🧾", "Guia de imposto", "Impostos e dívidas"], contas: ["🏠", "Conta / fatura / boleto", "Contas de casa"],
     firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"],
     feriados: ["📅", "Feriados e horários", "aviso para você e a equipe"], lojas: ["🏪", "Lojas", "dados atualizados das lojas"], "": ["❓", "Não reconheci", ""] };
 
@@ -136,7 +136,11 @@
         else if (k === "boletos") window.AGE_BOLETOS.importar(P, g.map(function (r) { return r.f; }).filter(Boolean), function () { if (window.AGE_FAT && window.AGE_FAT.abrirBoletos) window.AGE_FAT.abrirBoletos(); if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
         else if (k === "avisos") window.AGE_BH.abrir(P, g.map(function (r) { return r.texto; }).join("\n"));
         else if (k === "feriados") { window.AGE_FER.ver(P, g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " planilha(s) de feriado: importe uma de cada vez.", "erro"); }
-        else if (k === "acordo") window.AGE_IMP.abrirAcordos(P, g.map(arq));
+        else if (k === "acordo") {
+          // acordo de dívida: da casa (padrão) vai para Contas de casa; se aparecer o CNPJ da firma, é da firma → Impostos e dívidas
+          var daFirma = g.some(function (r) { return window.AGE_CASA && window.AGE_CASA._ehDaFirma && window.AGE_CASA._ehDaFirma(r.texto || ""); });
+          if (!daFirma && window.AGE_CASA && window.AGE_CASA.acordos) window.AGE_CASA.acordos(P, g.map(arq)); else window.AGE_IMP.abrirAcordos(P, g.map(arq));
+        }
         else if (k === "impostos") window.AGE_IMP.abrirGuias(P, g.map(arq));
         else if (k === "contas") window.AGE_CASA.lerArquivos(P, g.map(arq));
         else if (k === "firma") window.AGE_LERDOC.janelaDados(g.map(arq), P);

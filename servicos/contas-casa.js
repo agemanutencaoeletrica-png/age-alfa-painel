@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var cAtual = null, pend = null, P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [], mercado = [];
+  var cAtual = null, pend = null, P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [], mercado = [], pendAc = null;
   var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Contas comuns" }, PES_ORDEM = ["eu", "elaine"], PES_SEL = ["eu", "elaine", "casa"], COR_PES = { eu: "#1d4ed8", elaine: "#be185d", casa: "#15803d" }, FUNDO_PES = { eu: "rgba(29,78,216,.07)", elaine: "rgba(190,24,93,.08)", casa: "rgba(21,128,61,.07)" }, ICO_PES = { eu: "👤", elaine: "👩", casa: "🏡" }, pctPadrao = 50;   // "casa" = Contas comuns: a parte de cada um entra nas contas de cada pessoa (ver expandir)
   var CATEG = ["Telefone", "Água", "Luz", "Internet", "Moradia", "Cartão", "Escola", "Saúde", "Transporte", "Carro", "Outros"];
   var ATALHOS = [["Telefone", "Telefone"], ["Água", "Água"], ["Luz", "Luz"], ["Internet", "Internet"], ["Gás", "Moradia"], ["Aluguel", "Moradia"], ["Condomínio", "Moradia"], ["IPTU", "Moradia"], ["Cartão de crédito", "Cartão"], ["Escola", "Escola"], ["Plano de saúde", "Saúde"], ["Prestação do carro", "Carro"], ["Seguro do carro", "Carro"], ["IPVA", "Carro"], ["Licenciamento", "Carro"], ["Financiamento", "Outros"]];
@@ -397,7 +397,7 @@
     P = ctx; if (!mes) mes = hoje().slice(0, 7);
     c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2></div><div class="cartao vazio">Carregando...</div>';
     cAtual = c;
-    carregar(function () { if (semTab) { desenhar(c); return; } completar(function () { desenhar(c); if (pend) { var q = pend; pend = null; lerContas(c, q); } }); });
+    carregar(function () { if (semTab) { desenhar(c); return; } completar(function () { desenhar(c); if (pend) { var q = pend; pend = null; lerContas(c, q); } if (pendAc) { var qa = pendAc; pendAc = null; acordoCasa(c, qa); } }); });
   }
   function recarregar(c) { carregar(function () { desenhar(c); }); }
   // quando vence / quando venceu / dias de atraso
@@ -517,7 +517,7 @@
     var aPagar = r2(cm.filter(function (x) { return !x.pago_em; }).reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0)), atrasT = r2(at.reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0));
     var porCat = {}; cm.forEach(function (x) { var k = x.categoria || "Outros"; porCat[k] = (porCat[k] || 0) + (Number(x.valor) || 0); });
     function kpi(t, v, cor) { return '<div style="min-width:130px"><div class="peq mudo">' + t + '</div><b style="font-size:1.1em;' + (cor ? "color:" + cor : "") + '">' + v + "</b></div>"; }
-    c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2><span><button class="prim" id="cc-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta</button> <button id="cc-ler"' + (semTab ? " disabled" : "") + '>📷 Ler conta (boleto ou fatura)</button> <button class="peq" id="cc-regras">⚙ Quem é de quem</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2><span><button class="prim" id="cc-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta</button> <button id="cc-ler"' + (semTab ? " disabled" : "") + '>📷 Ler conta (boleto ou fatura)</button> <button id="cc-acordo"' + (semTab ? " disabled" : "") + '>🤝 Acordo de dívida</button> <button class="peq" id="cc-regras">⚙ Quem é de quem</button></span></div>' +
       (semTab ? '<div class="aviso">Para usar as contas de casa, rode no Supabase o <b>contas-casa.sql</b> (tabelas <b>contas_casa</b> e <b>contas_casa_modelos</b>) e atualize o app.</div>' : "") +
       '<p class="mudo peq" style="margin-top:-4px">Lance telefone, água, luz, internet e outras contas. As <b>contas fixas</b> (todo mês ou todo ano) criam sozinhas os vencimentos dos próximos meses, e o app <b>avisa no Telegram</b> antes de vencer, no dia e se atrasar.</p>' +
       (at.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + at.length + " conta(s) atrasada(s) — " + din(atrasT) + "</b>" + at.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " (" + esc(PESSOAS[x.pessoa || "eu"]) + ") — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ')' + (x.comum ? " · 🏡 parte da conta comum" : ' <button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button>') + "</div>"; }).join("") + (at.length > 8 ? '<div class="peq mudo">e mais ' + (at.length - 8) + "...</div>" : "") + "</div>" : "") +
@@ -539,6 +539,7 @@
     if ($("#cc-comuns", c) && window.AGE_COMUNS) window.AGE_COMUNS.ver($("#cc-comuns", c), P, { mes: mes, aoMudar: function () { recarregar(c); } });
     $("#cc-nova", c).onclick = function () { lancar(null, c); };
     $("#cc-ler", c).onclick = function () { lerContas(c); };
+    $("#cc-acordo", c).onclick = function () { acordoCasa(c); };
     if ($("#cc-res-cp", c)) {
       $("#cc-res-cp", c).onclick = function () { var t = resumoMes(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar("Resumo copiado", "ok"); }, function () { window.prompt("Copie:", t); }); else window.prompt("Copie:", t); };
       $("#cc-res-sh", c).onclick = function () { var t = resumoMes(); if (navigator.share) navigator.share({ text: t }).catch(function () { /* cancelou */ }); else A.abrirZap("https://wa.me/?text=" + encodeURIComponent(t)); };
@@ -632,11 +633,92 @@
 
   // reconhece conta/fatura/boleto (valor + vencimento lidos, e não é tela de limite de cartão)
   function reconhece(txt) { var r = lerConta(txt, ""); return r.valor > 0 && !!r.venc && !r.notas.some(function (n) { return /limite do cart/.test(n); }); }
+  // 🤝 acordo de dívida do cartão/banco (da casa): as parcelas viram contas em "Minhas"/Elaine, as já pagas ficam baixadas
+  function acordoCasa(c, fsIni) {
+    var I = window.AGE_IMP;
+    if (!I || !I._lerAcordo || !I._montarAcordo) { A.avisar("O leitor de acordos não carregou. Atualize a página (Ctrl+F5).", "erro"); return; }
+    var itens = [];
+    var j = A.janela('<p class="peq mudo" style="margin:0 0 8px">Escolha o <b>print, foto ou PDF</b> do acordo (ex.: “Detalhes do seu acordo” do banco) ou <b>digite à mão</b>. As parcelas entram em Contas de casa, uma por mês; as já pagas ficam baixadas.</p>' +
+      '<div class="acoes"><button class="prim" id="ac2-esc">📄 Escolher arquivos</button> <button id="ac2-mao-b">✍️ Digitar à mão</button></div><input type="file" id="ac2-arq" accept="application/pdf,image/*" multiple style="display:none">' +
+      '<div class="cartao" id="ac2-mao" style="display:none"><b>✍️ Acordo digitado</b><div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:4px"><label style="flex:2;min-width:160px">Credor<input id="am-cred" maxlength="120" placeholder="Ex.: Banco Inter"></label><label style="width:150px">Nº do contrato<input id="am-num" maxlength="80"></label></div>' +
+      '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:4px"><label style="width:170px">Entrada (R$) — 1ª parcela<input id="am-ent" inputmode="decimal"></label><label style="width:160px">Vencimento da entrada<input type="date" id="am-ve"></label><label style="width:150px">Parcelas depois<input id="am-n" type="number" min="0" max="120" value="0"></label><label style="width:150px">Valor de cada (R$)<input id="am-vp" inputmode="decimal"></label></div>' +
+      '<div class="acoes"><button class="prim" id="am-ok">Montar as parcelas</button></div></div>' +
+      '<div id="ac2-st" class="peq" style="margin:8px 0"></div><div id="ac2-lista"></div><p class="peq" id="ac2-msg" style="color:var(--perigo,#c0392b)"></p>' +
+      '<div class="acoes"><button class="prim" id="ac2-ok" disabled>💾 Lançar em Contas de casa</button><button id="ac2-x">Fechar</button></div>', { titulo: "🤝 Acordo de dívida (casa)", larga: true, semRascunho: true }), el = j.el;
+    function desenhar() {
+      $("#ac2-lista", el).innerHTML = itens.map(function (it, i) {
+        if (it.erro) return '<div class="cartao"><b>' + esc(it.arquivo) + '</b><div class="peq" style="color:var(--perigo,#c0392b)">⚠ ' + esc(it.erro) + "</div></div>";
+        if (it.salvo) return '<div class="cartao"><b>' + esc(it.nome) + '</b><div class="peq">✅ ' + esc(it.salvo) + "</div></div>";
+        var soma = it.parcelas.reduce(function (t, p) { return t + (Number(p.valor) || 0); }, 0);
+        return '<div class="cartao" data-ac="' + i + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><label style="flex:2;min-width:180px">Nome da conta<input class="ac-nome" maxlength="110" value="' + esc(it.nome) + '"></label><label style="width:150px">Nº do contrato<input class="ac-num" maxlength="80" value="' + esc(it.contrato) + '"></label><label style="width:160px">De quem é<select class="ac-pes"><option value="eu"' + (it.pessoa === "eu" ? " selected" : "") + ">Minhas</option><option value=\"elaine\"" + (it.pessoa === "elaine" ? " selected" : "") + ">Elaine</option></select></label></div>" +
+          '<div class="peq mudo" style="margin-top:4px">Parcelas (1ª = entrada) — ajuste datas e valores; marque “Paga em” nas já pagas:</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th class="peq mudo">Nº</th><th class="peq mudo">Vencimento</th><th class="peq mudo">Valor</th><th class="peq mudo">Paga em</th></tr></thead><tbody>' +
+          it.parcelas.map(function (p, k) { return '<tr data-pk="' + k + '"><td>' + p.numero + '</td><td><input type="date" class="ac-v" value="' + esc(p.vencimento || "") + '"></td><td><input class="ac-val" inputmode="decimal" style="width:100px" value="' + (p.valor ? f2(p.valor) : "") + '"></td><td><input type="date" class="ac-pg" value="' + esc(p.pagoEm || "") + '"></td></tr>'; }).join("") +
+          '</tbody></table></div><div class="peq" style="margin-top:4px">Soma das parcelas: <b>' + din(soma) + "</b>" + (it.total ? " · valor do acordo: <b>" + din(it.total) + "</b>" + (Math.abs(soma - it.total) > 0.05 ? ' <span style="color:var(--atencao,#b7791f)">⚠ difere: confira</span>' : " ✓") : "") + "</div></div>";
+      }).join("");
+      $$("[data-ac]", el).forEach(function (cx) {
+        var it = itens[+cx.dataset.ac];
+        function guardar() { it.nome = $(".ac-nome", cx).value; it.contrato = $(".ac-num", cx).value.replace(/\D/g, ""); it.pessoa = $(".ac-pes", cx).value; $$("[data-pk]", cx).forEach(function (tr) { var p = it.parcelas[+tr.dataset.pk]; p.vencimento = $(".ac-v", tr).value || null; p.valor = num($(".ac-val", tr).value); p.pagoEm = $(".ac-pg", tr).value || null; }); }
+        $$("input,select", cx).forEach(function (x) { x.onchange = function () { guardar(); desenhar(); }; });
+      });
+      var n = itens.filter(function (it) { return !it.erro && !it.salvo; }).length; $("#ac2-ok", el).disabled = !n;
+    }
+    function iniciar(fs) {
+      fs.reduce(function (pr, f, i) {
+        return pr.then(function () {
+          $("#ac2-st", el).textContent = "📖 Lendo " + (i + 1) + " de " + fs.length + "... (foto pode levar até 1 minuto)";
+          return textoDe(f).then(function (t) {
+            var a = I._lerAcordo(t), ps = I._montarAcordo(a);
+            if (!ps.length || (a.total === null && !ps.some(function (p) { return p.valor; }))) { itens.push({ arquivo: f.name || "arquivo", erro: "Não achei as parcelas do acordo. Tente um print mais nítido da lista de parcelas ou use “✍️ Digitar à mão”." }); return; }
+            itens.push({ arquivo: f.name || "arquivo", nome: ((a.credor ? a.credor + " — " : "") + (a.produto || "Acordo")).slice(0, 110), contrato: a.contrato || "", total: a.total, pessoa: pessoaDoTexto(t) === "elaine" ? "elaine" : "eu", parcelas: ps });
+          }, function (e) { itens.push({ arquivo: f.name || "arquivo", erro: A.msgErro ? A.msgErro(e) : String(e && e.message || e) }); });
+        });
+      }, Promise.resolve()).then(function () { $("#ac2-st", el).textContent = "Confira e toque em Lançar."; desenhar(); });
+    }
+    $("#ac2-esc", el).onclick = function () { $("#ac2-arq", el).value = ""; $("#ac2-arq", el).click(); };
+    $("#ac2-arq", el).onchange = function () { var fs = Array.prototype.slice.call(this.files || []).slice(0, 10); if (fs.length) iniciar(fs); };
+    $("#ac2-mao-b", el).onclick = function () { var m = $("#ac2-mao", el); m.style.display = m.style.display === "none" ? "block" : "none"; };
+    $("#am-ok", el).onclick = function () {
+      var ent = num($("#am-ent", el).value), ve = $("#am-ve", el).value, n = Math.max(0, Math.min(120, parseInt($("#am-n", el).value, 10) || 0)), vp = num($("#am-vp", el).value), cred = $("#am-cred", el).value.trim();
+      if (!(ent > 0) || !ve) { $("#ac2-msg", el).textContent = "Informe o valor e o vencimento da entrada (1ª parcela)."; return; }
+      if (n > 0 && !(vp > 0)) { $("#ac2-msg", el).textContent = "Informe o valor de cada parcela."; return; }
+      $("#ac2-msg", el).textContent = "";
+      var ps = I._montarAcordo({ entrada: ent, vencEntrada: ve, nDemais: n, valorDemais: n ? vp : null, parcelas: [], dia: null });
+      itens.push({ arquivo: "digitado", nome: ((cred ? cred + " — " : "") + "Acordo").slice(0, 110), contrato: $("#am-num", el).value.replace(/\D/g, ""), total: r2(ent + (n ? n * vp : 0)), pessoa: "eu", parcelas: ps });
+      $("#ac2-mao", el).style.display = "none"; $("#ac2-st", el).textContent = "Confira e toque em Lançar."; desenhar();
+    };
+    $("#ac2-x", el).onclick = function () { j.fechar(); };
+    $("#ac2-ok", el).onclick = function () {
+      var b = this, msg = $("#ac2-msg", el), alvo = itens.filter(function (it) { return !it.erro && !it.salvo; }); msg.textContent = "";
+      for (var k = 0; k < alvo.length; k++) {
+        var it = alvo[k];
+        if (!it.nome.trim()) { msg.textContent = "Escreva o nome da conta."; return; }
+        if (it.parcelas.some(function (p) { return !p.vencimento || !(p.valor > 0); })) { msg.textContent = "Preencha o vencimento e o valor de todas as parcelas de “" + it.nome + "”."; return; }
+      }
+      b.disabled = true;
+      alvo.reduce(function (pr, it) {
+        return pr.then(function () {
+          var marca = it.contrato ? "Acordo — contrato " + it.contrato : "Acordo — " + it.nome;
+          return run(P.sb.from("contas_casa").select("id,obs").ilike("obs", marca + "%").limit(1)).then(function (r) {
+            if ((r.data || []).length) { it.erro = "Esse acordo já está lançado (" + marca + "). Não lancei de novo."; return null; }
+            var tot = it.parcelas.length;
+            var linhas = it.parcelas.map(function (p) { var o = { nome: it.nome.trim(), categoria: "Cartão", pessoa: it.pessoa, valor: p.valor, vencimento: p.vencimento, avisar_dias: 3, parcela_n: p.numero, parcela_total: tot, obs: marca }; if (p.pagoEm) { o.pago_em = p.pagoEm; o.valor_pago = p.valor; } return o; });
+            return run(P.sb.from("contas_casa").insert(linhas)).then(function () { it.salvo = "Lançado: " + tot + " parcela(s), " + it.parcelas.filter(function (p) { return p.pagoEm; }).length + " já paga(s)."; });
+          }).catch(function (e) { it.erro = "Não lançou: " + (A.msgErro ? A.msgErro(e) : e.message); });
+        });
+      }, Promise.resolve()).then(function () { b.disabled = false; desenhar(); if (itens.some(function (x) { return x.salvo; })) recarregar(c); });
+    };
+    if (fsIni && fsIni.length) iniciar(fsIni);
+  }
   // chamado pela Entrada de arquivos: abre 📷 Ler contas com os arquivos já escolhidos
   function lerArquivos(ctx, fs) {
     P = ctx;
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
     else { pend = fs; location.hash = "#casa"; }
   }
-  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _acharParcelados: acharParcelados, _ehDaFirma: ehDaFirma, _repetida: repetida };
+  function acordos(ctx, fs) {
+    P = ctx;
+    if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) acordoCasa(cAtual, fs);
+    else { pendAc = fs || []; location.hash = "#casa"; }
+  }
+  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _acharParcelados: acharParcelados, _ehDaFirma: ehDaFirma, acordos: acordos, _repetida: repetida };
 })();

@@ -63,6 +63,8 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
 
 - **Parcelas de compras no cartão** (14/12/2026, sem SQL novo; `acharParcelados`/`gravarParcelados` em `contas-casa.js`): ao ler a fatura, linhas "dd/mm LOJA PARC 03/10 valor" viram caixas; marcadas, criam as parcelas que faltam (n+1..total, uma por mês a partir do mês seguinte ao da fatura, categoria "Cartão", `parcela_n/total`), sem repetir. A parcela do mês já está no total da fatura: **as futuras são previsão** e somam de novo se a fatura do mês seguinte for lançada pelo total. Testado com texto simulado.
 
+- **Acordo de dívida da casa** (14/12/2026, decisão do dono: o acordo do Inter é da CASA; "Dados pessoais do titular" **ficam** em Dados da empresa; Protev é da casa): 🏠 Contas de casa → "🤝 Acordo de dívida" (`acordoCasa` em `contas-casa.js`, reusa `AGE_IMP._lerAcordo/_montarAcordo`; arquivo ou "✍️ Digitar à mão"): cada parcela vira uma conta (categoria "Cartão", `parcela_n/total`, pessoa Minhas/Elaine, pagas já baixadas, `obs` = "Acordo — contrato N"; contrato repetido é recusado). A "Entrada de arquivos" manda acordo para a casa, **exceto** se aparecer o CNPJ da firma (aí vai para Impostos e dívidas). O botão 🤝 de Impostos e dívidas continua só para acordos da firma. Se o acordo do Inter já foi lançado em Impostos e dívidas, apagar lá depois de lançar na casa.
+
 ## `parceiros-bh/` — kit dos parceiros do BH
 - Cada parceiro tem **o próprio Supabase** e o próprio link; `gerar.mjs` (um) e `gerar-todos.mjs` (lista `parceiros.json`) montam o app em `dist/`.
 - Modo `parceiro-bh` e `ABAS_PERMITIDAS` em `config.js`. Abas padrão do parceiro definidas pelo dono (ver `gerar.mjs`);
