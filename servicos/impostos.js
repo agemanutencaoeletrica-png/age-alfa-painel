@@ -12,7 +12,7 @@
   function campo(v) { return v === null || v === undefined || v === "" ? "" : Number(v).toFixed(2).replace(".", ","); }
   function lerValor(t) { var s = String(t || "").trim(); return s ? A.lerNumero(s) : null; }
   function dias(iso) { var a = new Date(iso + "T12:00:00"), b = new Date(hoje() + "T12:00:00"); return Math.round((a - b) / 864e5); }
-  function quando(iso) { var d = dias(iso); return d < 0 ? "atrasada há " + (-d) + " dia" + (d === -1 ? "" : "s") : d === 0 ? "vence hoje" : d === 1 ? "vence amanhã" : "vence em " + d + " dias"; }
+  function quando(iso) { var d = dias(iso), vb = String(iso).split("-").reverse().join("/"); return d < 0 ? "venceu em " + vb + " — " + (-d) + " dia" + (d === -1 ? "" : "s") + " de atraso" : d === 0 ? "vence HOJE (" + vb + ")" : "vence em " + vb + (d === 1 ? " (amanhã)" : " (em " + d + " dias)"); }
   function dinheiro(v) { return A.dinheiro(num(v)); }
   function placaDe(d) { var v = d.veiculo_id ? P.porId(P.S.veic || [], d.veiculo_id) : null; return v ? v.placa : "veículo"; }
   function dividas() { return (P && P.S.impDividas) || []; }
@@ -854,5 +854,8 @@
     P.q(P.sb.from("lembrete_config").select("*")).then(function (r) { desenhar((r || [])[0] || null); }).catch(erro);
   }
 
-  window.AGE_IMP = { ver: ver, _resumo: resumo, _lerAcordo: lerAcordo, _montarAcordo: montarParcelasAcordo, _tipoDoc: tipoDoc };
+  // chamado pela Entrada de arquivos
+  function abrirAcordos(ctx, fs) { P = ctx; lerAcordos(fs); }
+  function abrirGuias(ctx, fs) { P = ctx; lerGuias(fs); }
+  window.AGE_IMP = { abrirAcordos: abrirAcordos, abrirGuias: abrirGuias, ehAcordo: ehAcordo, tipoDoc: tipoDoc, ver: ver, _resumo: resumo, _lerAcordo: lerAcordo, _montarAcordo: montarParcelasAcordo, _tipoDoc: tipoDoc };
 })();

@@ -673,7 +673,7 @@
   function montar() {
     app.innerHTML = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">AGE Elétrica e Pintura</div><div class="sub">Painel do responsável</div></div>' +
       '<div class="relogio" title="Hora do aparelho, atualizada sozinha"><b data-rel="hora"></b><span data-rel="data"></span></div>' +
-      '<div class="dir"><button class="leve peq" id="b-calc" aria-label="Calculadora" title="Calculadora">🧮</button><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia e dos Parceiros SuperMec-BH (abre em outra aba)" aria-label="Suporte GEDia e Parceiros SuperMec-BH">🛟<span class="so-larga"> Suporte GEDia · SuperMec-BH ↗</span></a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
+      '<div class="dir"><button class="leve peq" id="b-lerarq" aria-label="Ler arquivo" title="Ler qualquer arquivo: o app reconhece e manda para o lugar certo (contas, acordos, documentos...)">📥<span class="so-larga"> Ler arquivo</span></button><button class="leve peq" id="b-calc" aria-label="Calculadora" title="Calculadora">🧮</button><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia e dos Parceiros SuperMec-BH (abre em outra aba)" aria-label="Suporte GEDia e Parceiros SuperMec-BH">🛟<span class="so-larga"> Suporte GEDia · SuperMec-BH ↗</span></a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
       '<button class="leve peq" id="b-recarregar" aria-label="Atualizar">↻</button><button class="leve peq" id="b-sair">Sair</button></div></div>' +
       '<div class="menu-wrap" id="menu-wrap"><div class="barra-menu" id="barra-menu"><button class="prim peq" id="b-menu" aria-expanded="false" aria-controls="abas">☰ Menu<span class="cont" id="menu-cont" hidden></span></button><b id="menu-atual"></b>' +
       '<button class="texto peq dir" id="b-fixar"></button></div><nav class="abas" id="abas"></nav></div><main id="conteudo"></main>';
@@ -681,6 +681,7 @@
     ligarMenu();
     A.ligarInstalar($("#b-instalar"));
     $("#b-sair").onclick = function () { sb.auth.signOut(); };
+    $("#b-lerarq").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-calc").onclick = function () { window.AGE_CALCR.abrir(); };
     if (A.CFG.MODO === "parceiro-bh" && $("#b-suporte")) $("#b-suporte").style.display = "none";   // suporte do GEDia é só da AGE
     if (A.CFG.MODO === "parceiro-bh") {   // o app do parceiro leva o nome do parceiro, não o da AGE

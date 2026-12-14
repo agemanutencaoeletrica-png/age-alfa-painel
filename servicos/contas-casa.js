@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [];
+  var cAtual = null, pend = null, P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [];
   var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Casa (dos dois)" }, PES_ORDEM = ["eu", "elaine", "casa"];
   var CATEG = ["Telefone", "Água", "Luz", "Internet", "Moradia", "Cartão", "Escola", "Saúde", "Transporte", "Carro", "Outros"];
   var ATALHOS = [["Telefone", "Telefone"], ["Água", "Água"], ["Luz", "Luz"], ["Internet", "Internet"], ["Gás", "Moradia"], ["Aluguel", "Moradia"], ["Condomínio", "Moradia"], ["IPTU", "Moradia"], ["Cartão de crédito", "Cartão"], ["Escola", "Escola"], ["Plano de saúde", "Saúde"], ["Prestação do carro", "Carro"], ["Seguro do carro", "Carro"], ["IPVA", "Carro"], ["Licenciamento", "Carro"], ["Financiamento", "Outros"]];
@@ -173,10 +173,11 @@
     return r;
   }
   function textoDe(f) { return window.AGE_PAG && window.AGE_PAG.lerArquivo ? window.AGE_PAG.lerArquivo(f).then(function (r) { return r.texto || ""; }) : Promise.reject(new Error("O leitor de documentos não carregou. Atualize a página (Ctrl+F5).")); }
-  function lerContas(c) {
-    var inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "application/pdf,.pdf,image/*"; inp.style.display = "none"; document.body.appendChild(inp);
-    inp.onchange = function () {
-      var fs = Array.prototype.slice.call(inp.files || []); inp.remove(); if (!fs.length) return;
+  function lerContas(c, fsIni) {
+    var inp = fsIni ? null : document.createElement("input");
+    if (inp) { inp.type = "file"; inp.multiple = true; inp.accept = "application/pdf,.pdf,image/*"; inp.style.display = "none"; document.body.appendChild(inp); }
+    function processar(fs) {
+      if (!fs.length) return;
       var j = A.janela('<div id="lc-st" class="peq">🔎 Lendo as contas...</div><div id="lc-corpo"></div>', { titulo: "📷 Ler contas", larga: true, semRascunho: true }), itens = [];
       fs.reduce(function (pr, f, i) {
         return pr.then(function () { $("#lc-st", j.el).textContent = "🔎 Lendo " + f.name + " (" + (i + 1) + " de " + fs.length + ")... foto pode levar até 1 minuto"; return textoDe(f); })
@@ -211,8 +212,8 @@
           }).catch(erro);
         };
       }).catch(function (e) { $("#lc-st", j.el).innerHTML = '<span style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
-    };
-    inp.click();
+    }
+    if (fsIni) processar(fsIni); else { inp.onchange = function () { var fs = Array.prototype.slice.call(inp.files || []); inp.remove(); processar(fs); }; inp.click(); }
   }
   // quem é quem: palavras que aparecem nas contas de cada pessoa
   function regrasModal(c) {
@@ -249,7 +250,8 @@
   function ver(c, ctx) {
     P = ctx; if (!mes) mes = hoje().slice(0, 7);
     c.innerHTML = '<div class="cab-secao"><h2>🏠 Contas de casa</h2></div><div class="cartao vazio">Carregando...</div>';
-    carregar(function () { if (semTab) { desenhar(c); return; } completar(function () { desenhar(c); }); });
+    cAtual = c;
+    carregar(function () { if (semTab) { desenhar(c); return; } completar(function () { desenhar(c); if (pend) { var q = pend; pend = null; lerContas(c, q); } }); });
   }
   function recarregar(c) { carregar(function () { desenhar(c); }); }
   // quando vence / quando venceu / dias de atraso
@@ -452,5 +454,13 @@
     };
   }
 
-  window.AGE_CASA = { ver: ver, _lerConta: lerConta };
+  // reconhece conta/fatura/boleto (valor + vencimento lidos, e não é tela de limite de cartão)
+  function reconhece(txt) { var r = lerConta(txt, ""); return r.valor > 0 && !!r.venc && !r.notas.some(function (n) { return /limite do cart/.test(n); }); }
+  // chamado pela Entrada de arquivos: abre 📷 Ler contas com os arquivos já escolhidos
+  function lerArquivos(ctx, fs) {
+    P = ctx;
+    if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
+    else { pend = fs; location.hash = "#casa"; }
+  }
+  window.AGE_CASA = { reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta };
 })();
