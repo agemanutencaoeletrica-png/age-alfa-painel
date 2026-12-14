@@ -819,6 +819,7 @@
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
         }).join("") + "</div>" : "") +
+        htmlAtualizacao() +
         (pend.length ? '<div class="cartao" style="margin-bottom:12px;border-left:4px solid var(--atencao)"><h3 style="margin:0 0 6px">📌 Pendências dos chamados (' + pend.length + ")</h3>" + pend.map(function (x) {
           return '<div class="peq" style="margin:4px 0;cursor:pointer" data-h-prob="' + x.serv.id + '" role="button" tabindex="0"><span class="selo ' + x.cor + '">' + esc(x.txt) + "</span> <b>" + esc(x.obra.cliente) + "</b> · chamado " + esc(x.obra.chamado) + "</div>";
         }).join("") + '<div class="mudo peq" style="margin-top:6px">Some sozinha quando você atualiza o chamado (colando os Detalhes) ou muda o serviço no app.</div></div>' : "") +
@@ -868,6 +869,8 @@
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });
+      if ($("#h-atual-ir", c)) $("#h-atual-ir", c).onclick = function () { location.hash = "#servicos"; rota(); };
+      if ($("#h-atual-ok", c)) $("#h-atual-ok", c).onclick = function () { marcarAtualizacao(); rota(); };
       if (window.AGE_COMPRAS) window.AGE_COMPRAS.ligarAlerta(c, P, rota);
       $$("[data-pr-hoje]", c).forEach(function (a) { a.onclick = function () { window.AGE_PROSP.irRetornar(); }; });
       hidratarFotos(c);
@@ -2043,7 +2046,18 @@
       redesenhar();
     }).catch(function (e) { A.ocupado(b, false); falhou(e); });
   }
+  // 🔄 duas atualizações por dia dos chamados do BH (manhã a partir das 08:00, tarde a partir das 14:00): lembrete na tela Hoje até colar a lista do portal
+  function slotAtualizacao() { var d = new Date(), h = d.getHours(); return h < 8 ? "" : A.isoLocal(d) + (h < 14 ? "-m" : "-t"); }
+  function atualizacaoFeita() { try { return localStorage.getItem("age_atual_chamados") || ""; } catch (e) { return ""; } }
+  function marcarAtualizacao() { var sl = slotAtualizacao(); if (!sl) return; try { localStorage.setItem("age_atual_chamados", sl); } catch (e) { /* sem armazenamento */ } }
+  function htmlAtualizacao() {
+    var sl = slotAtualizacao(); if (!sl || atualizacaoFeita() >= sl) return "";
+    return '<div class="cartao" style="margin-bottom:12px;border-left:4px solid var(--prim,#1d4ed8)"><h3 style="margin:0 0 4px">🔄 Atualização dos chamados do BH (' + (/-m$/.test(sl) ? "manhã" : "tarde") + ")</h3>" +
+      '<div class="peq">Copie a lista do portal e cole em <b>Entrada de arquivos</b> / caixa de chamados. O app junta os chamados novos da mesma loja e já passa para o funcionário que atende a loja (mesma área).</div>' +
+      '<div class="acoes"><button class="prim peq" id="h-atual-ir">📥 Atualizar agora</button> <button class="peq" id="h-atual-ok">✔ Já atualizei</button></div></div>';
+  }
   function lancarCaixa(b, sel, catPadrao, janela, historico, etapaPadrao, auto) {
+    marcarAtualizacao();
     sel = sel.filter(function (c) { return /^\d*[1-9]\d*$/.test(String(c.numero || "")); });   // nunca lança "chamado nº 0"
     if (!sel.length) { if (auto) auto(false, 0); return; }
     A.ocupado(b, true, "Lançando...");
@@ -2067,6 +2081,9 @@
       })).select());
     }).then(function (serv) {
       serv.forEach(function (x) { S.serv.unshift(x); });
+      // chamados antigos da mesma loja que estavam sem funcionário vão junto com os novos (mesma visita)
+      return levarChamadosDaLoja(serv.filter(function (x) { return x.funcionario_id && x.status === "aberto"; })).catch(function () { return null; }).then(function () { return serv; });
+    }).then(function (serv) {
       var feitos = {}; sel.forEach(function (c) { feitos[c.numero] = 1; });
       gravarCaixa(lerCaixa().filter(function (c) { return !feitos[c.numero]; }));
       if (historico && auto) { auto(true, serv.length); return; }   // registro automático ao colar: fica na caixa, sem trocar de tela

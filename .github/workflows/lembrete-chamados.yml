@@ -1,0 +1,23 @@
+name: Lembrete dos chamados do BH (Telegram)
+
+# Duas vezes por dia, de segunda a sábado: 08:00 e 14:00 de Brasília (11:00 e 17:00 UTC).
+# Também dá para rodar na hora: Actions > este fluxo > Run workflow.
+on:
+  schedule:
+    - cron: "0 11 * * 1-6"
+    - cron: "0 17 * * 1-6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lembrar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Avisar no Telegram para atualizar os chamados
+        run: node scripts/lembrete-chamados.mjs
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
