@@ -954,7 +954,7 @@
       n.aberto + " novos · " + n.andamento + " em andamento" + (n.aguardando ? " · " + n.aguardando + " aguardando aprovação" : "") + '</div></a>' +
       '<a class="ladrilho" href="#servicos" data-cc="concluido" style="text-decoration:none;color:inherit;border-left:4px solid var(--bom)"><div class="r">✅ Chamados concluídos</div><div class="v">' + n.concluido + '</div><div class="d">' + (n.cancelado ? n.cancelado + " cancelados (não contam)" : "no histórico") + "</div></a>";
   }
-  function htmlContagemChamados() { return '<div class="ladrilhos" style="margin:0 0 12px">' + tilesChamados() + "</div>"; }
+  function htmlContagemChamados() { return '<div class="grade" style="margin:0 0 12px">' + tilesChamados() + "</div>"; }
   function ligarContagemChamados(c) { $$("[data-cc]", c).forEach(function (a) { a.onclick = function () { filtroServ.st = a.dataset.cc; }; }); }
   function verServicos(c) {
     var F = filtroServ;
