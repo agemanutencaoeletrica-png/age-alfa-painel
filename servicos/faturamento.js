@@ -70,6 +70,14 @@
   var NOVAS = ["comprovante_receb", "valor_recebido", "chave_nfse", "avulso", "deposito_id", "deposito_hash"];
   function gravarReceita(id, dados) {
     var ir = function (d) { return P.q(id ? P.sb.from("receitas").update(d).eq("id", id).select().single() : P.sb.from("receitas").insert(d).select().single()); };
+    return gravarReceita0(id, dados, ir).then(function (x) { return baixarBoletos(id, dados, x); });
+  }
+  // nota marcada como recebida: o boleto ligado a ela também fica pago (mesma data)
+  function baixarBoletos(id, dados, x) {
+    if (!id || !dados || dados.recebido !== true || !window.AGE_BOLETOS || !window.AGE_BOLETOS.baixaPorNota) return x;
+    return window.AGE_BOLETOS.baixaPorNota(P, [id], dados.recebido_em).then(function (n) { if (n) A.avisar("🏦 " + n + " boleto(s) ligado(s) também baixado(s)", "ok"); return x; }, function () { return x; });
+  }
+  function gravarReceita0(id, dados, ir) {
     return ir(dados).catch(function (e) {
       var m = A.msgErro(e);
       if (!NOVAS.some(function (k) { return m.indexOf(k) >= 0; })) throw e;
@@ -423,7 +431,8 @@
     $$("[data-ft-rec]", r).forEach(function (bt) {
       bt.onclick = function () {
         P.q(P.sb.from("receitas").update({ recebido: true, recebido_em: A.isoLocal(new Date()) }).eq("id", bt.dataset.ftRec).select().single())
-          .then(function (n) { P.trocar(P.S.receitas, n); A.avisar("✅ Recebido: " + dinheiro(n.valor), "ok"); mudou(); }).catch(P.falhou);
+          .then(function (n) { P.trocar(P.S.receitas, n); return baixarBoletos(n.id, { recebido: true, recebido_em: n.recebido_em }, n); })
+          .then(function (n) { A.avisar("✅ Recebido: " + dinheiro(n.valor), "ok"); mudou(); }).catch(P.falhou);
       };
     });
     $$("[data-ft-arq]", r).forEach(function (bt) { bt.onclick = function () { abrirArquivo(P.porId(P.S.receitas, bt.dataset.ftArq).arquivo); }; });
@@ -1004,6 +1013,15 @@
     return "";
   }
   function ehNFSe(d, texto) { return !motivoRecusa(d, texto); }
+  // boleto emitido pela AGE: não é nota, vai para 🏦 Boletos (ligado à nota de serviço)
+  function ehBoleto(d, texto) {
+    var t = String(texto || ""); if (!t || ehNFSe(d, t) || !window.AGE_BOLETOS) return false;
+    if (window.AGE_BOLETOS.reconhece(t)) return true;
+    return /benefici[aá]rio|cedente/i.test(t) && /(pagador|sacado)/i.test(t) && /vencimento/i.test(t) && /ficha\s+de\s+compensa|linha\s+digit[aá]vel|c[oó]digo\s+de\s+barras|nosso\s+n[uú]mero|valor\s+do\s+documento/i.test(t);
+  }
+  function irBoletos(fs, depois) {
+    window.AGE_BOLETOS.importar(P, fs, function () { filtro.aba = "boletos"; depois(); });
+  }
   function lote(fs, depois) {
     var itens = [], aliq = aliqGuardada();
     var j = A.janela('<div id="lt-st" class="peq">📖 Lendo as notas...</div><div id="lt-res"></div>', { titulo: "🧾 Lançar várias notas", larga: true, fixa: true });
@@ -1015,6 +1033,12 @@
           function () { itens.push({ f: f, d: {}, erro: true }); });
       });
     }, Promise.resolve()).then(function () {
+      var bols = itens.filter(function (it) { return !it.erro && ehBoleto(it.d, it.texto); });
+      if (bols.length) {   // boletos misturados com notas: seguem para 🏦 Boletos
+        itens = itens.filter(function (it) { return bols.indexOf(it) < 0; });
+        irBoletos(bols.map(function (it) { return it.f; }), depois);
+        if (!itens.length) { j.fechar(); return; }
+      }
       // situação de cada uma: pronta, já lançada, repetida no próprio lote, não é nota de serviço
       var vistos = {};
       itens.forEach(function (it) {
@@ -1095,6 +1119,7 @@
     window.AGE_PAG.lerArquivo(f).then(function (r) {
       j.fechar();
       var d = lerNFSe(r.texto, r.pecas), mot = motivoRecusa(d, r.texto);
+      if (mot && ehBoleto(d, r.texto)) { A.avisar("🏦 Isto é um boleto: vou guardá-lo em Boletos, ligado à nota.", "ok"); irBoletos([f], depois); return; }
       if (mot) {   // não é nota fiscal de serviço da AGE: não entra
         var jr = A.janela('<div class="aviso erro"><b>⛔ Arquivo recusado:</b> ' + esc(f.name || "") + "<br>" + esc(mot) + "</div>" +
           '<details class="peq"><summary>🔍 ver o texto que o app leu</summary><pre style="white-space:pre-wrap;max-height:200px;overflow:auto;font-size:11px">' + esc(String(r.texto || "").slice(0, 3000)) + "</pre></details>" +
