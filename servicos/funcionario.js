@@ -109,7 +109,7 @@
     }
     function atualizar() {
       if (!quieto()) return;
-      carregarFeriados().then(function () { return sb.rpc("func_dados", { p_token: TOKEN }); }).then(function (r) {
+      carregarFeriados().then(function () { return buscarDados(); }).then(function (r) {
         if (r.error || !quieto()) return;
         var igual = false; try { igual = JSON.stringify(r.data) === JSON.stringify(D) && chaveFer() === ultimaChave; } catch (e) { /* redesenha */ }
         if (igual) return;   // nada mudou: a tela fica como está (não pisca nem sobe)
@@ -120,8 +120,17 @@
     document.addEventListener("visibilitychange", atualizar);
   }
 
-  function carregar() {
+  // func_dados + agenda do funcionário (func_agenda; sem o SQL agenda-funcionario.sql ou sem sinal, a agenda fica vazia e o resto funciona)
+  function buscarDados() {
     return sb.rpc("func_dados", { p_token: TOKEN }).then(function (r) {
+      if (r.error || !r.data) return r;
+      return Promise.resolve(sb.rpc("func_agenda", { p_token: TOKEN })).then(function (a) {
+        r.data.agenda = a && !a.error && Array.isArray(a.data) ? a.data : []; return r;
+      }, function () { r.data.agenda = []; return r; });
+    });
+  }
+  function carregar() {
+    return buscarDados().then(function (r) {
       if (r.error) throw r.error;
       D = r.data;
       return carregarFeriados().then(function () { ultimaChave = chaveFer(); desenhar(); });
@@ -155,6 +164,32 @@
     return { texto: "Trabalhando desde " + A.hora(ch[0].criado_em) + ".", cor: "ok" };
   }
 
+  // ---------- 📅 compromissos marcados pelo dono para este funcionário (visita, reunião...), com rota direto no navegador ----------
+  function linksRota(onde) {
+    var t = String(onde || "").replace(/^\s*(na|no|em)\s+/i, "").trim(), q = encodeURIComponent(t), ua = navigator.userAgent || "";
+    var ios = /iPhone|iPad|iPod/i.test(ua), android = /Android/i.test(ua);
+    var outro = ios ? "https://maps.apple.com/?daddr=" + q + "&dirflg=d" : android ? "geo:0,0?q=" + q : "";   // iPhone: Apple Mapas; Android: o celular pergunta qual app de mapas usar
+    return { maps: "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + q, waze: "https://waze.com/ul?q=" + q + "&navigate=yes", outro: outro, ios: ios };
+  }
+  function htmlAgenda() {
+    var L = D.agenda || [];
+    if (!L.length) return "";
+    var hojeIso = A.isoLocal(new Date()), amanha = A.isoLocal(new Date(Date.now() + 864e5));
+    var h = '<div class="cab-secao" style="margin-top:18px"><h2>📅 Minha agenda</h2><span class="mudo peq">' + L.length + "</span></div>";
+    L.forEach(function (e) {
+      var quando = e.data === hojeIso ? "Hoje" : e.data === amanha ? "Amanhã" : A.dataSimples(e.data);
+      var hr = e.hora_ini ? String(e.hora_ini).slice(0, 5) + (e.hora_fim ? " – " + String(e.hora_fim).slice(0, 5) : "") : "dia todo";
+      var lk = e.onde ? linksRota(e.onde) : null;
+      h += '<div class="cartao"><div class="linha" style="justify-content:space-between"><b>' + esc(e.titulo) + '</b><span class="mudo peq">' + esc(quando) + " · " + esc(hr) + "</span></div>" +
+        (e.onde ? '<div class="peq" style="margin-top:4px">📍 ' + esc(e.onde) + "</div>" : "") +
+        (e.obs ? '<div class="peq mudo" style="white-space:pre-wrap;margin-top:4px">' + esc(e.obs) + "</div>" : "") +
+        (lk ? '<div class="acoes" style="margin-top:8px"><a class="botao prim" target="_blank" rel="noopener" href="' + esc(lk.maps) + '">🧭 Ir agora (rota no Maps)</a>' +
+          '<a class="botao" target="_blank" rel="noopener" href="' + esc(lk.waze) + '">Waze</a>' +
+          (lk.outro ? '<a class="botao" href="' + esc(lk.outro) + '">' + (lk.ios ? "Apple Mapas" : "Outro app") + "</a>" : "") + "</div>" : "") + "</div>";
+    });
+    return h;
+  }
+
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
@@ -169,6 +204,8 @@
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
       ((D.veiculos || []).length ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") + "</div>";
+
+    h += htmlAgenda();
 
     (D.rotas || []).filter(function (r) { return (r.paradas || []).length; }).forEach(function (r) {
       var G = window.AGE_GEO, paradas = r.paradas || [], links = G.linksGoogle(null, paradas, false);
