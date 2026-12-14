@@ -24,6 +24,9 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
 (ex.: aba 🎬 Como usar, `apresentacao.html`, vendas do Anuncia Aí). Vídeo só para ver/aprovar: dizer que ainda não entra no app. Não mudar o nome sem avisar
 (mudou o vídeo = nome novo para furar o cache; dizer o nome antigo que sai).
 
+## Regra permanente (dono, 14/12/2026): FIRMA x CASA não se misturam
+**Tudo referente à firma (AGE) fica na firma; tudo referente à casa fica na casa.** Casa = 🏠 Contas de casa (Minhas/Elaine/Contas comuns, 🛒 supermercado, parcelas de cartão pessoal). Firma = Impostos e dívidas, Compras, Boletos, Pagamentos, Dados da empresa, Caixa etc. Ao criar ou mudar qualquer tela, leitor, "Ler arquivo", aviso ou total: conferir que nada da casa entra em somas/listas da firma e vice-versa. Conta com o CNPJ da firma lida em Contas de casa é recusada ("🏢 FIRMA"). Telegram da casa pode ter chat próprio (`TELEGRAM_CHAT_ID_CASA`). Em dúvida sobre de quem é um documento, **perguntar ao dono**.
+
 ## `servicos/` — painel AGE (PWA estática, sem build)
 - Módulos em IIFE `window.AGE_*`; helper comum `window.AGE` (esc, $, $$, janela, avisar, confirmar, dinheiro, lerNumero…);
   no admin o contexto é `P` (P.sb, P.S, P.q, P.rota…).
@@ -57,6 +60,8 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
 - **Contas de casa: cores e sem repetição** (14/12/2026): Minhas = azul `#1d4ed8` 👤, Elaine = rosa `#be185d` 👩, Comuns = verde `#15803d` 🏡 (`COR_PES`); lista agrupada por pessoa, selo na conta, calendário/quadro/botões na cor. **Conta repetida nunca é aceita** (`repetida()`: mesmo vencimento + mesmo valor + nome parecido): manual, "Ler conta", "Ler arquivo" e Contas comuns recusam e avisam; na leitura a caixa vem travada. `servicos/minhas-contas-iniciais.sql` lança em "Minhas" Internet R$ 115,57 (11/12), Protev R$ 297,00 (15/12) e TIM R$ 155,34 (15/12), sem duplicar. O assistente não acessa o banco do dono: lançar de verdade = ele roda o SQL. Acordo do Inter é em Impostos e dívidas ("🤝 Acordo"), não neste SQL.
 
 - **Lançar à mão (sem arquivo)** (14/12/2026, sem SQL novo): todo tipo que se lê de arquivo também pode ser digitado. 🧾 Impostos e dívidas → "🤝 Acordo" → "✍️ Digitar à mão" (credor, contrato, entrada + vencimento, nº e valor das demais; monta as parcelas, depois tudo editável; contrato repetido é recusado); 🏦 Boletos → "✍️ Lançar à mão" (recusa mesmo vencimento+valor+nº); 💰 Pagamentos → "✍️ Lançar à mão" (forma Pix, trocável para dinheiro); 🏢 Dados da empresa → "+ Novo dado" (já existia); Contas de casa/comuns/supermercado já tinham. Testado com dados simulados.
+
+- **Parcelas de compras no cartão** (14/12/2026, sem SQL novo; `acharParcelados`/`gravarParcelados` em `contas-casa.js`): ao ler a fatura, linhas "dd/mm LOJA PARC 03/10 valor" viram caixas; marcadas, criam as parcelas que faltam (n+1..total, uma por mês a partir do mês seguinte ao da fatura, categoria "Cartão", `parcela_n/total`), sem repetir. A parcela do mês já está no total da fatura: **as futuras são previsão** e somam de novo se a fatura do mês seguinte for lançada pelo total. Testado com texto simulado.
 
 ## `parceiros-bh/` — kit dos parceiros do BH
 - Cada parceiro tem **o próprio Supabase** e o próprio link; `gerar.mjs` (um) e `gerar-todos.mjs` (lista `parceiros.json`) montam o app em `dist/`.

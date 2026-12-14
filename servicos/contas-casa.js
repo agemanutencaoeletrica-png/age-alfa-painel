@@ -98,6 +98,38 @@
     });
     return out;
   }
+  // 💳 compras parceladas na fatura do cartão ("03/10", "PARC 03/10", "3 de 10"): cria as parcelas que ainda faltam, uma por mês
+  function acharParcelados(txt) {
+    var out = [], vistos = {};
+    String(txt || "").split(/\r?\n/).forEach(function (ln) {
+      var m = ln.replace(/\s+/g, " ").trim().match(/^(\d{2})\/(\d{2})(?:\/\d{2,4})?\s+(.+?)\s+(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})$/);
+      if (!m) return;
+      var pm = m[3].match(/\(?\b(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\b\)?/i); if (!pm) return;
+      var n = Number(pm[1]), t = Number(pm[2]); if (!(t >= 2 && t <= 60 && n >= 1 && n <= t)) return;
+      var v = num(m[4]); if (!(v > 0)) return;
+      var nome = m[3].replace(pm[0], " ").replace(/\bparc(ela)?\.?\b/ig, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Compra parcelada";
+      var k = nome + "|" + n + "|" + t + "|" + v; if (vistos[k]) return; vistos[k] = 1;
+      out.push({ nome: nome, valor: v, n: n, total: t, falta: t - n });
+    });
+    return out;
+  }
+  function gravarParcelados(lista, vencFatura, pessoa, cartao) {
+    var lote = [], p = vencFatura.split("-").map(Number);
+    lista.forEach(function (x) {
+      for (var k = x.n + 1; k <= x.total; k++) { var am = somaMeses(p[0], p[1], k - x.n); lote.push({ nome: x.nome + (cartao ? " (" + cartao + ")" : ""), categoria: "Cartão", pessoa: pessoa, valor: x.valor, vencimento: dataDoMes(am[0], am[1], p[2]), avisar_dias: 3, parcela_n: k, parcela_total: x.total, obs: "Parcela de compra no cartão, vinda da fatura. Já entra na fatura do mês: não some de novo se lançar a fatura." }); }
+    });
+    if (!lote.length) return Promise.resolve(0);
+    return run(P.sb.from("contas_casa").select("nome,vencimento,parcela_n").gte("vencimento", lote[0].vencimento).limit(5000)).then(function (r) {
+      var tem = {}; (r.data || []).forEach(function (y) { if (y.parcela_n) tem[semAc(y.nome) + "|" + y.parcela_n + "|" + y.vencimento] = 1; });
+      var novos = lote.filter(function (y) { return !tem[semAc(y.nome) + "|" + y.parcela_n + "|" + y.vencimento]; });
+      return novos.length ? run(P.sb.from("contas_casa").insert(novos)).then(function () { return novos.length; }) : 0;
+    });
+  }
+  // 🏢 firma x casa: conta com o CNPJ da firma (AGE) é da FIRMA e não entra em Contas de casa
+  function ehDaFirma(txt) {
+    var cn = String(((A.CFG || {}).EMPRESA || {}).documento || "").replace(/\D/g, "");
+    return cn.length === 14 && String(txt || "").replace(/\D/g, "").indexOf(cn) >= 0;
+  }
   function gravarMercado(novos) {
     return run(P.sb.from("app_config").select("valor").eq("chave", "gastos_supermercado").maybeSingle()).then(function (r) {
       var atual = r.data && r.data.valor && Array.isArray(r.data.valor.itens) ? r.data.valor.itens : [], tem = {};
@@ -285,7 +317,7 @@
       var j = A.janela('<div id="lc-st" class="peq">🔎 Lendo as contas...</div><div id="lc-corpo"></div>', { titulo: "📷 Ler contas", larga: true, semRascunho: true }), itens = [];
       fs.reduce(function (pr, f, i) {
         return pr.then(function () { $("#lc-st", j.el).textContent = "🔎 Lendo " + f.name + " (" + (i + 1) + " de " + fs.length + ")... foto pode levar até 1 minuto"; return textoDe(f); })
-          .then(function (t) { var r = lerConta(t, f.name); r.arquivo = f.name; r.mercado = acharMercado(t); itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
+          .then(function (t) { var r = lerConta(t, f.name); r.arquivo = f.name; r.mercado = acharMercado(t); r.parcelados = acharParcelados(t); r.firma = ehDaFirma(t); itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
       }, Promise.resolve()).then(function () {
         var vs = itens.map(function (x) { return x.venc; }).filter(Boolean).sort();
         return vs.length ? run(P.sb.from("contas_casa").select("nome,vencimento,valor").gte("vencimento", vs[0]).lte("vencimento", vs[vs.length - 1]).limit(2000)).then(function (r) { return r.data || []; }).catch(function () { return []; }) : [];
@@ -293,33 +325,36 @@
         itens.forEach(function (x) { x.dup = !!x.venc && ex.some(function (y) { return y.vencimento === x.venc && Math.abs((Number(y.valor) || 0) - x.valor) < 0.01 && (semAc(y.nome).indexOf(semAc(x.nome).split(" ")[0]) >= 0 || semAc(x.nome).indexOf(semAc(y.nome).split(" ")[0]) >= 0); }); });
         $("#lc-st", j.el).textContent = itens.length + " conta(s) lida(s). Confira e toque em Lançar: o app já preencheu o valor, o vencimento, o tipo e de quem é.";
         $("#lc-corpo", j.el).innerHTML = itens.map(function (x, i) {
-          return '<div class="cartao lc" data-i="' + i + '"><div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="marca-linha" style="min-width:60px"><input type="checkbox" class="lc-on"' + (x.dup ? " disabled" : " checked") + "> Lançar</label>" +
+          return '<div class="cartao lc" data-i="' + i + '"><div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="marca-linha" style="min-width:60px"><input type="checkbox" class="lc-on"' + (x.dup || x.firma ? " disabled" : " checked") + "> Lançar</label>" +
             '<label style="flex:2;min-width:180px">Conta<input class="lc-nome" maxlength="120"></label><label style="width:170px">De quem é<select class="lc-pes"><option value="">— escolha —</option>' + PES_SEL.map(function (k) { return '<option value="' + k + '">' + esc(k === "casa" ? "🏡 Contas comuns (dividida entre os dois)" : PESSOAS[k]) + "</option>"; }).join("") + '</select></label><label style="width:150px">Tipo<input class="lc-cat" list="cc-cats" maxlength="40" autocomplete="off"></label>' +
             '<label style="width:130px">Valor (R$)<input class="lc-valor" inputmode="decimal"></label><label style="width:160px">Vencimento<input class="lc-venc" type="date"></label><label class="marca-linha" style="min-width:150px"><input type="checkbox" class="lc-fixa"> Conta fixa (todo mês)</label></div>' +
-            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">🚫 já lançada (mesma conta, valor e vencimento): não será lançada de novo</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") +
+            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.firma ? '<div class="peq" style="color:var(--perigo,#c0392b)">🏢 Parece conta da <b>FIRMA</b> (aparece o CNPJ da empresa). Tudo da firma fica na firma: não lancei aqui. Lance em Compras, Impostos e dívidas ou Boletos.</div>' : "") + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">🚫 já lançada (mesma conta, valor e vencimento): não será lançada de novo</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") +
+            (x.parcelados && x.parcelados.length ? '<details class="cartao" style="margin-top:6px" open><summary><b>💳 ' + x.parcelados.length + " compra(s) parcelada(s) no cartão — faltam " + x.parcelados.reduce(function (t, m) { return t + m.falta; }, 0) + ' parcela(s)</b></summary><div class="peq mudo">Marcadas, criam as parcelas que faltam (uma por mês, a partir do mês seguinte ao desta fatura), em “Minhas”/da pessoa escolhida. A parcela deste mês já está no total da fatura.</div>' + x.parcelados.map(function (m, k) { return '<label class="marca-linha peq" style="display:block"><input type="checkbox" class="lc-par" data-k="' + k + '"' + (m.falta ? " checked" : " disabled") + "> " + esc(m.nome) + " — parcela <b>" + m.n + "/" + m.total + "</b> de <b>" + din(m.valor) + "</b>" + (m.falta ? " — faltam " + m.falta : " — última") + "</label>"; }).join("") + "</details>" : "") +
             (x.mercado && x.mercado.length ? '<details class="cartao" style="margin-top:6px" open><summary><b>🛒 ' + x.mercado.length + " compra(s) de supermercado nesta fatura — " + din(soma(x.mercado, "valor")) + '</b> <span class="peq mudo">(só informativo)</span></summary><div class="peq mudo">Guardo só na lista 🛒 Supermercado. O valor da fatura acima <b>não muda</b>. Desmarque o que não for supermercado.</div>' + x.mercado.map(function (m, k) { return '<label class="marca-linha peq" style="display:block"><input type="checkbox" class="lc-mer" data-k="' + k + '" checked> ' + esc(dataBr(m.data)) + " — " + esc(m.loja) + " — <b>" + din(m.valor) + "</b></label>"; }).join("") + "</details>" : "") + "</div>";
         }).join("") + '<div class="acoes"><button class="prim" id="lc-ok">✔ Lançar as contas marcadas</button><button id="lc-x">Cancelar</button></div>';
         $$(".lc", j.el).forEach(function (el) { var x = itens[Number(el.dataset.i)]; $(".lc-nome", el).value = x.nome; $(".lc-pes", el).value = x.pessoa; $(".lc-cat", el).value = x.categoria; $(".lc-valor", el).value = x.valor ? f2(x.valor) : ""; $(".lc-venc", el).value = x.venc; });
         $("#lc-x", j.el).onclick = function () { j.fechar(); };
         $("#lc-ok", j.el).onclick = function () {
-          var feitas = [], falta = 0, mer = [];
+          var feitas = [], falta = 0, mer = [], par = [];
           $$(".lc", j.el).forEach(function (el) {
             if (!$(".lc-on", el).checked) return;
             var nome = $(".lc-nome", el).value.trim(), venc = $(".lc-venc", el).value, valor = num($(".lc-valor", el).value), pes = $(".lc-pes", el).value;
             if (!nome || !venc || !(valor > 0) || !pes) { falta++; return; }
+            var parSel = []; $$(".lc-par", el).forEach(function (cb) { if (cb.checked) parSel.push(itens[Number(el.dataset.i)].parcelados[Number(cb.dataset.k)]); });
+            if (parSel.length) par.push({ lista: parSel, venc: venc, pessoa: pes, cartao: nome.slice(0, 40) });
             var cartaoNome = nome; $$(".lc-mer", el).forEach(function (cb) { if (cb.checked) mer.push(Object.assign({}, itens[Number(el.dataset.i)].mercado[Number(cb.dataset.k)], { cartao: cartaoNome.slice(0, 40) })); });
             feitas.push({ base: { nome: nome, categoria: $(".lc-cat", el).value, pessoa: pes, valor: valor, avisar_dias: 3, obs: null }, venc: venc, rep: $(".lc-fixa", el).checked ? "mensal" : "unica" });
           });
           if (falta) { A.avisar(falta + " conta(s) marcada(s) sem nome, valor, vencimento ou pessoa. Complete ou desmarque.", "erro"); return; }
           if (!feitas.length) { A.avisar("Marque pelo menos uma conta.", "erro"); return; }
-          var puladas = [], vistas = {};
+          var puladas = [], vistas = {}, npar = 0;
           feitas.reduce(function (pr, o) { return pr.then(function () {
             var k = o.venc + "|" + o.base.valor + "|" + semAc(o.base.nome).split(" ")[0];
             if (vistas[k]) { puladas.push(o.base.nome); o.pular = true; return null; } vistas[k] = 1;
             return repetida(o.base.nome, datasDe(o.venc, o.rep, 0), o.base.valor).then(function (d) { if (d) { puladas.push(o.base.nome); o.pular = true; return null; } return gravarNovas(o.base, o.venc, o.rep, 0); });
-          }); }, Promise.resolve()).then(function () { feitas = feitas.filter(function (o) { return !o.pular; }); if (puladas.length) A.avisar(puladas.length + " conta(s) já lançada(s) não foram lançadas de novo: " + puladas.join(", "), "erro"); if (!feitas.length) { j.fechar(); ver(c, P); throw null; } return mer.length ? gravarMercado(mer) : 0; }).then(function () {
+          }); }, Promise.resolve()).then(function () { feitas = feitas.filter(function (o) { return !o.pular; }); if (puladas.length) A.avisar(puladas.length + " conta(s) já lançada(s) não foram lançadas de novo: " + puladas.join(", "), "erro"); if (!feitas.length) { j.fechar(); ver(c, P); throw null; } return par.reduce(function (pr, g) { return pr.then(function () { return gravarParcelados(g.lista, g.venc, g.pessoa, g.cartao).then(function (n) { npar += n; }); }); }, Promise.resolve()).then(function () { return mer.length ? gravarMercado(mer) : 0; }); }).then(function () {
             // ensina o app: o nome do titular que apareceu fica como regra? (só se ainda não há nenhuma regra para a pessoa)
-            j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)" + (mer.length ? " e " + mer.length + " compra(s) de supermercado guardadas (só informativo)" : ""), "ok");
+            j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)" + (npar ? " e " + npar + " parcela(s) futura(s) de compras no cartão" : "") + (mer.length ? " e " + mer.length + " compra(s) de supermercado guardadas (só informativo)" : ""), "ok");
           }).catch(function (e) { if (e) erro(e); });
         };
       }).catch(function (e) { $("#lc-st", j.el).innerHTML = '<span style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
@@ -603,5 +638,5 @@
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
     else { pend = fs; location.hash = "#casa"; }
   }
-  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _repetida: repetida };
+  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _acharParcelados: acharParcelados, _ehDaFirma: ehDaFirma, _repetida: repetida };
 })();

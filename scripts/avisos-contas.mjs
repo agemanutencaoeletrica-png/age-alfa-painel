@@ -1,11 +1,11 @@
 // Aviso das contas de casa no Telegram: o que está ATRASADO, vence HOJE e vence nos próximos dias (cada conta tem o seu "avisar X dias antes").
 // Roda todo dia pelo GitHub Actions (.github/workflows/contas-casa.yml). Manda UMA mensagem e marca as contas como avisadas:
 // o aviso "vence em breve" e o "vence hoje" saem uma vez; o de atraso se repete a cada 3 dias até a conta ser paga.
-// Segredos (GitHub > Settings > Secrets and variables > Actions): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, LEMBRETE_CHAVE.
+// Segredos (GitHub > Settings > Secrets and variables > Actions): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, LEMBRETE_CHAVE. Opcional: TELEGRAM_CHAT_ID_CASA = chat só da casa (separado dos avisos da firma); sem ele usa o TELEGRAM_CHAT_ID.
 import { readFileSync } from "node:fs";
 
 const env = process.env;
-const faltando = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "LEMBRETE_CHAVE"].filter((k) => !env[k]);
+const faltando = ["TELEGRAM_BOT_TOKEN", "LEMBRETE_CHAVE"].concat(env.TELEGRAM_CHAT_ID_CASA ? [] : ["TELEGRAM_CHAT_ID"]).filter((k) => !env[k]);
 if (faltando.length) { console.error("Faltam os segredos do GitHub: " + faltando.join(", ") + ". Veja servicos/LEIA-ME.md (Lembrete no Telegram)."); process.exit(1); }
 const cfg = (() => { try { return readFileSync(new URL("../servicos/config.js", import.meta.url), "utf8"); } catch { return ""; } })();
 const pega = (nome) => (cfg.match(new RegExp(nome + '\\s*:\\s*"([^"]+)"')) || [])[1];
@@ -41,7 +41,7 @@ async function principal() {
   if (!itens.length) { console.log("Nenhuma conta para avisar hoje: nenhuma mensagem enviada."); return; }
   const texto = montarMensagem(itens);
   for (let ini = 0; ini < texto.length || ini === 0; ini += 3800) {
-    const resp = await fetch(`${API_TG}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: texto.slice(ini, ini + 3800), disable_web_page_preview: true }) });
+    const resp = await fetch(`${API_TG}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID_CASA || env.TELEGRAM_CHAT_ID, text: texto.slice(ini, ini + 3800), disable_web_page_preview: true }) });
     const corpo = await resp.json().catch(() => ({}));
     if (!resp.ok || !corpo.ok) { console.error("O Telegram recusou a mensagem: " + (corpo.description || resp.status) + ". Confira o token do bot e o chat id (e se você já mandou /start para o bot)."); process.exit(1); }   // não marca: tenta de novo amanhã
   }
