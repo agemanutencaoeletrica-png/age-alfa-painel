@@ -208,13 +208,14 @@
     $$(".ag-ci", raiz).forEach(function (el) { el.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } }; });
     ligarDia();
   }
+  function nomeFunc(id) { var f = ((P.S.func) || []).filter(function (x) { return x.id === id; })[0]; return f ? f.nome : "funcionário"; }
   function htmlDia(di) {
     var L = itensDo(di);
     if (!L.length) return '<p class="mudo" style="margin:8px 0 0">Nada marcado para este dia.</p>';
     return L.map(function (x, i) {
       var t = TIPOS[x.tipo] || TIPOS.outro;
       return '<div class="ag-it t-' + esc(x.tipo) + (x.feito ? " feito" : "") + '"><div class="h">' + (x.hora ? esc(x.hora) + (x.fim ? "<small>" + esc(x.fim) + "</small>" : "") : "<small>dia todo</small>") + '</div><div class="c"><b>' + t[0] + " " + esc(x.titulo) + "</b>" +
-        (x.onde ? '<div class="peq mudo">📍 ' + esc(x.onde) + "</div>" : "") + (x.src === "ev" && x.e.obs ? '<div class="peq mudo" style="white-space:pre-wrap">' + esc(x.e.obs) + "</div>" : "") +
+        (x.onde ? '<div class="peq mudo">📍 <a href="' + esc(A.linkEndereco(x.onde)) + '" target="_blank" rel="noopener">' + esc(x.onde) + "</a></div>" : "") + (x.src === "ev" && x.e.funcionario_id ? '<div class="peq mudo">👷 ' + esc(nomeFunc(x.e.funcionario_id)) + " (aparece no app dele)</div>" : "") + (x.src === "ev" && x.e.obs ? '<div class="peq mudo" style="white-space:pre-wrap">' + esc(x.e.obs) + "</div>" : "") +
         (x.src !== "ev" ? '<div class="peq mudo">' + (x.src === "serv" ? "automático · serviço com data prevista" : "automático · imposto a vencer") + "</div>" : "") + '</div><div class="a">' +
         (x.src === "ev" ? '<button class="peq" data-feito="' + esc(x.e.id) + '" title="Marcar como feito">' + (x.feito ? "↩" : "✓") + '</button><button class="peq" data-ed="' + esc(x.e.id) + '">Editar</button>' :
           '<button class="peq" data-abrir="' + (x.src === "serv" ? "s:" + esc(x.s.id) : "i") + '">Abrir</button>') + "</div></div>";

@@ -127,3 +127,5 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
 - Ideias em aberto: confirmação quando o registro automático pegar mais de 10 finalizados; ordem dos retroativos (hoje do mais recente ao mais antigo);
   vídeo de "Avisos do BH" para parceiros.
 - Mobelli Coleman's (marcenaria, 1º cliente GEDia) é o repositório **`gedia`** (separado). Anuncia Aí: repo `anuncia-ai` (campanha Black Friday até 15/01/2027).
+
+- **Agenda no app do funcionário** (14/12/2026; SQL **`servicos/agenda-funcionario.sql`**, rodado pelo dono; função `func_agenda(p_token)`): compromissos de 📅 Agenda com "Responsável" preenchido aparecem em "📅 Minha agenda" no `funcionario.js` (hoje + 30 dias, não feitos; `buscarDados` chama `func_dados` + `func_agenda`, sem o SQL a seção some). Com "Onde" preenchido: botões "🧭 Ir agora (rota no Maps)" (`/maps/dir/?destination=`), Waze e "Outro app" (`geo:` no Android, Apple Mapas no iPhone). No painel o endereço do compromisso vira link e mostra o responsável. Testado com dados simulados (Android e iPhone emulados); não no celular real. Endereço sem cidade pode ser achado em outra cidade: escrever a cidade em "Onde".
