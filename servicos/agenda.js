@@ -232,6 +232,18 @@
     };
     $("#ae-msg", j2.el).onclick = function () { A.compartilhar({ titulo: "Compromisso — " + v.titulo, texto: t }); };
   }
+  // 🔧 compromisso → serviço de cliente externo: aparece em "Meus serviços" no app do funcionário (chegada, fotos, relatório)
+  function virarServico(e) {
+    var f = ((P.S.func) || []).filter(function (x) { return x.id === e.funcionario_id; })[0];
+    if (!f) { A.avisar("Escolha o Responsável no compromisso primeiro.", "erro"); return; }
+    if (!P.novoServico) { A.avisar("Atualize o app (recarregue a página) e tente de novo.", "erro"); return; }
+    var cat = f.area === "pintura" ? "pintura" : "eletrica";
+    P.novoServico(null, { cat: cat, func: f.id, data: e.data, end: e.onde || "", desc: [e.titulo, e.obs].filter(Boolean).join("\n"), obs: e.obs || "",
+      aoSalvar: function () {
+        run(P.sb.from("agenda_eventos").update({ feito: true }).eq("id", e.id)).then(function () { e.feito = true; desenhar(); }).catch(function () { /* o serviço já foi criado */ });
+      } });
+    A.avisar("Digite o nome do cliente e salve. O serviço vai para " + f.nome.split(" ")[0] + ".", "ok");
+  }
   function nomeFunc(id) { var f = ((P.S.func) || []).filter(function (x) { return x.id === id; })[0]; return f ? f.nome : "funcionário"; }
   function htmlDia(di) {
     var L = itensDo(di);
@@ -241,11 +253,12 @@
       return '<div class="ag-it t-' + esc(x.tipo) + (x.feito ? " feito" : "") + '"><div class="h">' + (x.hora ? esc(x.hora) + (x.fim ? "<small>" + esc(x.fim) + "</small>" : "") : "<small>dia todo</small>") + '</div><div class="c"><b>' + t[0] + " " + esc(x.titulo) + "</b>" +
         (x.onde ? '<div class="peq mudo">📍 <a href="' + esc(A.linkEndereco(x.onde)) + '" target="_blank" rel="noopener">' + esc(x.onde) + "</a></div>" : "") + (x.src === "ev" && x.e.funcionario_id ? '<div class="peq mudo">👷 ' + esc(nomeFunc(x.e.funcionario_id)) + " (aparece no app dele)</div>" : "") + (x.src === "ev" && x.e.obs ? '<div class="peq mudo" style="white-space:pre-wrap">' + esc(x.e.obs) + "</div>" : "") +
         (x.src !== "ev" ? '<div class="peq mudo">' + (x.src === "serv" ? "automático · serviço com data prevista" : "automático · imposto a vencer") + "</div>" : "") + '</div><div class="a">' +
-        (x.src === "ev" ? '<button class="peq" data-feito="' + esc(x.e.id) + '" title="Marcar como feito">' + (x.feito ? "↩" : "✓") + '</button><button class="peq" data-ed="' + esc(x.e.id) + '">Editar</button>' + (x.e.funcionario_id ? '<button class="peq" data-env="' + esc(x.e.id) + '" title="Link e mensagem para o responsável">📲 Enviar</button>' : "") :
+        (x.src === "ev" ? '<button class="peq" data-feito="' + esc(x.e.id) + '" title="Marcar como feito">' + (x.feito ? "↩" : "✓") + '</button><button class="peq" data-ed="' + esc(x.e.id) + '">Editar</button>' + (x.e.funcionario_id ? '<button class="peq" data-env="' + esc(x.e.id) + '" title="Link e mensagem para o responsável">📲 Enviar</button>' : "") + (x.e.funcionario_id && !x.e.feito ? '<button class="peq" data-srv="' + esc(x.e.id) + '" title="Cria um serviço de cliente externo no app do funcionário">🔧 Virar serviço</button>' : "") :
           '<button class="peq" data-abrir="' + (x.src === "serv" ? "s:" + esc(x.s.id) : "i") + '">Abrir</button>') + "</div></div>";
     }).join("");
   }
   function ligarDia() {
+    $$("[data-srv]", raiz).forEach(function (b) { b.onclick = function () { var e = ev.filter(function (x) { return x.id === b.dataset.srv; })[0]; if (e) virarServico(e); }; });
     $$("[data-env]", raiz).forEach(function (b) { b.onclick = function () { var e = ev.filter(function (x) { return x.id === b.dataset.env; })[0]; if (e) avisoEnvio(e); }; });
     $$("[data-ed]", raiz).forEach(function (b) { b.onclick = function () { editar(ev.filter(function (e) { return e.id === b.dataset.ed; })[0]); }; });
     $$("[data-feito]", raiz).forEach(function (b) {
