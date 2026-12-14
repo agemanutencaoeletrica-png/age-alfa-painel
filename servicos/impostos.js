@@ -65,7 +65,7 @@
       });
     });
     proximas.sort(function (a, b) { return a.p.vencimento < b.p.vencimento ? -1 : a.p.vencimento > b.p.vencimento ? 1 : 0; });
-    c.innerHTML = '<div class="cab-secao"><h2>🧾 Impostos e dívidas</h2><span><button class="prim" id="im-novo">+ Parcelamento / dívida</button> <button class="prim" id="im-esc" title="Tira a foto ou escolhe os arquivos: o app separa o que é guia e o que é comprovante e lê tudo">📷 Escanear</button> <button id="im-guia" title="Lê a guia (DAS, DARF ou boleto de imposto) em PDF ou foto e cadastra a parcela ou a dívida">📄 Ler guia</button> <button id="im-comp" title="Dá baixa nas parcelas lendo o comprovante (foto, print ou PDF)">📎 Ler comprovantes</button> <button id="im-veic">🚗 + Imposto de veículo</button> <button id="im-tg" title="Aviso no Telegram dois dias antes de vencer">🔔 Lembrete no Telegram</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🧾 Impostos e dívidas</h2><span><button class="prim" id="im-novo">+ Parcelamento / dívida</button> <button class="prim" id="im-esc" title="Tira a foto ou escolhe os arquivos: o app separa o que é guia e o que é comprovante e lê tudo">📷 Escanear</button> <button id="im-acordo" title="Lê o print/PDF do acordo de um banco (entrada + parcelas) e cadastra a dívida com todas as parcelas">🤝 Acordo</button> <button id="im-guia" title="Lê a guia (DAS, DARF ou boleto de imposto) em PDF ou foto e cadastra a parcela ou a dívida">📄 Ler guia</button> <button id="im-comp" title="Dá baixa nas parcelas lendo o comprovante (foto, print ou PDF)">📎 Ler comprovantes</button> <button id="im-veic">🚗 + Imposto de veículo</button> <button id="im-tg" title="Aviso no Telegram dois dias antes de vencer">🔔 Lembrete no Telegram</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Cada dívida da firma separada, com as parcelas, o que já foi pago e o que falta. Marque a parcela como paga quando pagar.</p>' +
       (S.semImpostos ? '<div class="aviso">Para usar, rode no Supabase o <b>supabase.sql</b> atualizado (tabelas <b>impostos_parcelamentos</b> e <b>impostos_parcelas</b>) e depois o arquivo de dados iniciais.</div>' : "") +
       '<div class="cartao"><div><b>Em aberto:</b> ' + dinheiro(aberto) + ' · <b>Já pago:</b> ' + dinheiro(pago) + '</div>' +
@@ -81,6 +81,7 @@
       '<h3 style="margin:14px 0 8px">🚗 Veículos</h3>' + (veics.length ? veics.map(function (x) { return cartao(x.d, x.r); }).join("") : '<div class="cartao mudo">Nenhum imposto de veículo. Toque em “🚗 + Imposto de veículo” (IPVA, licenciamento, seguro obrigatório, multas).</div>');
     $("#im-veic", c).onclick = function () { editarVeiculo(); };
     $("#im-comp", c).onclick = function () { lerComprovantes(); };
+    $("#im-acordo", c).onclick = function () { lerAcordos(); };
     $("#im-guia", c).onclick = function () { lerGuias(); };
     $("#im-esc", c).onclick = escanear;
     $("#im-novo", c).onclick = function () { editar(null); };
@@ -574,6 +575,7 @@
   // "autenticação bancária" em branco: por isso o cabeçalho da guia vale primeiro.
   function tipoDoc(texto) {
     var t = String(texto || "");
+    if (ehAcordo(t)) return "acordo";
     if (/comprovante/i.test(t) || /pagamento\s+(?:realizado|efetuado|conclu[ií]do)/i.test(t) || /pago\s+com\s+sucesso/i.test(t)) return "comprovante";
     if (/documento\s+de\s+arrecada/i.test(t) || /recolhimento\s+e\s+arrecada[cç][aã]o\s+municipal/i.test(t) || /\bDARF\b/.test(t) || /\bDRAM\b/.test(t)) return "guia";
     if (/identificador|autentica[cç][aã]o|valor\s+total\s+do\s+pagamento/i.test(t) && /R\$\s*\d/.test(t)) return "comprovante";
@@ -591,19 +593,19 @@
       '<div class="acoes"><button class="prim" id="es-ok" disabled>Continuar</button><button id="es-fechar">Fechar</button></div>', { titulo: "📷 Escanear guias e comprovantes", larga: true, semRascunho: true }), el = j.el;
     $("#es-auto", el).checked = auto;
     $("#es-auto", el).onchange = function () { try { localStorage.setItem("age_imp_auto", this.checked ? "1" : "0"); } catch (e0) { /* sem armazenamento */ } resumo(); };
-    var guias = [], comps = [], sem = [];
+    var guias = [], comps = [], acordos = [], sem = [];
     function resumo() {
       var automatico = $("#es-auto", el).checked;
-      $("#es-lista", el).innerHTML = '<div class="cartao"><b>' + guias.length + "</b> guia(s) · <b>" + comps.length + "</b> comprovante(s)" + (sem.length ? ' · <span style="color:var(--atencao)"><b>' + sem.length + "</b> não identificado(s): " + sem.map(function (f) { return esc(f.name || "arquivo"); }).join(", ") + "</span>" : "") + "</div>";
-      $("#es-ok", el).disabled = !(guias.length || comps.length);
-      $("#es-ok", el).textContent = automatico ? "⚡ Lançar agora" : guias.length ? "Continuar: conferir as guias" + (comps.length ? " e depois os comprovantes" : "") : comps.length ? "Continuar: conferir os comprovantes" : "Continuar";
+      $("#es-lista", el).innerHTML = '<div class="cartao"><b>' + guias.length + "</b> guia(s) · <b>" + comps.length + "</b> comprovante(s)" + (acordos.length ? " · <b>" + acordos.length + "</b> acordo(s)" : "") + (sem.length ? ' · <span style="color:var(--atencao)"><b>' + sem.length + "</b> não identificado(s): " + sem.map(function (f) { return esc(f.name || "arquivo"); }).join(", ") + "</span>" : "") + "</div>";
+      $("#es-ok", el).disabled = !(guias.length || comps.length || acordos.length);
+      $("#es-ok", el).textContent = automatico ? "⚡ Lançar agora" : guias.length ? "Continuar: conferir as guias" + (comps.length ? " e depois os comprovantes" : "") : comps.length ? "Continuar: conferir os comprovantes" : acordos.length ? "Continuar: conferir o acordo" : "Continuar";
     }
     function ler(fs) {
       fs = fs.slice(0, 20); if (!fs.length) return;
       fs.reduce(function (pr, f, i) {
         return pr.then(function () {
           $("#es-st", el).textContent = "📖 Lendo " + (i + 1) + " de " + fs.length + "... (a 1ª vez demora um pouco)";
-          return textoDe(f).then(function (r) { var tp = tipoDoc(r.texto); (tp === "guia" ? guias : tp === "comprovante" ? comps : sem).push(f); }, function () { sem.push(f); });
+          return textoDe(f).then(function (r) { var tp = tipoDoc(r.texto); (tp === "guia" ? guias : tp === "comprovante" ? comps : tp === "acordo" ? acordos : sem).push(f); }, function () { sem.push(f); });
         });
       }, Promise.resolve()).then(function () { $("#es-st", el).textContent = "Pronto."; resumo(); });
     }
@@ -613,10 +615,11 @@
     $("#es-arq", el).onchange = function () { ler(Array.prototype.slice.call(this.files || [])); };
     $("#es-fechar", el).onclick = function () { j.fechar(); };
     $("#es-ok", el).onclick = function () {
-      var g = guias.slice(), c = comps.slice(), n = sem.slice(), automatico = $("#es-auto", el).checked;
-      if (!automatico) { j.fechar(); if (g.length) lerGuias(g, c.length ? function () { lerComprovantes(c); } : null); else lerComprovantes(c); return; }
+      var g = guias.slice(), c = comps.slice(), n = sem.slice(), ac = acordos.slice(), automatico = $("#es-auto", el).checked;
+      function seguir() { if (ac.length) lerAcordos(ac); }   // acordo sempre é conferido na tela (envolve dinheiro e várias parcelas)
+      if (!automatico || (!g.length && !c.length)) { j.fechar(); if (g.length) lerGuias(g, c.length ? function () { lerComprovantes(c, seguir); } : seguir); else if (c.length) lerComprovantes(c, seguir); else seguir(); return; }
       $("#es-ok", el).disabled = true; $("#es-st", el).textContent = "⚡ Lançando...";
-      lancarAuto(g, c, n).then(function (res) { j.fechar(); mostrarResultado(res); }, function (er) { $("#es-st", el).textContent = "⚠ " + A.msgErro(er); $("#es-ok", el).disabled = false; });
+      lancarAuto(g, c, n).then(function (res) { j.fechar(); mostrarResultado(res); seguir(); }, function (er) { $("#es-st", el).textContent = "⚠ " + A.msgErro(er); $("#es-ok", el).disabled = false; });
     };
   }
   // modo automático: guias primeiro (para existirem as parcelas), depois os comprovantes; só lança o que tem certeza
@@ -653,6 +656,133 @@
     }
     $("#rs-fechar", el).onclick = function () { j.fechar(); };
     desenhar();
+  }
+
+  // ---------- 🤝 acordo de dívida (renegociação de banco/cartão: "Detalhes do seu acordo", entrada + parcelas) ----------
+  var BANCOS_AC = [["inter", "Banco Inter"], ["ita[uú]", "Itaú"], ["bradesco", "Bradesco"], ["santander", "Santander"], ["nubank|nu\\s*pagamentos", "Nubank"], ["c6\\s*bank", "C6 Bank"], ["banco\\s+do\\s+brasil", "Banco do Brasil"], ["caixa", "Caixa"], ["serasa", "Serasa"], ["mercado\\s*pago", "Mercado Pago"], ["sicoob", "Sicoob"], ["sicredi", "Sicredi"], ["pagbank|pagseguro", "PagBank"], ["renner|riachuelo|c&a", "Cartão de loja"]];
+  function dataIso(s) { var m = /(\d{2})\s*\/\s*(\d{2})\s*\/\s*(\d{4})/.exec(s || ""); return m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 ? m[3] + "-" + m[2] + "-" + m[1] : null; }
+  function ehAcordo(texto) {
+    var t = String(texto || "");
+    return (/detalhes\s+do\s+seu\s+acordo|valor\s+total\s+do\s+acordo|seu\s+acordo/i.test(t) && /parcela/i.test(t)) || (/demais\s+parcelas/i.test(t) && /entrada/i.test(t) && /desconto|valor\s+atualizado/i.test(t));
+  }
+  function lerAcordo(texto) {
+    var t = String(texto || "").replace(/\r/g, "").replace(/[ \t]+/g, " "), r = { credor: "", produto: "", contrato: "", atualizado: null, desconto: null, pctDesc: null, total: null, entrada: null, nDemais: null, valorDemais: null, vencEntrada: null, dia: null, parcelas: [] };
+    BANCOS_AC.forEach(function (b) { if (!r.credor && new RegExp("\\b(?:" + b[0] + ")\\b", "i").test(t)) r.credor = b[1]; });
+    var pr = /produto\s*:?\s*([^\n]+)/i.exec(t); if (pr) r.produto = pr[1].replace(/\s*contrato.*$/i, "").trim();
+    var ct = /contrato\s*:?\s*(\d[\d.\-\/]{5,})/i.exec(t); if (ct) r.contrato = ct[1].replace(/\D/g, "");
+    r.atualizado = aposRotulo(t, "valor\\s+atualizado", 40); r.desconto = aposRotulo(t, "desconto", 60); r.total = aposRotulo(t, "valor\\s+total\\s+do\\s+acordo", 40);
+    var pc = /(\d{1,2})\s*%\s*off/i.exec(t); if (pc) r.pctDesc = +pc[1];
+    var en = /entrada\s+de\s*R[$S5]\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t); if (en) r.entrada = reaisDe(en[1]);
+    var dm = /(\d{1,3})\s*[xX]\s*de\s*R[$S5]\s*(\d{1,3}(?:\.\d{3})*,\d{2})/.exec(t); if (dm) { r.nDemais = +dm[1]; r.valorDemais = reaisDe(dm[2]); }
+    var ve = /vencimento\s+da\s+entrada\s*:?\s*(\d{2}\s*\/\s*\d{2}\s*\/\s*\d{4})/i.exec(t); if (ve) r.vencEntrada = dataIso(ve[1]);
+    var di = /todo\s+dia\s+(\d{1,2})/i.exec(t); if (di) r.dia = +di[1];
+    // lista de parcelas: "2ª parcela ... Vencimento dd/mm/aaaa" / "1ª parcela Paga ... Data Pagamento dd/mm/aaaa"
+    var re = /(\d{1,3})\s*[ªaº°o]\s*parcela/gi, ms = [], m;
+    while ((m = re.exec(t))) ms.push({ n: +m[1], i: m.index, f: m.index + m[0].length });
+    var vistos = {};
+    ms.forEach(function (x, k) {
+      var seg = t.slice(x.f, k + 1 < ms.length ? ms[k + 1].i : x.f + 400), p = { numero: x.n, valor: null, vencimento: null, pagoEm: null, paga: false };
+      if (vistos[x.n]) return;
+      var vl = RE_REAL.exec(seg); if (vl) p.valor = reaisDe(vl[1]);
+      var dp = /data\s+(?:de\s+)?pagamento\s*:?\s*(\d{2}\s*\/\s*\d{2}\s*\/\s*\d{4})/i.exec(seg), vc = /vencimento\s*:?\s*(\d{2}\s*\/\s*\d{2}\s*\/\s*\d{4})/i.exec(seg);
+      if (dp) { p.pagoEm = dataIso(dp[1]); p.paga = !!p.pagoEm; }
+      else if (/\bpaga\b/i.test(seg) && !/\bvencida\b|\baberta\b/i.test(seg)) p.paga = true;
+      if (vc) p.vencimento = dataIso(vc[1]);
+      if (p.valor === null && !p.vencimento && !p.pagoEm) return;
+      vistos[x.n] = 1; r.parcelas.push(p);
+    });
+    return r;
+  }
+  // junta o que foi lido da lista com a regra do acordo (entrada + N parcelas no mesmo dia do mês) para ter todas as parcelas
+  function montarParcelasAcordo(r) {
+    var n = r.nDemais ? 1 + r.nDemais : r.parcelas.reduce(function (m, p) { return Math.max(m, p.numero); }, 0), out = [], k, lida;
+    var base = r.vencEntrada || null;
+    for (k = 1; k <= n; k++) {
+      lida = r.parcelas.filter(function (p) { return p.numero === k; })[0] || {};
+      var venc = lida.vencimento || null;
+      if (!venc && base) {
+        if (k === 1) venc = base;
+        else { var dia = r.dia || +base.slice(8); venc = maisMeses(base.slice(0, 8) + "01", k - 1, "mesmo").slice(0, 8); var ult = new Date(+venc.slice(0, 4), +venc.slice(5, 7), 0).getDate(); venc += ("0" + Math.min(dia, ult)).slice(-2); }
+      }
+      var val = lida.valor !== null && lida.valor !== undefined ? lida.valor : (k === 1 ? r.entrada : r.valorDemais);
+      out.push({ numero: k, vencimento: venc, valor: val === null || val === undefined ? null : val, pagoEm: lida.pagoEm || (lida.paga ? venc : null), paga: !!lida.paga, lida: !!lida.numero });
+    }
+    return out;
+  }
+  function lerAcordos(arquivosIni, depois) {
+    if (P.S.semImpostos) { A.avisar("Para usar, rode o impostos.sql atualizado no Supabase.", "erro"); return; }
+    if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { A.avisar("O leitor de arquivos não carregou. Atualize a página.", "erro"); return; }
+    var itens = [];
+    var j = A.janela('<p class="peq mudo" style="margin:0 0 8px">Escolha o <b>print, foto ou PDF</b> do acordo (ex.: “Detalhes do seu acordo” do app do banco). O app lê o credor, o contrato, os valores e <b>todas as parcelas</b> (as já pagas ficam marcadas). <b>Confira antes de cadastrar.</b></p>' +
+      '<div class="acoes"><button class="prim" id="ac-esc">📄 Escolher arquivos</button></div><input type="file" id="ac-arq" accept="application/pdf,image/*" multiple class="oculto">' +
+      '<div id="ac-st" class="peq" style="margin:8px 0"></div><div id="ac-lista"></div><p class="peq" id="ac-msg" style="color:var(--critico)"></p>' +
+      '<div class="acoes"><button class="prim" id="ac-ok" disabled>💾 Cadastrar</button><button id="ac-fechar">Fechar</button></div>', { titulo: "🤝 Ler acordo de dívida", larga: true, semRascunho: true, aoFechar: function () { refrescar(); if (depois) depois(); } }), el = j.el;
+    function existente(it) { return it.contrato ? dividas().filter(function (d) { return d.numero && String(d.numero).replace(/\D/g, "") === it.contrato; })[0] : null; }
+    function desenhar() {
+      $("#ac-lista", el).innerHTML = itens.map(function (it, i) {
+        if (it.erro) return '<div class="cartao"><b>' + esc(it.nome) + '</b><div class="peq" style="color:var(--critico)">⚠ ' + esc(it.erro) + "</div></div>";
+        if (it.salvo) return '<div class="cartao"><b>' + esc(it.nome) + '</b><div class="peq">✅ ' + esc(it.salvo) + "</div></div>";
+        var ex = existente(it), soma = it.parcelas.reduce(function (s, p) { return s + (Number(p.valor) || 0); }, 0), dif = it.total !== null && it.total !== undefined && Math.abs(soma - it.total) > 0.05;
+        return '<div class="cartao" data-ac="' + i + '"><b>' + esc(it.nome) + '</b> <span class="selo">acordo</span>' +
+          (ex ? '<div class="peq" style="color:var(--critico)">⛔ Já existe a dívida “' + esc(ex.nome) + '” com este contrato. Edite as parcelas dela na lista.</div>' : "") +
+          '<label>Nome da dívida</label><input class="ac-nome" maxlength="200" value="' + esc(it.nomeDivida) + '">' +
+          '<div class="duas"><div><label>Credor</label><input class="ac-orgao" maxlength="120" value="' + esc(it.credor) + '"></div><div><label>Nº do contrato</label><input class="ac-num" maxlength="80" value="' + esc(it.contrato) + '"></div></div>' +
+          '<div class="duas"><div><label>Valor do acordo (R$)</label><input class="ac-total" inputmode="decimal" value="' + campo(it.total) + '"></div><div><label>Valor atualizado antes (R$)</label><input class="ac-atual" inputmode="decimal" value="' + campo(it.atualizado) + '"></div></div>' +
+          '<div class="peq mudo">' + (it.desconto !== null && it.desconto !== undefined ? "Desconto: " + dinheiro(it.desconto) + (it.pctDesc ? " (" + it.pctDesc + "%)" : "") + ". " : "") + "Parcelas (1ª = entrada):</div>" +
+          '<table class="tabela-caixa" style="width:100%"><thead><tr><th>Nº</th><th>Vencimento</th><th>Valor</th><th>Paga em</th></tr></thead><tbody>' + it.parcelas.map(function (p, k) {
+            return '<tr data-pk="' + k + '"><td>' + p.numero + '</td><td><input type="date" class="ac-v" value="' + esc(p.vencimento || "") + '"></td><td><input class="ac-val" inputmode="decimal" style="width:90px" value="' + campo(p.valor) + '"></td><td><input type="date" class="ac-pg" value="' + esc(p.pagoEm || "") + '"></td></tr>';
+          }).join("") + "</tbody></table>" +
+          '<div class="peq" style="margin-top:4px">Soma das parcelas: <b>' + dinheiro(soma) + "</b>" + (dif ? ' <span style="color:var(--atencao)">⚠ difere do valor do acordo (' + dinheiro(it.total) + "): confira os valores</span>" : it.total ? " ✓ bate com o acordo" : "") + "</div></div>";
+      }).join("");
+      $$("[data-ac]", el).forEach(function (cx) {
+        var it = itens[+cx.dataset.ac];
+        function guardar() {
+          it.nomeDivida = $(".ac-nome", cx).value; it.credor = $(".ac-orgao", cx).value; it.contrato = $(".ac-num", cx).value.replace(/\D/g, ""); it.total = lerValor($(".ac-total", cx).value); it.atualizado = lerValor($(".ac-atual", cx).value);
+          $$("[data-pk]", cx).forEach(function (tr) { var p = it.parcelas[+tr.dataset.pk]; p.vencimento = $(".ac-v", tr).value || null; p.valor = lerValor($(".ac-val", tr).value); p.pagoEm = $(".ac-pg", tr).value || null; p.paga = !!p.pagoEm; });
+        }
+        $$("input", cx).forEach(function (x) { x.onchange = function () { guardar(); desenhar(); }; });
+      });
+      var n = itens.filter(function (it) { return !it.erro && !it.salvo && !existente(it); }).length; $("#ac-ok", el).disabled = !n; $("#ac-ok", el).textContent = n ? "💾 Cadastrar " + n + " acordo(s)" : "💾 Cadastrar";
+    }
+    function iniciar(fs) {
+      fs.reduce(function (pr, f, i) {
+        return pr.then(function () {
+          $("#ac-st", el).textContent = "📖 Lendo " + (i + 1) + " de " + fs.length + "... (a 1ª foto demora um pouco)";
+          return textoDe(f).then(function (rx) {
+            var a = lerAcordo(rx.texto), ps = montarParcelasAcordo(a);
+            if (!ps.length || (a.total === null && !ps.some(function (p) { return p.valor; }))) { itens.push({ nome: f.name || "arquivo", erro: "Não achei as parcelas do acordo neste arquivo. Tente um print mais nítido, com a lista de parcelas, ou cadastre à mão em “+ Parcelamento / dívida”." }); return; }
+            var nomeD = (a.credor ? a.credor + " — " : "") + (a.produto || "Acordo") + " (acordo)";
+            itens.push({ nome: f.name || "arquivo", nomeDivida: nomeD.slice(0, 200), credor: a.credor, contrato: a.contrato, total: a.total, atualizado: a.atualizado, desconto: a.desconto, pctDesc: a.pctDesc, parcelas: ps });
+          }, function (e) { itens.push({ nome: f.name || "arquivo", erro: A.msgErro(e) }); });
+        });
+      }, Promise.resolve()).then(function () { $("#ac-st", el).textContent = "Confira e toque em Cadastrar."; desenhar(); });
+    }
+    $("#ac-esc", el).onclick = function () { $("#ac-arq", el).value = ""; $("#ac-arq", el).click(); };
+    $("#ac-arq", el).onchange = function () { var fs = Array.prototype.slice.call(this.files || []).slice(0, 10); if (fs.length) iniciar(fs); };
+    $("#ac-fechar", el).onclick = function () { j.fechar(); };
+    if (arquivosIni && arquivosIni.length) iniciar(arquivosIni);
+    $("#ac-ok", el).onclick = function () {
+      var b = this, msg = $("#ac-msg", el); msg.textContent = "";
+      var alvo = itens.filter(function (it) { return !it.erro && !it.salvo && !existente(it); });
+      for (var k = 0; k < alvo.length; k++) {
+        var it = alvo[k];
+        if (!it.nomeDivida.trim()) { msg.textContent = "Escreva o nome da dívida de “" + it.nome + "”."; return; }
+        if (it.parcelas.some(function (p) { return !p.vencimento || !(p.valor > 0); })) { msg.textContent = "Preencha o vencimento e o valor de todas as parcelas de “" + it.nome + "”."; return; }
+      }
+      A.ocupado(b, true, "Cadastrando...");
+      alvo.reduce(function (pr, it) {
+        return pr.then(function () {
+          var soma = it.parcelas.reduce(function (s, p) { return s + p.valor; }, 0);
+          var obs = "Acordo lido de " + it.nome + "." + (it.atualizado ? " Valor atualizado antes do acordo: " + dinheiro(it.atualizado) + "." : "") + (it.desconto ? " Desconto: " + dinheiro(it.desconto) + (it.pctDesc ? " (" + it.pctDesc + "%)" : "") + "." : "");
+          var dados = { nome: it.nomeDivida.trim().slice(0, 200), orgao: (it.credor || "").trim().slice(0, 120) || null, numero: it.contrato || null, tipo: "parcelamento", valor_total: num(it.total > 0 ? it.total : soma), n_parcelas: it.parcelas.length, obs: obs.slice(0, 3000) };
+          return P.q(P.sb.from("impostos_parcelamentos").insert(dados).select().single()).then(function (n) {
+            P.trocar(P.S.impDividas, n);
+            var linhas = it.parcelas.map(function (p) { var o = { parcelamento_id: n.id, numero: p.numero, vencimento: p.vencimento, valor: p.valor }; if (p.pagoEm) { o.pago_em = p.pagoEm; o.valor_pago = p.valor; } return o; });
+            return P.q(P.sb.from("impostos_parcelas").insert(linhas).select()).then(function (ls) { (ls || []).forEach(function (x) { P.S.impParcelas.push(x); }); it.salvo = "Cadastrado: " + it.parcelas.length + " parcela(s), " + it.parcelas.filter(function (p) { return p.pagoEm; }).length + " já paga(s)."; });
+          }).catch(function (e) { it.erro = "Não cadastrou: " + A.msgErro(e); });
+        });
+      }, Promise.resolve()).then(function () { A.ocupado(b, false); var ok = itens.filter(function (x) { return x.salvo; }).length; $("#ac-st", el).textContent = ok ? "✅ " + ok + " acordo(s) cadastrado(s)." : ""; desenhar(); });
+    };
   }
 
   // ---------- imposto de veículo (IPVA, licenciamento, seguro obrigatório, multa...) ----------
@@ -724,5 +854,5 @@
     P.q(P.sb.from("lembrete_config").select("*")).then(function (r) { desenhar((r || [])[0] || null); }).catch(erro);
   }
 
-  window.AGE_IMP = { ver: ver, _resumo: resumo };
+  window.AGE_IMP = { ver: ver, _resumo: resumo, _lerAcordo: lerAcordo, _montarAcordo: montarParcelasAcordo, _tipoDoc: tipoDoc };
 })();
