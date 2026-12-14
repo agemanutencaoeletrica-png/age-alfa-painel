@@ -179,8 +179,39 @@
     var outro = ios ? "https://maps.apple.com/?daddr=" + q + "&dirflg=d" : android ? "geo:0,0?q=" + q : "";   // iPhone: Apple Mapas; Android: o celular pergunta qual app de mapas usar
     return { maps: "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + q, waze: "https://waze.com/ul?q=" + q + "&navigate=yes", outro: outro, ios: ios };
   }
+  // compromissos já iniciados neste aparelho (o servidor também marca como feito, se o SQL agenda-iniciar.sql foi rodado)
+  function iniciados() { try { return JSON.parse(localStorage.getItem("age_ag_iniciados") || "[]"); } catch (e) { return []; } }
+  function guardarIniciado(id) { try { var l = iniciados(); if (l.indexOf(id) < 0) l.push(id); localStorage.setItem("age_ag_iniciados", JSON.stringify(l.slice(-200))); } catch (e) { /* sem armazenamento */ } }
+  function iniciarAgenda(e) {
+    var area = D.funcionario.area === "pintura" ? "pintura" : "eletrica";
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">Vira um serviço seu: chegada com foto, fotos do serviço, relatório e saída, igual aos chamados do BH. O responsável já vê.</p>' +
+      '<label for="ia-cli">Cliente *</label><input id="ia-cli" maxlength="200" placeholder="Nome do cliente">' +
+      '<label for="ia-cat">Tipo de serviço</label><select id="ia-cat"><option value="eletrica">⚡ Elétrica</option><option value="pintura">🖌️ Pintura</option></select>' +
+      '<label for="ia-end">Endereço</label><input id="ia-end" maxlength="300">' +
+      '<label for="ia-desc">O que vai ser feito *</label><textarea id="ia-desc" rows="3" maxlength="2000"></textarea>' +
+      '<div id="ia-erro"></div><div class="acoes"><button class="bom grande" id="ia-ok">📍 Iniciar e registrar a chegada</button></div>', { titulo: "Iniciar atendimento", fixa: true });
+    var el = j.el;
+    $("#ia-cat", el).value = area; $("#ia-end", el).value = String(e.onde || "").replace(/^\s*(na|no|em)\s+/i, "").trim();
+    $("#ia-desc", el).value = [e.titulo, e.obs].filter(Boolean).join("\n");
+    $("#ia-ok", el).onclick = function () {
+      var b = this, cli = $("#ia-cli", el).value.trim(), desc = $("#ia-desc", el).value.trim();
+      var erro = function (m) { $("#ia-erro", el).innerHTML = '<div class="aviso erro">' + esc(m) + "</div>"; };
+      if (!cli) { erro("Escreva o nome do cliente."); return; }
+      if (!desc) { erro("Escreva o que vai ser feito."); return; }
+      A.ocupado(b, true, "Criando...");
+      sb.rpc("criar_servico_func", { p_token: TOKEN, p_categoria: $("#ia-cat", el).value, p_descricao: desc, p_cliente: cli, p_endereco: $("#ia-end", el).value.trim() || null, p_loja_codigo: null }).then(function (r) {
+        if (r.error) throw r.error;
+        guardarIniciado(e.id);
+        var novo = r.data && r.data.id;
+        return Promise.resolve(sb.rpc("func_agenda_feito", { p_token: TOKEN, p_evento: e.id })).catch(function () { /* SQL opcional */ }).then(function () { return carregar(); }).then(function () {
+          j.fechar();
+          if (novo) fluxoPonto("chegada", novo);
+        });
+      }).catch(function (er) { A.ocupado(b, false); erro(A.msgErro(er)); });
+    };
+  }
   function htmlAgenda() {
-    var L = D.agenda || [];
+    var ja = iniciados(), L = (D.agenda || []).filter(function (e) { return ja.indexOf(e.id) < 0; });
     if (!L.length) return "";
     var hojeIso = A.isoLocal(new Date()), amanha = A.isoLocal(new Date(Date.now() + 864e5));
     var h = '<div class="cab-secao" style="margin-top:18px"><h2>📅 Minha agenda</h2><span class="mudo peq">' + L.length + "</span></div>";
@@ -191,6 +222,7 @@
       h += '<div class="cartao"><div class="linha" style="justify-content:space-between"><b>' + esc(e.titulo) + '</b><span class="mudo peq">' + esc(quando) + " · " + esc(hr) + "</span></div>" +
         (e.onde ? '<div class="peq" style="margin-top:4px">📍 ' + esc(e.onde) + "</div>" : "") +
         (e.obs ? '<div class="peq mudo" style="white-space:pre-wrap;margin-top:4px">' + esc(e.obs) + "</div>" : "") +
+        (e.data === hojeIso ? '<div class="acoes" style="margin-top:8px"><button class="bom grande" data-ag-iniciar="' + esc(e.id) + '">📍 Iniciar atendimento (chegada, fotos, relatório)</button></div>' : "") +
         (lk ? '<div class="acoes" style="margin-top:8px"><a class="botao prim" target="_blank" rel="noopener" href="' + esc(lk.maps) + '">🧭 Ir agora (rota no Maps)</a>' +
           '<a class="botao" target="_blank" rel="noopener" href="' + esc(lk.waze) + '">Waze</a>' +
           (lk.outro ? '<a class="botao" href="' + esc(lk.outro) + '">' + (lk.ios ? "Apple Mapas" : "Outro app") + "</a>" : "") + "</div>" : "") + "</div>";
@@ -279,6 +311,9 @@
     if ($("#busca")) { $("#busca").oninput = function () { BUSCA = this.value; aplicarBusca(); }; aplicarBusca(); }
     $("#b-atualizar").onclick = function () { carregar().then(function () { A.avisar("Atualizado"); }); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
+    $$("[data-ag-iniciar]").forEach(function (bt) {
+      bt.onclick = function () { var e = (D.agenda || []).filter(function (x) { return x.id === bt.dataset.agIniciar; })[0]; if (e) iniciarAgenda(e); };
+    });
     if ($("#b-km")) $("#b-km").onclick = function () { fluxoKm(); };
     $$("[data-ponto]").forEach(function (b) { b.onclick = function () { fluxoPonto(b.dataset.ponto, b.dataset.serv || null); }; });
     $$("[data-relatorio]").forEach(function (b) { b.onclick = function () { fluxoRelatorio(b.dataset.relatorio || null); }; });
