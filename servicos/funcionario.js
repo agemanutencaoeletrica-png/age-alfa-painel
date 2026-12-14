@@ -219,7 +219,7 @@
       var quando = e.data === hojeIso ? "Hoje" : e.data === amanha ? "Amanhã" : A.dataSimples(e.data);
       var hr = e.hora_ini ? String(e.hora_ini).slice(0, 5) + (e.hora_fim ? " – " + String(e.hora_fim).slice(0, 5) : "") : "dia todo";
       var lk = e.onde ? linksRota(e.onde) : null;
-      h += '<div class="cartao"><div class="linha" style="justify-content:space-between"><b>' + esc(e.titulo) + '</b><span class="mudo peq">' + esc(quando) + " · " + esc(hr) + "</span></div>" +
+      h += '<div class="cartao" data-busca="' + esc(norm([e.titulo, e.onde, e.obs, "agenda compromisso"].filter(Boolean).join(" \n "))) + '"><div class="linha" style="justify-content:space-between"><b>' + esc(e.titulo) + '</b><span class="mudo peq">' + esc(quando) + " · " + esc(hr) + "</span></div>" +
         (e.onde ? '<div class="peq" style="margin-top:4px">📍 ' + esc(e.onde) + "</div>" : "") +
         (e.obs ? '<div class="peq mudo" style="white-space:pre-wrap;margin-top:4px">' + esc(e.obs) + "</div>" : "") +
         (e.data === hojeIso ? '<div class="acoes" style="margin-top:8px"><button class="bom grande" data-ag-iniciar="' + esc(e.id) + '">📍 Iniciar atendimento (chegada, fotos, relatório)</button></div>' : "") +
@@ -252,11 +252,11 @@
       total++; var ok = !q || bate(el.getAttribute("data-busca"), q);
       el.style.display = ok ? "" : "none"; if (ok) achou++;
     });
-    var r = $("#busca-res"); if (r) r.textContent = q ? (achou ? achou + " de " + total + " serviço(s)" : "Nenhum serviço encontrado para “" + q + "”.") : "";
+    var r = $("#busca-res"); if (r) r.textContent = q ? (achou ? achou + " de " + total + " resultado(s)" : "Nenhum serviço encontrado para “" + q + "”.") : "";
   }
   function htmlBusca() {
-    if (!D.servicos.length) return "";
-    return '<div class="cartao" style="margin-top:14px"><label style="margin:0">🔎 Buscar serviço<input id="busca" type="search" inputmode="search" autocomplete="off" placeholder="nº da loja, nº do chamado, cliente…" value="' + esc(BUSCA) + '"></label>' +
+    if (!D.servicos.length && !(D.agenda || []).length) return "";
+    return '<div class="cartao" style="position:sticky;top:0;z-index:5;margin-top:10px;box-shadow:0 2px 8px rgba(0,0,0,.15)"><label style="margin:0">🔎 Buscar serviço, loja ou compromisso<input id="busca" type="search" inputmode="search" autocomplete="off" placeholder="loja, nº do chamado, cliente, endereço…" value="' + esc(BUSCA) + '"></label>' +
       '<div id="busca-res" class="peq mudo" style="margin-top:4px"></div></div>';
   }
 
@@ -266,7 +266,7 @@
     var h = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Olá, ' + esc(f.nome.split(" ")[0]) + '</div>' +
       '<div class="sub">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b> · " : "") + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
-    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + avisoFeriado();
+    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlBusca() + avisoFeriado();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';
     if (D.cnh_vencida) h += '<div class="aviso erro">🚗 Sua CNH está vencida: o veículo da empresa fica bloqueado até a renovação. Avise o responsável.</div>';
     h += '<div class="botoes-ponto">' +
@@ -285,14 +285,13 @@
           return '<a class="botao prim" target="_blank" rel="noopener" href="' + esc(u) + '">🗺 Rota completa' + (links.length > 1 ? " (parte " + (k + 1) + ")" : "") + "</a>";
         }).join("") + "</div>" +
         paradas.map(function (p, i) {
-          return '<div class="rota-parada"><div class="n">' + (i + 1) + "</div><div><b>" + esc((p.codigo ? (p.tipo === "loja" ? "Loja " : "") + p.codigo + " – " : "") + p.nome) + "</b>" +
+          return '<div class="rota-parada" data-busca="' + esc(norm([p.codigo, p.nome, p.endereco, p.numero, p.bairro, p.cidade, "rota"].filter(Boolean).join(" \n "))) + '"><div class="n">' + (i + 1) + "</div><div><b>" + esc((p.codigo ? (p.tipo === "loja" ? "Loja " : "") + p.codigo + " – " : "") + p.nome) + "</b>" +
             '<div class="peq mudo">' + esc([[p.endereco, p.numero].filter(Boolean).join(", "), p.bairro, p.cidade].filter(Boolean).join(" - ")) + "</div>" + seloFerLoja(p.loja_id) +
             '<div class="linha" style="margin-top:6px"><a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkNavegar(p)) + '">🧭 Ir (Google Maps)</a>' +
             '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(p)) + '">Waze</a></div></div></div>';
         }).join("") + "</div>";
     });
 
-    h += htmlBusca();
     // OS da prefeitura numa área separada dos serviços particulares
     var dePref = D.servicos.filter(function (s) { return s.prefeitura; }), particulares = D.servicos.filter(function (s) { return !s.prefeitura; });
     if (dePref.length) {
