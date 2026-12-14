@@ -79,7 +79,7 @@
   function kpi(t, v, cor) { return '<div><div class="peq mudo">' + t + '</div><b style="font-size:1.15em;' + (cor ? "color:" + cor : "") + '">' + v + "</b></div>"; }
   function cartao(x) {
     var s = situacao(x), pt = partes(x, x.pago_em && x.valor_pago !== null && x.valor_pago !== undefined ? x.valor_pago : x.valor);
-    return '<div class="cartao" style="border-left:4px solid ' + s.cor + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(x.nome) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
+    return '<div class="cartao" style="border-left:8px solid #15803d;background:rgba(21,128,61,.07)"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(x.nome) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
       '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>📅 dia " + Number(String(x.vencimento).slice(8, 10)) + "</b></span>" +
       (x.titular_nome ? '<br><span class="peq">👤 Titular: <b>' + esc(x.titular_nome) + "</b>" + (x.titular_doc ? " · " + esc(docFmt(x.titular_doc)) : "") + "</span>" : "") +
       '<br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
@@ -208,6 +208,10 @@
         return;
       }
       var base = Object.assign({ nome: nome, categoria: cat, pessoa: "casa", valor: valor, avisar_dias: av, obs: obs }, extra), rep = $(".l-rep", el).value, p = venc.split("-").map(Number);
+      var datas = [venc]; if (rep === "mensal") { datas = []; for (var q = 0; q <= MESES_FUTURO; q++) { var aq = somaMeses(p[0], p[1], q); datas.push(dataDoMes(aq[0], aq[1], p[2])); } }
+      var antes = window.AGE_CASA && window.AGE_CASA._repetida ? window.AGE_CASA._repetida(nome, datas, valor) : Promise.resolve(null);
+      antes.then(function (d) { if (d) { btn.disabled = false; A.avisar("Essa conta já está lançada: “" + d.nome + "” de " + dataBr(d.vencimento) + " — " + din(d.valor) + ". Não lancei de novo.", "erro"); return; } gravar(); }); return;
+      function gravar() {
       if (rep === "mensal" || rep === "anual") {
         run(P.sb.from("contas_casa_modelos").insert(Object.assign({ nome: nome, categoria: cat, pessoa: "casa", valor: valor, dia: p[2], mes: rep === "anual" ? p[1] : null, recorrencia: rep, avisar_dias: av, ativo: true, obs: obs }, extra)).select()).then(function (r) {
           var md = (r.data || [])[0], lote = [];
@@ -216,6 +220,7 @@
           return run(P.sb.from("contas_casa").insert(lote));
         }).then(fim).catch(falha);
       } else run(P.sb.from("contas_casa").insert(Object.assign({ vencimento: venc }, base))).then(fim).catch(falha);
+      }
     };
   }
 

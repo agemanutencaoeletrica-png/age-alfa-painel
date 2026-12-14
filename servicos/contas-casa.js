@@ -5,7 +5,7 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var cAtual = null, pend = null, P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [], mercado = [];
-  var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Contas comuns" }, PES_ORDEM = ["eu", "elaine"], PES_SEL = ["eu", "elaine", "casa"], pctPadrao = 50;   // "casa" = Contas comuns: a parte de cada um entra nas contas de cada pessoa (ver expandir)
+  var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Contas comuns" }, PES_ORDEM = ["eu", "elaine"], PES_SEL = ["eu", "elaine", "casa"], COR_PES = { eu: "#1d4ed8", elaine: "#be185d", casa: "#15803d" }, FUNDO_PES = { eu: "rgba(29,78,216,.07)", elaine: "rgba(190,24,93,.08)", casa: "rgba(21,128,61,.07)" }, ICO_PES = { eu: "👤", elaine: "👩", casa: "🏡" }, pctPadrao = 50;   // "casa" = Contas comuns: a parte de cada um entra nas contas de cada pessoa (ver expandir)
   var CATEG = ["Telefone", "Água", "Luz", "Internet", "Moradia", "Cartão", "Escola", "Saúde", "Transporte", "Carro", "Outros"];
   var ATALHOS = [["Telefone", "Telefone"], ["Água", "Água"], ["Luz", "Luz"], ["Internet", "Internet"], ["Gás", "Moradia"], ["Aluguel", "Moradia"], ["Condomínio", "Moradia"], ["IPTU", "Moradia"], ["Cartão de crédito", "Cartão"], ["Escola", "Escola"], ["Plano de saúde", "Saúde"], ["Prestação do carro", "Carro"], ["Seguro do carro", "Carro"], ["IPVA", "Carro"], ["Licenciamento", "Carro"], ["Financiamento", "Outros"]];
   var MESES_FUTURO = 12, ANOS_FUTURO = 3;
@@ -141,6 +141,28 @@
     }; });
   }
 
+  // 🚫 conta repetida: mesma conta (nome parecido), mesmo vencimento e mesmo valor já lançada. Nunca aceita de novo.
+  function mesmaConta(a, b) {
+    var n1 = semAc(a).trim().split(/\s+/)[0] || "", n2 = semAc(b).trim().split(/\s+/)[0] || "";
+    return !!n1 && !!n2 && (semAc(a).indexOf(n2) >= 0 || semAc(b).indexOf(n1) >= 0);
+  }
+  // devolve a conta já existente (ou null); datas = lista de vencimentos a conferir
+  function repetida(nome, datas, valor, ignorarId) {
+    datas = (datas || []).filter(Boolean); if (!datas.length) return Promise.resolve(null);
+    var ord = datas.slice().sort();
+    return run(P.sb.from("contas_casa").select("id,nome,vencimento,valor,pessoa").gte("vencimento", ord[0]).lte("vencimento", ord[ord.length - 1]).limit(3000)).then(function (r) {
+      return (r.data || []).filter(function (y) { return y.id !== ignorarId && datas.indexOf(y.vencimento) >= 0 && Math.abs((Number(y.valor) || 0) - valor) < 0.01 && mesmaConta(y.nome, nome); })[0] || null;
+    }).catch(function () { return null; });
+  }
+  function datasDe(venc, rep, np) {
+    var p = venc.split("-").map(Number), out = [], n;
+    if (rep === "mensal") for (n = 0; n <= MESES_FUTURO; n++) { var am = somaMeses(p[0], p[1], n); out.push(dataDoMes(am[0], am[1], p[2])); }
+    else if (rep === "anual") for (n = 0; n <= ANOS_FUTURO; n++) out.push(dataDoMes(p[0] + n, p[1], p[2]));
+    else if (rep === "parcelas") for (n = 0; n < np; n++) { var a2 = somaMeses(p[0], p[1], n); out.push(dataDoMes(a2[0], a2[1], p[2])); }
+    else out.push(venc);
+    return out;
+  }
+
   // ---------- regras: palavra que aparece na conta (nome, CPF...) -> de quem é ----------
   function semAc(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
   function lerRegrasLocal() { try { return JSON.parse(localStorage.getItem("age_contas_regras") || "[]") || []; } catch (e) { return []; } }
@@ -271,10 +293,10 @@
         itens.forEach(function (x) { x.dup = !!x.venc && ex.some(function (y) { return y.vencimento === x.venc && Math.abs((Number(y.valor) || 0) - x.valor) < 0.01 && (semAc(y.nome).indexOf(semAc(x.nome).split(" ")[0]) >= 0 || semAc(x.nome).indexOf(semAc(y.nome).split(" ")[0]) >= 0); }); });
         $("#lc-st", j.el).textContent = itens.length + " conta(s) lida(s). Confira e toque em Lançar: o app já preencheu o valor, o vencimento, o tipo e de quem é.";
         $("#lc-corpo", j.el).innerHTML = itens.map(function (x, i) {
-          return '<div class="cartao lc" data-i="' + i + '"><div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="marca-linha" style="min-width:60px"><input type="checkbox" class="lc-on"' + (x.dup ? "" : " checked") + "> Lançar</label>" +
+          return '<div class="cartao lc" data-i="' + i + '"><div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="marca-linha" style="min-width:60px"><input type="checkbox" class="lc-on"' + (x.dup ? " disabled" : " checked") + "> Lançar</label>" +
             '<label style="flex:2;min-width:180px">Conta<input class="lc-nome" maxlength="120"></label><label style="width:170px">De quem é<select class="lc-pes"><option value="">— escolha —</option>' + PES_SEL.map(function (k) { return '<option value="' + k + '">' + esc(k === "casa" ? "🏡 Contas comuns (dividida entre os dois)" : PESSOAS[k]) + "</option>"; }).join("") + '</select></label><label style="width:150px">Tipo<input class="lc-cat" list="cc-cats" maxlength="40" autocomplete="off"></label>' +
             '<label style="width:130px">Valor (R$)<input class="lc-valor" inputmode="decimal"></label><label style="width:160px">Vencimento<input class="lc-venc" type="date"></label><label class="marca-linha" style="min-width:150px"><input type="checkbox" class="lc-fixa"> Conta fixa (todo mês)</label></div>' +
-            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ parece já lançada (mesma conta, valor e vencimento): deixei desmarcada</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") +
+            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">🚫 já lançada (mesma conta, valor e vencimento): não será lançada de novo</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") +
             (x.mercado && x.mercado.length ? '<details class="cartao" style="margin-top:6px" open><summary><b>🛒 ' + x.mercado.length + " compra(s) de supermercado nesta fatura — " + din(soma(x.mercado, "valor")) + '</b> <span class="peq mudo">(só informativo)</span></summary><div class="peq mudo">Guardo só na lista 🛒 Supermercado. O valor da fatura acima <b>não muda</b>. Desmarque o que não for supermercado.</div>' + x.mercado.map(function (m, k) { return '<label class="marca-linha peq" style="display:block"><input type="checkbox" class="lc-mer" data-k="' + k + '" checked> ' + esc(dataBr(m.data)) + " — " + esc(m.loja) + " — <b>" + din(m.valor) + "</b></label>"; }).join("") + "</details>" : "") + "</div>";
         }).join("") + '<div class="acoes"><button class="prim" id="lc-ok">✔ Lançar as contas marcadas</button><button id="lc-x">Cancelar</button></div>';
         $$(".lc", j.el).forEach(function (el) { var x = itens[Number(el.dataset.i)]; $(".lc-nome", el).value = x.nome; $(".lc-pes", el).value = x.pessoa; $(".lc-cat", el).value = x.categoria; $(".lc-valor", el).value = x.valor ? f2(x.valor) : ""; $(".lc-venc", el).value = x.venc; });
@@ -290,10 +312,15 @@
           });
           if (falta) { A.avisar(falta + " conta(s) marcada(s) sem nome, valor, vencimento ou pessoa. Complete ou desmarque.", "erro"); return; }
           if (!feitas.length) { A.avisar("Marque pelo menos uma conta.", "erro"); return; }
-          feitas.reduce(function (pr, o) { return pr.then(function () { return gravarNovas(o.base, o.venc, o.rep, 0); }); }, Promise.resolve()).then(function () { return mer.length ? gravarMercado(mer) : 0; }).then(function () {
+          var puladas = [], vistas = {};
+          feitas.reduce(function (pr, o) { return pr.then(function () {
+            var k = o.venc + "|" + o.base.valor + "|" + semAc(o.base.nome).split(" ")[0];
+            if (vistas[k]) { puladas.push(o.base.nome); o.pular = true; return null; } vistas[k] = 1;
+            return repetida(o.base.nome, datasDe(o.venc, o.rep, 0), o.base.valor).then(function (d) { if (d) { puladas.push(o.base.nome); o.pular = true; return null; } return gravarNovas(o.base, o.venc, o.rep, 0); });
+          }); }, Promise.resolve()).then(function () { feitas = feitas.filter(function (o) { return !o.pular; }); if (puladas.length) A.avisar(puladas.length + " conta(s) já lançada(s) não foram lançadas de novo: " + puladas.join(", "), "erro"); if (!feitas.length) { j.fechar(); ver(c, P); throw null; } return mer.length ? gravarMercado(mer) : 0; }).then(function () {
             // ensina o app: o nome do titular que apareceu fica como regra? (só se ainda não há nenhuma regra para a pessoa)
             j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)" + (mer.length ? " e " + mer.length + " compra(s) de supermercado guardadas (só informativo)" : ""), "ok");
-          }).catch(erro);
+          }).catch(function (e) { if (e) erro(e); });
         };
       }).catch(function (e) { $("#lc-st", j.el).innerHTML = '<span style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
     }
@@ -359,13 +386,14 @@
     return '<details class="cartao" open><summary><b>📅 Dias de vencimento do mês</b> <span class="peq mudo">· ' + L.length + " conta(s)</span></summary>" + Object.keys(por).sort().map(function (v) {
       var s0 = por[v][0], hojeV = v === hoje(), atr = v < hoje() && por[v].some(function (x) { return !x.pago_em; });
       return '<div class="linha" style="gap:8px;margin-top:6px;align-items:flex-start"><div style="min-width:84px"><b style="font-size:1.15em;' + (atr || hojeV ? "color:#c0392b" : "") + '">dia ' + Number(v.slice(8, 10)) + '</b><div class="peq mudo">' + esc(diaVenc(v).replace(/^dia \d+ \(/, "").replace(/\)$/, "")) + "</div></div><div style=\"flex:1\">" +
-        por[v].map(function (x) { return '<div class="peq">' + (x.pago_em ? "✔ " : "") + esc(x.nome) + (x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "") + " — <b>" + din(x.valor) + "</b> · " + esc(PESSOAS[x.pessoa || "eu"]) + (x.pago_em ? "" : ' <span style="color:' + situacao(x).cor + '">' + esc(situacao(x).txt) + "</span>") + "</div>"; }).join("") + "</div></div>";
+        por[v].map(function (x) { return '<div class="peq">' + (x.pago_em ? "✔ " : "") + esc(x.nome) + (x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "") + " — <b>" + din(x.valor) + '</b> · <b style="color:' + (COR_PES[x.pessoa || "eu"] || "#555") + '">' + esc(PESSOAS[x.pessoa || "eu"]) + "</b>" + (x.pago_em ? "" : ' <span style="color:' + situacao(x).cor + '">' + esc(situacao(x).txt) + "</span>") + "</div>"; }).join("") + "</div></div>";
     }).join("") + "</details>";
   }
   function cartao(x) {
     var s = situacao(x), p = x.parcela_total ? " (" + x.parcela_n + "/" + x.parcela_total + ")" : "";
-    return '<div class="cartao" style="border-left:4px solid ' + s.cor + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(x.nome) + esc(p) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
-      '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>" + esc(PESSOAS[x.pessoa || "eu"]) + "</b> · <b>📅 vence " + esc(diaVenc(x.vencimento)) + '</b></span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
+    var cp = COR_PES[x.pessoa || "eu"] || "#555";
+    return '<div class="cartao" style="border-left:8px solid ' + cp + ';background:' + (FUNDO_PES[x.pessoa || "eu"] || "") + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><span class="peq" style="background:' + cp + ';color:#fff;border-radius:10px;padding:1px 8px;font-weight:700">' + (ICO_PES[x.pessoa || "eu"] || "") + " " + esc(PESSOAS[x.pessoa || "eu"]) + "</span> <b>" + esc(x.nome) + esc(p) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
+      '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>📅 vence " + esc(diaVenc(x.vencimento)) + '</b></span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
       '<div style="text-align:right"><b>' + din(x.pago_em && x.valor_pago !== null && x.valor_pago !== undefined ? x.valor_pago : x.valor) + "</b></div></div>" +
       (x.comum ? '<div class="peq mudo" style="margin-top:4px">🏡 Parte de uma <b>conta comum</b> (total ' + din(x.comum_total) + "): entrou aqui sozinha. Para pagar, editar ou apagar, use a seção <b>🏡 Contas comuns</b> (mais acima, nesta tela).</div>" +
         '<div class="acoes"><button class="peq" data-comum="1">🏡 Ir para Contas comuns</button></div></div>' : "") + (x.comum ? "" :
@@ -376,12 +404,12 @@
   function tabelaPessoas() {
     var linhas = PES_ORDEM.map(function (k) {
       var l = contas.filter(function (x) { return (x.pessoa || "eu") === k; }), at2 = atrasadas.filter(function (x) { return (x.pessoa || "eu") === k; });
-      return { nome: PESSOAS[k], n: l.length, tot: soma(l, "valor"), pago: soma(l.filter(function (x) { return x.pago_em; }), "pago"), aPagar: soma(l.filter(function (x) { return !x.pago_em; }), "valor"), atr: soma(at2, "valor") };
+      return { k: k, nome: PESSOAS[k], n: l.length, tot: soma(l, "valor"), pago: soma(l.filter(function (x) { return x.pago_em; }), "pago"), aPagar: soma(l.filter(function (x) { return !x.pago_em; }), "valor"), atr: soma(at2, "valor") };
     });
     if (linhas.every(function (l) { return !l.n && !l.atr; })) return "";
     var T = linhas.reduce(function (t, l) { return { tot: t.tot + l.tot, pago: t.pago + l.pago, aPagar: t.aPagar + l.aPagar, atr: t.atr + l.atr }; }, { tot: 0, pago: 0, aPagar: 0, atr: 0 });
     return '<div class="cartao"><b>Por pessoa — ' + esc(mesBr(mes)) + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:4px"><thead><tr>' + ["", "Total do mês", "Já pago", "A pagar", "Atrasadas"].map(function (h, i) { return '<th class="peq mudo" style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px">' + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      linhas.map(function (l) { return "<tr>" + [esc(l.nome), din(l.tot), din(l.pago), din(l.aPagar), din(l.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:1px solid var(--borda,#e3e3e3)">' + v + "</td>"; }).join("") + "</tr>"; }).join("") +
+      linhas.map(function (l) { return '<tr style="background:' + FUNDO_PES[l.k] + '">' + ['<b style="color:' + COR_PES[l.k] + '">' + ICO_PES[l.k] + " " + esc(l.nome) + "</b>", din(l.tot), din(l.pago), din(l.aPagar), din(l.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:1px solid var(--borda,#e3e3e3)">' + v + "</td>"; }).join("") + "</tr>"; }).join("") +
       "<tr>" + ["<b>Tudo</b>", din(T.tot), din(T.pago), din(T.aPagar), din(T.atr)].map(function (v, i) { return '<td style="text-align:' + (i ? "right" : "left") + ';padding:3px 6px;border-top:2px solid var(--borda,#999)"><b>' + v + "</b></td>"; }).join("") + "</tr></tbody></table></div>" +
       '<p class="peq mudo" style="margin:4px 0 0">“Atrasadas” são as de todos os meses que ainda não foram pagas.</p><div class="acoes"><button class="peq" id="cc-res-cp">📋 Copiar resumo por pessoa</button><button class="peq" id="cc-res-sh">📤 Compartilhar</button></div></div>';
   }
@@ -458,12 +486,15 @@
       (semTab ? '<div class="aviso">Para usar as contas de casa, rode no Supabase o <b>contas-casa.sql</b> (tabelas <b>contas_casa</b> e <b>contas_casa_modelos</b>) e atualize o app.</div>' : "") +
       '<p class="mudo peq" style="margin-top:-4px">Lance telefone, água, luz, internet e outras contas. As <b>contas fixas</b> (todo mês ou todo ano) criam sozinhas os vencimentos dos próximos meses, e o app <b>avisa no Telegram</b> antes de vencer, no dia e se atrasar.</p>' +
       (at.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + at.length + " conta(s) atrasada(s) — " + din(atrasT) + "</b>" + at.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " (" + esc(PESSOAS[x.pessoa || "eu"]) + ") — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ')' + (x.comum ? " · 🏡 parte da conta comum" : ' <button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button>') + "</div>"; }).join("") + (at.length > 8 ? '<div class="peq mudo">e mais ' + (at.length - 8) + "...</div>" : "") + "</div>" : "") +
-      '<div class="acoes" style="flex-wrap:wrap">' + [["", "Todas"]].concat(PES_ORDEM.map(function (k) { return [k, k === "eu" ? "👤 Minhas" : k === "elaine" ? "👩 Elaine" : "🏠 Casa"]; })).map(function (a) { return '<button class="peq' + (a[0] === pesFiltro ? " prim" : "") + '" data-pes="' + a[0] + '">' + a[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="acoes" style="flex-wrap:wrap">' + [["", "Todas"]].concat(PES_ORDEM.map(function (k) { return [k, k === "eu" ? "👤 Minhas" : k === "elaine" ? "👩 Elaine" : "🏠 Casa"]; })).map(function (a) { return '<button class="peq' + (a[0] === pesFiltro ? " prim" : "") + '" data-pes="' + a[0] + '"' + (a[0] && a[0] === pesFiltro ? ' style="background:' + COR_PES[a[0]] + ';border-color:' + COR_PES[a[0]] + ';color:#fff"' : a[0] ? ' style="border:2px solid ' + COR_PES[a[0]] + ';color:' + COR_PES[a[0]] + '"' : "") + ">" + a[1] + "</button>"; }).join("") + "</div>" +
       '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cc-mes" value="' + esc(mes) + '"></label><label style="width:190px">Tipo de conta<select id="cc-cat"><option value="">Todas</option>' + catsTodas().map(function (k) { return '<option' + (k === catFiltro ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="cartao"><b>' + esc(mesBr(mes)) + '</b><div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:6px">' + kpi("Total do mês", din(total)) + kpi("Já pago", din(pago), "#1b7f3b") + kpi("A pagar", din(aPagar), aPagar > 0 ? "#b7791f" : "") + kpi("Atrasadas (todas)", din(atrasT), atrasT > 0 ? "#c0392b" : "") + "</div>" +
       (Object.keys(porCat).length > 1 ? '<div class="peq mudo" style="margin-top:6px">' + Object.keys(porCat).map(function (k) { return esc(k) + ": <b>" + din(porCat[k]) + "</b>"; }).join(" · ") + "</div>" : "") + "</div>" +
       htmlCalendario(L) + tabelaPessoas() + '<details class="cartao" id="cc-comuns-box" open><summary><b>🏡 Contas comuns</b> <span class="peq mudo">· água, luz, internet, aluguel… divididas entre Antônio e Elaine</span></summary><div id="cc-comuns"></div></details>' + htmlMercado() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
-      (L.length ? L.map(cartao).join("") : '<div class="cartao vazio">' + (contas.length ? "Nada com esse filtro." : "Nenhuma conta neste mês. Toque em + Lançar conta.") + "</div>") +
+      (L.length ? PES_ORDEM.map(function (k) {
+        var g = L.filter(function (x) { return (x.pessoa || "eu") === k; }); if (!g.length) return "";
+        return '<div style="margin:14px 0 4px;padding:6px 10px;border-radius:8px;background:' + COR_PES[k] + ';color:#fff;font-weight:700">' + ICO_PES[k] + " " + esc(PESSOAS[k]) + ' — ' + g.length + " conta(s) · " + din(soma(g, "valor")) + "</div>" + g.map(cartao).join("");
+      }).join("") : '<div class="cartao vazio">' + (contas.length ? "Nada com esse filtro." : "Nenhuma conta neste mês. Toque em + Lançar conta.") + "</div>") +
       '<details class="cartao" id="cc-bal"><summary><b>📊 Balanço por mês</b> <span class="peq mudo">· tudo que será pago, o que já foi pago e o total por pessoa</span></summary><div id="cc-bal-corpo"></div></details>' +
       (modelos.filter(function (m) { return m.pessoa !== "casa"; }).length ? '<details class="cartao"><summary><b>🔁 Contas fixas (' + modelos.filter(function (m) { return m.ativo && m.pessoa !== "casa"; }).length + ' ativas)</b></summary>' + modelos.filter(function (m) { return m.pessoa !== "casa"; }).map(function (m) {
         return '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><div style="flex:1;min-width:200px"><b>' + esc(m.nome) + "</b> " + (m.ativo ? "" : '<span class="peq mudo">(parada)</span>') + '<br><span class="peq mudo">' + (m.recorrencia === "anual" ? "todo ano, dia " + m.dia + "/" + m.mes : "todo mês, dia " + m.dia) + " · " + din(m.valor) + " · avisa " + m.avisar_dias + " dia(s) antes</span></div>" +
@@ -556,7 +587,10 @@
       }
       var rep = $(".l-rep", el).value, np = Math.max(2, Math.min(60, parseInt(($(".l-np", el) || {}).value, 10) || 2));
       var base = { nome: nome, categoria: cat, pessoa: pes, valor: valor, avisar_dias: av, obs: obs };
-      var pr = gravarNovas(base, venc, rep, np);
+      var pr = repetida(nome, datasDe(venc, rep, np), valor).then(function (d) {
+        if (d) throw new Error("Essa conta já está lançada: “" + d.nome + "” de " + dataBr(d.vencimento) + " — " + din(d.valor) + " (" + (PESSOAS[d.pessoa] || d.pessoa) + "). Não lancei de novo.");
+        return gravarNovas(base, venc, rep, np);
+      });
       pr.then(function () { j.fechar(); mes = venc.slice(0, 7); ver(c, P); A.avisar(rep === "unica" ? "Conta lançada" : rep === "parcelas" ? "Parcelas lançadas" : "Conta fixa criada: os próximos vencimentos já estão lançados", "ok"); }).catch(erro);
     };
   }
@@ -569,5 +603,5 @@
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
     else { pend = fs; location.hash = "#casa"; }
   }
-  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado };
+  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado, _repetida: repetida };
 })();
