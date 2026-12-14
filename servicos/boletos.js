@@ -167,13 +167,19 @@
       '<label>Pagador<input id="be-pag" value="' + esc(b.pagador || "") + '"></label>' +
       '<label>Nota de serviço ligada<select id="be-nota">' + notasOpcoes(b.nota_id, b.valor) + "</select></label>" +
       '<label>Observação<textarea id="be-obs" rows="2">' + esc(b.obs || "") + "</textarea></label>" +
-      '<div class="acoes"><button class="prim" id="be-ok">Salvar</button><button class="perigo" id="be-del">Apagar</button></div>', { titulo: "Editar boleto", semRascunho: true }), el = j.el;
+      '<div class="acoes"><button class="prim" id="be-ok">Salvar</button><button class="perigo" id="be-del">Apagar</button></div>', { titulo: itens.indexOf(b) < 0 ? "✍️ Novo boleto" : "Editar boleto", semRascunho: true }), el = j.el;
     $("#be-ok", el).onclick = function () {
       var v = $("#be-v", el).value, val = A.lerNumero($("#be-val", el).value) || 0;
       if (!v || !(val > 0)) { A.avisar("Informe vencimento e valor.", "erro"); return; }
+      if (itens.indexOf(b) < 0) {
+        var rep0 = itens.filter(function (x) { return x.vcto === v && Math.abs((Number(x.valor) || 0) - val) < 0.01 && String(x.doc || "").trim() === $("#be-doc", el).value.trim(); })[0];
+        if (rep0) { A.avisar("Esse boleto já está lançado (mesmo vencimento, valor e nº). Não lancei de novo.", "erro"); return; }
+        itens.push(b);
+      }
       b.vcto = v; b.valor = val; b.doc = $("#be-doc", el).value.trim(); b.pagador = $("#be-pag", el).value.trim(); b.nota_id = $("#be-nota", el).value || null; b.obs = $("#be-obs", el).value.trim();
       gravar().then(function () { j.fechar(); depois(); }).catch(P.falhou);
     };
+    if (itens.indexOf(b) < 0) $("#be-del", el).style.display = "none";
     $("#be-del", el).onclick = function () {
       if (!A.confirmar("Apagar este boleto da lista? (o PDF fica guardado no armazenamento)")) return;
       itens = itens.filter(function (x) { return x !== b; });
@@ -211,7 +217,7 @@
     var soma = function (ls) { return ls.reduce(function (t, b) { return t + b.valor; }, 0); };
     var lista = todos.filter(function (b) { return filtro === "todos" ? true : filtro === "pagos" ? b.pago : !b.pago; })
       .sort(function (a, b) { return filtro === "pagos" ? String(b.vcto).localeCompare(String(a.vcto)) : String(a.vcto).localeCompare(String(b.vcto)); });
-    r.innerHTML = '<div class="cab-secao" style="margin-top:0"><h3 style="margin:0">🏦 Boletos</h3><span><button class="prim" id="bl-novo">📎 Boleto (PDF)</button></span></div>' +
+    r.innerHTML = '<div class="cab-secao" style="margin-top:0"><h3 style="margin:0">🏦 Boletos</h3><span><button class="prim" id="bl-novo">📎 Boleto (PDF)</button> <button id="bl-mao">✍️ Lançar à mão</button></span></div>' +
       '<input type="file" id="bl-arq" accept="application/pdf,.pdf" multiple class="oculto">' +
       '<p class="mudo peq" style="margin-top:0">Guarde aqui o PDF dos boletos que você emitiu (ex.: BH). O app lê o vencimento e o valor, liga à nota de serviço e <b>avisa quando vence</b> (na tela Hoje e na aba Notas e resultado).</p>' +
       '<div class="ladrilhos"><div class="ladrilho"><div class="peq mudo">🔴 Vencidos</div><b>' + venc.length + "</b><div class=\"peq\">" + din(soma(venc)) + '</div></div>' +
@@ -229,6 +235,7 @@
           '<button class="peq" data-bl-ed="' + esc(b.id) + '">Editar</button></td></tr>';
       }).join("") + "</tbody></table></div>" : '<div class="cartao vazio">Nenhum boleto ' + (filtro === "pagos" ? "pago" : filtro === "abertos" ? "em aberto" : "guardado") + ". Toque em 📎 Boleto (PDF).</div>");
     var por = function (id) { return todos.filter(function (b) { return b.id === id; })[0]; }, de = function () { desenhar(r); menu(); };
+    $("#bl-mao", r).onclick = function () { editar({ id: A.uuid(), vcto: "", valor: 0, doc: "", pagador: "", pagCnpj: "", desc: "", linha: "", arquivo: "", nota_id: null, pago: false, criado_em: new Date().toISOString() }, de); };
     $("#bl-novo", r).onclick = function () { $("#bl-arq", r).value = ""; $("#bl-arq", r).click(); };
     $("#bl-arq", r).onchange = function () { importar(P, this.files, de); };
     $$("[data-blf]", r).forEach(function (x) { x.onclick = function () { filtro = x.dataset.blf; desenhar(r); }; });

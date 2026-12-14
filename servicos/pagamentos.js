@@ -382,7 +382,7 @@
     P = ctx;
     if (P.S.semPag) { A.avisar("Rode de novo o supabase.sql no Supabase para usar os pagamentos.", "erro"); return; }
     var itens = [], fila = (rc.arquivos || []).slice(0, 20);
-    var titulo = rc.especie ? "💵 Pagamento em dinheiro" : "💰 Registrar pagamento Pix";
+    var titulo = rc.especie ? "💵 Pagamento em dinheiro" : rc.manual ? "✍️ Pagamento à mão" : "💰 Registrar pagamento Pix";
     var j = A.janela('<div id="pg-st" class="peq"></div><div id="pg-resumo"></div><div id="pg-itens"></div><div id="pg-erro"></div>' +
       '<div class="acoes"><button class="prim" id="pg-salvar" disabled>Salvar pagamentos</button></div>', { titulo: titulo, larga: true, fixa: true });
     var el = j.el;
@@ -399,9 +399,9 @@
     pLer.then(function () {
       // texto sem arquivo (comprovante compartilhado como texto ou colado)
       if (rc.texto && !fila.length) itens.push(comPagador(Object.assign(lerPix(rc.texto), { texto: rc.texto })));
-      if (rc.especie) { var ag = new Date(); itens.push({ forma: "especie", data: A.isoLocal(ag), hora: dois(ag.getHours()) + ":" + dois(ag.getMinutes()) }); }
+      if (rc.especie || rc.manual) { var ag = new Date(); itens.push({ forma: rc.especie ? "especie" : "pix", data: A.isoLocal(ag), hora: dois(ag.getHours()) + ":" + dois(ag.getMinutes()) }); }
       progresso = null;
-      status(rc.especie ? "Preencha o pagamento feito em dinheiro." : itens.length ? "Confira os dados lidos e corrija o que precisar." : "Nada para ler.");
+      status(rc.manual ? "Preencha o pagamento (a forma pode ser trocada para dinheiro)." : rc.especie ? "Preencha o pagamento feito em dinheiro." : itens.length ? "Confira os dados lidos e corrija o que precisar." : "Nada para ler.");
       desenhar();
     });
     function desenhar() {
@@ -709,7 +709,7 @@
     var din = filtro.forma === "especie";
     c.innerHTML = '<div class="cab-secao"><h2>💰 Pagamentos da equipe</h2><span>' +
       (din ? '<button class="prim" id="pg-especie">💵 Novo pagamento em dinheiro</button> <button id="pg-add">📥 Comprovante Pix</button>'
-        : '<button class="prim" id="pg-add">📥 Comprovante Pix</button> <button id="pg-especie">💵 Em dinheiro</button>') + ' <button id="pg-colar">📝 Colar texto</button> <button id="pg-extrato">🏦 Ler extrato do banco</button></span></div>' +
+        : '<button class="prim" id="pg-add">📥 Comprovante Pix</button> <button id="pg-especie">💵 Em dinheiro</button>') + ' <button id="pg-colar">📝 Colar texto</button> <button id="pg-mao">✍️ Lançar à mão</button> <button id="pg-extrato">🏦 Ler extrato do banco</button></span></div>' +
       '<div class="filtros" id="pg-formas">' + [["", "Todos"], ["pix", "Pix"], ["especie", "💵 Dinheiro (espécie)"]].map(function (x) {
         return '<button class="' + (filtro.forma === x[0] ? "prim" : "") + '" data-forma="' + x[0] + '">' + x[1] + "</button>";
       }).join("") + "</div>" +
@@ -729,6 +729,7 @@
     });
     $$("[data-forma]", c).forEach(function (b) { b.onclick = function () { filtro.forma = b.dataset.forma; ver(c, P); }; });
     $("#pg-especie").onclick = function () { receber({ arquivos: [], texto: "", especie: true }, P); };
+    $("#pg-mao").onclick = function () { receber({ arquivos: [], texto: "", manual: true }, P); };
     $("#pg-extrato").onclick = function () { escolherExtrato(P); };
     $("#pg-add").onclick = function () { $("#pg-arq").value = ""; $("#pg-arq").click(); };
     $("#pg-arq").onchange = function () {

@@ -56,6 +56,8 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
 
 - **Contas de casa: cores e sem repetição** (14/12/2026): Minhas = azul `#1d4ed8` 👤, Elaine = rosa `#be185d` 👩, Comuns = verde `#15803d` 🏡 (`COR_PES`); lista agrupada por pessoa, selo na conta, calendário/quadro/botões na cor. **Conta repetida nunca é aceita** (`repetida()`: mesmo vencimento + mesmo valor + nome parecido): manual, "Ler conta", "Ler arquivo" e Contas comuns recusam e avisam; na leitura a caixa vem travada. `servicos/minhas-contas-iniciais.sql` lança em "Minhas" Internet R$ 115,57 (11/12), Protev R$ 297,00 (15/12) e TIM R$ 155,34 (15/12), sem duplicar. O assistente não acessa o banco do dono: lançar de verdade = ele roda o SQL. Acordo do Inter é em Impostos e dívidas ("🤝 Acordo"), não neste SQL.
 
+- **Lançar à mão (sem arquivo)** (14/12/2026, sem SQL novo): todo tipo que se lê de arquivo também pode ser digitado. 🧾 Impostos e dívidas → "🤝 Acordo" → "✍️ Digitar à mão" (credor, contrato, entrada + vencimento, nº e valor das demais; monta as parcelas, depois tudo editável; contrato repetido é recusado); 🏦 Boletos → "✍️ Lançar à mão" (recusa mesmo vencimento+valor+nº); 💰 Pagamentos → "✍️ Lançar à mão" (forma Pix, trocável para dinheiro); 🏢 Dados da empresa → "+ Novo dado" (já existia); Contas de casa/comuns/supermercado já tinham. Testado com dados simulados.
+
 ## `parceiros-bh/` — kit dos parceiros do BH
 - Cada parceiro tem **o próprio Supabase** e o próprio link; `gerar.mjs` (um) e `gerar-todos.mjs` (lista `parceiros.json`) montam o app em `dist/`.
 - Modo `parceiro-bh` e `ABAS_PERMITIDAS` em `config.js`. Abas padrão do parceiro definidas pelo dono (ver `gerar.mjs`);
