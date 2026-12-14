@@ -216,11 +216,21 @@
     var t = "Olá, " + f.nome.split(" ")[0] + "! Novo compromisso na sua agenda da *AGE Elétrica e Pintura*:\n\n*" + v.titulo + "*\n🗓 " + quando +
       (v.onde ? "\n📍 " + v.onde + "\n🧭 Rota: " + "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(String(v.onde).replace(/^\s*(na|no|em)\s+/i, "").trim()) : "") +
       (v.obs ? "\n\n" + v.obs : "") + "\n\nTambém está no seu app (Minha agenda), com o botão de rota:\n" + linkAppFunc(f);
-    var j2 = A.janela('<p>✅ Salvo. O compromisso já aparece no app de <b>' + esc(f.nome.split(" ")[0]) + '</b> (o app atualiza sozinho em até 2 minutos).</p>' +
-      '<p class="peq mudo">Para ele ser avisado agora, use o botão do WhatsApp (já vai com o endereço, a rota e o link do app).</p><div class="acoes">' +
-      (f.telefone ? '<a class="botao zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, t)) + '">📲 Avisar ' + esc(f.nome.split(" ")[0]) + ' no WhatsApp</a>' : '<span class="mudo peq">Cadastre o telefone dele na Equipe para avisar pelo WhatsApp.</span>') +
-      '<button id="ae-x">Fechar</button></div>', { titulo: "📲 Enviado ao app" });
+    var url = linkAppFunc(f), pn = f.nome.split(" ")[0];
+    var j2 = A.janela('<p>✅ O compromisso já aparece no app de <b>' + esc(pn) + '</b> (atualiza sozinho em até 2 minutos).</p>' +
+      '<p class="peq mudo">Link do app de ' + esc(pn) + ' (é pessoal: só dele):</p><input id="ae-link" readonly style="width:100%" value="' + esc(url) + '">' +
+      '<div class="acoes">' +
+      '<button class="prim" id="ae-copiar">🔗 Copiar link</button>' +
+      '<button class="prim" id="ae-msg">📤 Compartilhar mensagem pronta</button>' +
+      (f.telefone ? '<a class="botao zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, t)) + '">📲 WhatsApp de ' + esc(pn) + '</a>' : '<span class="mudo peq">Cadastre o telefone dele na Equipe para abrir direto no WhatsApp dele.</span>') +
+      '<button id="ae-x">Fechar</button></div>' +
+      '<details class="peq"><summary>Ver a mensagem</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">' + esc(t) + "</pre></details>", { titulo: "📲 Enviar ao app de " + pn });
     $("#ae-x", j2.el).onclick = function () { j2.fechar(); };
+    $("#ae-copiar", j2.el).onclick = function () {
+      var ok = function () { A.avisar("Link copiado. Cole no WhatsApp.", "ok"); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, function () { window.prompt("Copie o link:", url); }); else window.prompt("Copie o link:", url);
+    };
+    $("#ae-msg", j2.el).onclick = function () { A.compartilhar({ titulo: "Compromisso — " + v.titulo, texto: t }); };
   }
   function nomeFunc(id) { var f = ((P.S.func) || []).filter(function (x) { return x.id === id; })[0]; return f ? f.nome : "funcionário"; }
   function htmlDia(di) {
@@ -231,11 +241,12 @@
       return '<div class="ag-it t-' + esc(x.tipo) + (x.feito ? " feito" : "") + '"><div class="h">' + (x.hora ? esc(x.hora) + (x.fim ? "<small>" + esc(x.fim) + "</small>" : "") : "<small>dia todo</small>") + '</div><div class="c"><b>' + t[0] + " " + esc(x.titulo) + "</b>" +
         (x.onde ? '<div class="peq mudo">📍 <a href="' + esc(A.linkEndereco(x.onde)) + '" target="_blank" rel="noopener">' + esc(x.onde) + "</a></div>" : "") + (x.src === "ev" && x.e.funcionario_id ? '<div class="peq mudo">👷 ' + esc(nomeFunc(x.e.funcionario_id)) + " (aparece no app dele)</div>" : "") + (x.src === "ev" && x.e.obs ? '<div class="peq mudo" style="white-space:pre-wrap">' + esc(x.e.obs) + "</div>" : "") +
         (x.src !== "ev" ? '<div class="peq mudo">' + (x.src === "serv" ? "automático · serviço com data prevista" : "automático · imposto a vencer") + "</div>" : "") + '</div><div class="a">' +
-        (x.src === "ev" ? '<button class="peq" data-feito="' + esc(x.e.id) + '" title="Marcar como feito">' + (x.feito ? "↩" : "✓") + '</button><button class="peq" data-ed="' + esc(x.e.id) + '">Editar</button>' :
+        (x.src === "ev" ? '<button class="peq" data-feito="' + esc(x.e.id) + '" title="Marcar como feito">' + (x.feito ? "↩" : "✓") + '</button><button class="peq" data-ed="' + esc(x.e.id) + '">Editar</button>' + (x.e.funcionario_id ? '<button class="peq" data-env="' + esc(x.e.id) + '" title="Link e mensagem para o responsável">📲 Enviar</button>' : "") :
           '<button class="peq" data-abrir="' + (x.src === "serv" ? "s:" + esc(x.s.id) : "i") + '">Abrir</button>') + "</div></div>";
     }).join("");
   }
   function ligarDia() {
+    $$("[data-env]", raiz).forEach(function (b) { b.onclick = function () { var e = ev.filter(function (x) { return x.id === b.dataset.env; })[0]; if (e) avisoEnvio(e); }; });
     $$("[data-ed]", raiz).forEach(function (b) { b.onclick = function () { editar(ev.filter(function (e) { return e.id === b.dataset.ed; })[0]); }; });
     $$("[data-feito]", raiz).forEach(function (b) {
       b.onclick = function () {
