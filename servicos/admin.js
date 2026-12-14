@@ -947,7 +947,7 @@
       '<select id="fs-ordem" aria-label="Ordem"><option value="recentes">📅 Mais recentes primeiro</option><option value="antigos">📅 Mais antigos primeiro</option><option value="loja">🏪 Por nº da loja</option></select>' +
       '<input id="fs-busca" type="search" placeholder="Buscar cliente, endereço ou nº do chamado"></div>' +
       (S.pref.length ? '<p class="mudo peq" style="margin:-4px 0 10px">Aqui ficam os clientes particulares e as lojas. As OS da prefeitura ficam na aba <a href="#prefeitura">🏛️ Prefeitura</a>.</p>' : "") +
-      '<div id="lista-serv"></div>';
+      '<div id="barra-coord" style="margin:0 0 10px"></div><div id="lista-serv"></div>';
     c.innerHTML = h;
     $("#fs-cat").value = F.cat; $("#fs-st").value = F.st; $("#fs-func").value = F.func; $("#fs-busca").value = F.busca; $("#fs-ordem").value = F.ordem || "recentes";
     (function () {   // coordenadores lidos nos chamados (com a quantidade de chamados de cada um)
@@ -1011,6 +1011,12 @@
         grupos[k].push(o);
       });
       var l = $("#lista-serv");
+      var bc = $("#barra-coord");
+      if (bc) {
+        var nomeSel = F.coord && F.coord !== "-" && obras.length ? (coordenadorObra(obras[0]) || {}).nome : "";
+        bc.innerHTML = nomeSel ? '<button class="prim" id="b-msg-coord">📋 Mensagem para ' + esc(nomeSel.split(" ")[0]) + " com estes " + obras.length + " chamado(s)</button>" : "";
+        if (nomeSel) $("#b-msg-coord").onclick = function () { mensagemCoordenador(obras.slice().sort(function (a, b) { return dataObra(a) - dataObra(b); }), nomeSel); };
+      }
       if (!obras.length) { l.innerHTML = '<div class="cartao vazio">Nenhum serviço com este filtro.</div>'; return; }
       l.innerHTML = ordemG.map(function (k) {
         var g = grupos[k];
@@ -1020,7 +1026,7 @@
       function cartaoObra(o) {
         var partes = S.serv.filter(function (s) { return s.obra_id === o.id && passa(s); });
         return '<div class="cartao"><div class="linha"><h3>' + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + (coordenadorObra(o) ? '<span class="selo" title="Coordenador do BH">👤 ' + esc(coordenadorObra(o).nome) + "</span>" : "") +
-          '<span class="dir"><button class="peq" data-parte="' + o.id + '">+ Parte</button> <button class="peq" data-orc-obra="' + o.id + '">💲 Orçamento</button> ' +
+          '<span class="dir">' + (coordenadorObra(o) ? '<button class="peq" data-msg-coord="' + o.id + '" title="Mensagem para o coordenador">📋 Coordenador</button> ' : "") + '<button class="peq" data-parte="' + o.id + '">+ Parte</button> <button class="peq" data-orc-obra="' + o.id + '">💲 Orçamento</button> ' +
           '<button class="peq" data-obra="' + o.id + '">Editar</button></span></div>' +
           (o.endereco ? '<div class="peq"><a href="' + A.linkEndereco(o.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(o.endereco) + "</a></div>" : "") +
           seloFeriado(o) +
@@ -1043,6 +1049,7 @@
       $$("[data-aprovar]", l).forEach(function (b) {
         b.onclick = function (ev) { ev.stopPropagation(); A.ocupado(b, true, "..."); aprovarOrcamento(b.dataset.aprovar).then(function () { listar(); }).catch(function (e) { A.ocupado(b, false); falhou(e); }); };
       });
+      $$("[data-msg-coord]", l).forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); var o = porId(S.obras, b.dataset.msgCoord); if (o) mensagemCoordenador([o], coordenadorObra(o).nome); }; });
       $$("[data-parte]", l).forEach(function (b) { b.onclick = function () { novoServico(b.dataset.parte); }; });
       $$("[data-obra]", l).forEach(function (b) { b.onclick = function () { editarObra(b.dataset.obra); }; });
       $$("[data-orc-obra]", l).forEach(function (b) { b.onclick = function () { orcamentoDaObra(b.dataset.orcObra); }; });
@@ -1076,6 +1083,34 @@
       if (m && m[1].trim()) { var nome = m[1].trim().replace(/\s+/g, " "); return { nome: nome, chave: semAcento(nome).toLowerCase() }; }
     }
     return null;
+  }
+  // mensagem para o coordenador do BH com os chamados orçados (copiar ou compartilhar); lista = obras
+  function mensagemCoordenador(lista, nomeCoord) {
+    var primeiro = String(nomeCoord || "").split(" ")[0] || "";
+    var motivos = { mat: "estão aguardando os materiais, que ainda não chegaram", apr: "estão aguardando a aprovação do orçamento", lista: "" };
+    var linhaDe = function (o) {
+      var sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0], d = sv ? String(sv.descricao || "") : "", ab = aberturaChamado(o);
+      var txt = d.split("\n").slice(1).join(" ").split(" · ")[0].trim() || d.split("\n")[0].replace(/^Chamado n[ºo]\s*\d+\s*(\([^)]*\))?\s*/i, "").split(" · ")[0].trim();
+      return "• " + o.cliente + (o.chamado ? " · Chamado " + o.chamado : "") + (ab ? " · aberto " + A.data(ab) : "") + (txt ? " — " + (txt.length > 110 ? txt.slice(0, 110) + "…" : txt) : "");
+    };
+    var j = A.janela('<label for="mc-mot">Assunto</label><select id="mc-mot"><option value="mat">📦 Os materiais não chegaram</option><option value="apr">🧾 Aguardando aprovação do orçamento</option><option value="lista">📋 Só a lista dos chamados</option></select>' +
+      '<div id="mc-lista" style="margin:8px 0">' + lista.map(function (o, i) { return '<label class="marca-linha"><input type="checkbox" data-mc="' + i + '" checked> ' + esc(o.cliente) + (o.chamado ? " · " + esc(o.chamado) : "") + "</label>"; }).join("") + "</div>" +
+      '<label for="mc-txt">Mensagem (pode editar)</label><textarea id="mc-txt" rows="10"></textarea>' +
+      '<div class="acoes"><button class="prim" id="mc-comp">📤 Compartilhar (WhatsApp)</button><button id="mc-cop">📋 Copiar</button></div>', { titulo: "Mensagem para " + (nomeCoord || "o coordenador") });
+    var el = j.el;
+    function montar() {
+      var m = $("#mc-mot", el).value, esc2 = lista.filter(function (o, i) { return $('[data-mc="' + i + '"]', el).checked; });
+      $("#mc-txt", el).value = (primeiro ? "Olá, " + primeiro + "! " : "Olá! ") + (m === "lista" ? "Segue a lista dos chamados em que a AGE já fez o orçamento:" : "Os chamados abaixo, em que a AGE já fez o orçamento, " + motivos[m] + ":") +
+        "\n\n" + esc2.map(linhaDe).join("\n") + (m === "mat" ? "\n\nPode verificar, por favor? Assim que os materiais chegarem, a AGE executa." : m === "apr" ? "\n\nPode verificar a aprovação, por favor?" : "") + "\n\nObrigado.";
+    }
+    $("#mc-mot", el).onchange = montar;
+    $$("[data-mc]", el).forEach(function (c) { c.onchange = montar; });
+    montar();
+    $("#mc-comp", el).onclick = function () { A.compartilhar({ titulo: "Chamados AGE", texto: $("#mc-txt", el).value }); };
+    $("#mc-cop", el).onclick = function () {
+      var t = $("#mc-txt", el).value;
+      (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { A.avisar("Mensagem copiada. Cole no WhatsApp.", "ok"); }, function () { window.prompt("Copie a mensagem:", t); });
+    };
   }
   function seloChamado(o) {
     if (!o || !o.chamado) return "";
