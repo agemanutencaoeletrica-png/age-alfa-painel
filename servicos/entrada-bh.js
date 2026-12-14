@@ -22,6 +22,22 @@
     if (H.reconheceChamados && H.reconheceChamados(t)) return "chamados";
     return "";
   }
+  // além do que o BH manda: acordos de dívida, guias de imposto, contas/faturas/boletos, documentos da firma e comprovantes de Pix
+  function porTextoGeral(t) {
+    var d = porTexto(t), I = window.AGE_IMP;
+    // boleto que a AGE emitiu (o CNPJ dela aparece) é 🏦 Boletos; boleto de outra empresa (conta a pagar) é 🏠 Contas de casa
+    if (d === "boletos") { var cn = String((A.CFG.EMPRESA || {}).documento || "").replace(/\D/g, ""); if (cn && t.replace(/\D/g, "").indexOf(cn) < 0 && window.AGE_CASA && window.AGE_CASA.reconhece && window.AGE_CASA.reconhece(t)) return "contas"; }
+    // fatura de operadora cita "PROTOCOLO" etc.: só é aviso do BH se tiver as palavras próprias dos relatórios do BH
+    if (d === "avisos" && !/pedidos?\s+de\s+nota|n[úu]m\.?\s*doc|dep[óo]sitos?\s*\/?\s*pix|entregues?\s+ao\s+setor|prestadores?\s+n[aã]o\s+lan/i.test(t) && window.AGE_CASA && window.AGE_CASA.reconhece && window.AGE_CASA.reconhece(t)) return "contas";
+    if (d) return d;
+    if (I && I.ehAcordo && I.ehAcordo(t)) return "acordo";
+    if (I && I.tipoDoc && I.tipoDoc(t) === "guia") return "impostos";
+    if (window.AGE_CASA && window.AGE_CASA.reconhece && window.AGE_CASA.reconhece(t)) return "contas";
+    var r = window.AGE_LERDOC && window.AGE_LERDOC.identificar(t), comp = /comprovante/i.test(t);
+    if (r && !(r.tipo === "Dados bancários" && comp)) return "firma";
+    if (comp && /\bpix\b|transfer[eê]ncia/i.test(t)) return "pagamento";
+    return "";
+  }
   function textoDe(f) {
     if (ehPdf(f) && window.AGE_PAG && window.AGE_PAG.carregarPdfjs) {   // todas as páginas (até 30), uma linha por linha do PDF
       return window.AGE_PAG.carregarPdfjs().then(function () { return f.arrayBuffer(); })
@@ -56,22 +72,25 @@
     if (ehPdf(f) && window.AGE_OSPDF) {
       return window.AGE_OSPDF.ler(f).then(function (itens) { return itens; }, function () { return []; }).then(function (itens) {
         if (itens.length) { r.dest = "chamados"; r.pdf = true; return r; }
-        return textoDe(f).then(function (t) { r.texto = t; r.dest = porTexto(t); return r; });
+        return textoDe(f).then(function (t) { r.texto = t; r.dest = porTextoGeral(t); return r; });
       });
     }
     return textoDe(f).then(function (t) {
-      r.texto = t; r.dest = porTexto(t);
+      r.texto = t; r.dest = porTextoGeral(t);
       if (!r.dest && e === "csv") r.dest = "lojas";
       return r;
     });
   }
 
+  function arq(r) { return r.f || new File([r.texto || ""], "texto colado.txt", { type: "text/plain" }); }
   var ROT = { chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"], boletos: ["🏦", "Boletos", "guardar e avisar do vencimento"],
+    acordo: ["🤝", "Acordo de dívida", "Impostos e dívidas → parcelas"], impostos: ["🧾", "Guia de imposto", "Impostos e dívidas"], contas: ["🏠", "Conta / fatura / boleto", "Contas de casa"],
+    firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"],
     feriados: ["📅", "Feriados e horários", "aviso para você e a equipe"], lojas: ["🏪", "Lojas", "dados atualizados das lojas"], "": ["❓", "Não reconheci", ""] };
 
   function abrir(ctx) {
     P = ctx;
-    var j = A.janela('<p class="peq mudo" style="margin-top:0">Jogue aqui <b>qualquer arquivo ou texto</b> que o BH mandar (PDF, planilha, Word, print, e-mail colado). O app reconhece e manda para o lugar certo: <b>chamados, feriados, lojas, pagamentos e pedidos de nota</b>. Você confere em cada tela antes de salvar.</p>' +
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">Jogue aqui <b>qualquer arquivo ou texto</b> que o BH mandar (PDF, planilha, Word, print, e-mail colado). O app reconhece e manda para o lugar certo: <b>chamados, feriados, lojas, pagamentos, pedidos de nota, contas e faturas (luz, telefone, boletos), acordos de dívida, guias de imposto e documentos da firma (CNPJ, banco, CNH, certidões)</b>. Você confere em cada tela antes de salvar.</p>' +
       '<div id="en-zona" style="border:2px dashed var(--borda,#999);border-radius:10px;padding:18px;text-align:center;margin-bottom:8px">📥 Arraste os arquivos para cá ou <button class="prim" id="en-esc">escolher arquivos</button>' +
       '<input id="en-arq" type="file" multiple accept=".pdf,.xlsx,.xls,.doc,.docx,.csv,.txt,.jpg,.jpeg,.png,.webp,.heic" style="display:none"></div>' +
       '<label for="en-txt">…ou cole o texto aqui</label><textarea id="en-txt" rows="3" placeholder="Cole aqui (Ctrl+V)"></textarea>' +
@@ -84,7 +103,7 @@
     zona.ondrop = function (e) { e.preventDefault(); zona.style.background = ""; processar(Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || [])); };
     $("#en-ler", el).onclick = function () {
       var t = $("#en-txt", el).value; if (!t.trim()) { A.avisar("Cole um texto primeiro.", "erro"); return; }
-      var d = porTexto(t);
+      var d = porTextoGeral(t);
       processar([], [{ f: null, nome: "texto colado", dest: d, texto: t }]);
     };
     function processar(fs, prontos) {
@@ -117,6 +136,11 @@
         else if (k === "boletos") window.AGE_BOLETOS.importar(P, g.map(function (r) { return r.f; }).filter(Boolean), function () { if (window.AGE_FAT && window.AGE_FAT.abrirBoletos) window.AGE_FAT.abrirBoletos(); if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
         else if (k === "avisos") window.AGE_BH.abrir(P, g.map(function (r) { return r.texto; }).join("\n"));
         else if (k === "feriados") { window.AGE_FER.ver(P, g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " planilha(s) de feriado: importe uma de cada vez.", "erro"); }
+        else if (k === "acordo") window.AGE_IMP.abrirAcordos(P, g.map(arq));
+        else if (k === "impostos") window.AGE_IMP.abrirGuias(P, g.map(arq));
+        else if (k === "contas") window.AGE_CASA.lerArquivos(P, g.map(arq));
+        else if (k === "firma") window.AGE_LERDOC.janelaDados(g.map(arq), P);
+        else if (k === "pagamento") { location.hash = "#pagamentos"; window.AGE_PAG.receber({ arquivos: g.map(arq) }, P); }
         else if (k === "lojas") { window.AGE_BH_HOOKS.lojas(g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " arquivo(s) de lojas: importe um de cada vez.", "erro"); }
       };
       Array.prototype.forEach.call(el.querySelectorAll("[data-en-go]"), function (b) { b.onclick = function () { vai(b.dataset.enGo); }; });
@@ -125,5 +149,5 @@
     }
   }
 
-  window.AGE_ENTRADA = { abrir: abrir, porTexto: porTexto };
+  window.AGE_ENTRADA = { abrir: abrir, porTexto: porTextoGeral };
 })();
