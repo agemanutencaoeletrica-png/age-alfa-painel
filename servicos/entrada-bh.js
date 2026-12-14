@@ -37,7 +37,7 @@
     if (window.AGE_CASA && window.AGE_CASA.reconhece && window.AGE_CASA.reconhece(t)) return "contas";
     var r = window.AGE_LERDOC && window.AGE_LERDOC.identificar(t), comp = /comprovante/i.test(t);
     if (r && !(r.tipo === "Dados bancários" && comp)) return "firma";
-    if (comp && /\bpix\b|transfer[eê]ncia/i.test(t)) return "pagamento";
+    if (comp && /\bpix\b|transfer[eê]ncia/i.test(t)) return window.AGE_CASA && window.AGE_CASA.ehPagamentoDeConta && window.AGE_CASA.ehPagamentoDeConta(t) ? "baixa" : "pagamento";
     return "";
   }
   function textoDe(f) {
@@ -100,7 +100,7 @@
   var ROT = { chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"], boletos: ["🏦", "Boletos", "guardar e avisar do vencimento"],
     acordo: ["🤝", "Acordo de dívida", "Contas de casa (da firma: Impostos e dívidas)"], impostos: ["🧾", "Guia de imposto", "Impostos e dívidas"], contas: ["🏠", "Conta / fatura / boleto", "Contas de casa"],
     nota: ["🧾", "Nota fiscal de serviço (emitida pela AGE)", "Faturamento: lançar a nota e o recebimento"],
-        firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"],
+        firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"], baixa: ["✅", "Comprovante de pagamento de conta (casa)", "Contas de casa: dar baixa na conta"],
     feriados: ["📅", "Feriados e horários", "aviso para você e a equipe"], lojas: ["🏪", "Lojas", "dados atualizados das lojas"], "": ["❓", "Não reconheci", ""] };
 
   function abrir(ctx) {
@@ -160,6 +160,7 @@
         else if (k === "contas") window.AGE_CASA.lerArquivos(P, g.map(arq));
         else if (k === "nota") window.AGE_FAT.lerArquivos(P, g.map(arq), function () { if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
         else if (k === "firma") window.AGE_LERDOC.janelaDados(g.map(arq), P);
+        else if (k === "baixa") { if (location.hash !== "#casa") location.hash = "#casa"; window.AGE_CASA.baixas(P, g.map(arq)); }
         else if (k === "pagamento") { location.hash = "#pagamentos"; window.AGE_PAG.receber({ arquivos: g.map(arq) }, P); }
         else if (k === "lojas") { window.AGE_BH_HOOKS.lojas(g[0].f); if (g.length > 1) A.avisar("Há mais " + (g.length - 1) + " arquivo(s) de lojas: importe um de cada vez.", "erro"); }
       };
