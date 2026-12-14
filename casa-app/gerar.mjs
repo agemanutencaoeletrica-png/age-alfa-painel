@@ -26,7 +26,7 @@ const cfg = JSON.parse(JSON.stringify(caixa.window.AGE_CONFIG));
 Object.assign(cfg, {
   MODO: "parceiro-bh",   // mesmo modo dos parceiros: só as abas liberadas, sem suporte GEDia, nome próprio no topo
   SUPABASE_URL: c.supabase.url, SUPABASE_ANON_KEY: c.supabase.anonKey,
-  ABAS_PERMITIDAS: c.abas && c.abas.length ? c.abas : ["casa", "listacompras", "orccasa", "agenda", "manutcasa", "metascasa", "docscasa", "lixeira"],
+  ABAS_PERMITIDAS: c.abas && c.abas.length ? c.abas : ["casa", "listacompras", "receitas", "lembretes", "orccasa", "agenda", "manutcasa", "metascasa", "docscasa", "lixeira"],
   IDENTIDADE: { cnpj: "", nomes: [], palavras: [] },
   BANCO_PADRAO: "", CHAMADOS_DESDE: "", BASE: null
 });

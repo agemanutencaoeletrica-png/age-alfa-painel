@@ -179,5 +179,20 @@
     c.innerHTML = '<div class="cartao vazio">Carregando…</div>';
     carregarDados().then(function () { desenhar(c); });
   }
-  window.AGE_LISTA = { ver: ver, _catalogo: CAT, _texto: textoFalta, _estado: function () { return E; } };
+  // usado pelas Receitas: marca ingredientes como "faltando" (acha o item no catálogo pelo nome; se não achar, acrescenta como item próprio)
+  function marcarItens(ctx, lista) {
+    if (ctx) P = ctx;
+    return carregarDados().then(function () {
+      var ach = 0, novos = 0;
+      lista.forEach(function (it) {
+        var nome = it[0], q = it[1] || "", alvo = null;
+        CAT.forEach(function (c) { if (!alvo && itensDe(c).some(function (n) { return norm(n) === norm(nome); })) alvo = c[0]; });
+        if (!alvo) { alvo = CAT[1][0]; if (!E.extras.some(function (x) { return x.c === alvo && norm(x.n) === norm(nome); })) { E.extras.push({ n: nome, c: alvo }); novos++; } } else ach++;
+        var k = chave(alvo, nome);
+        if (E.falta[k] === undefined || (q && !E.falta[k])) E.falta[k] = q;
+      });
+      salvar(); return { achados: ach, novos: novos };
+    });
+  }
+  window.AGE_LISTA = { marcarItens: marcarItens, ver: ver, _catalogo: CAT, _texto: textoFalta, _estado: function () { return E; } };
 })();
