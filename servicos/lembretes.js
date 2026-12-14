@@ -133,7 +133,7 @@
     var notif = "Notification" in window ? Notification.permission : "indisponível";
     var sr = semResposta(), hist = E.hist.slice(-60).reverse();
     var h = '<div class="cab-secao"><h2>⏰ Lembretes</h2><button class="prim" id="lb-novo">+ Novo lembrete</button></div>' +
-      '<div class="cartao"><p class="peq" style="margin:0 0 8px">O alarme toca <b>com o app aberto</b> (aba aberta ou app instalado em uso). Com o app fechado ou o celular bloqueado ele <b>não toca</b>. Toque em "Ativar" uma vez em cada aparelho para liberar o som.</p><div class="acoes" style="margin:0"><button class="bom" id="lb-ativar">🔔 Ativar som neste aparelho</button>' + (notif === "default" ? '<button id="lb-notif">📲 Permitir avisos na tela</button>' : "") + "</div></div>" +
+      '<div class="cartao"><p class="peq" style="margin:0 0 8px">O alarme toca <b>com o app aberto</b> (aba aberta ou app instalado em uso). Com o app fechado ou o celular bloqueado ele <b>não toca</b>. Toque em "Ativar" uma vez em cada aparelho para liberar o som.</p><div class="acoes" style="margin:0"><button class="bom" id="lb-ativar">🔔 Ativar som neste aparelho</button><button id="lb-push">📲 Avisos com o app fechado</button>' + (notif === "default" ? '<button id="lb-notif">📲 Permitir avisos na tela</button>' : "") + "</div></div>" +
       (E.itens.length ? E.itens.map(function (it, i) {
         return '<div class="cartao" data-lb="' + i + '"><div class="linha"><h3 style="margin:0">' + (TIPOS[it.tipo] || "🔔").split(" ")[0] + " " + esc(it.titulo) + '</h3><span class="dir"><b>' + esc(it.hora) + "</b></span></div>" +
           '<p class="peq mudo" style="margin:4px 0">' + diasTxt(it.dias) + (it.para ? " · " + esc(it.para) : "") + " · som: " + esc(SONS[(it.som && it.som.tipo) || "sino"]) + (it.ate ? " · até " + esc(it.ate.split("-").reverse().join("/")) : "") + (it.ativo ? "" : " · <b>desligado</b>") + "</p>" +
@@ -145,6 +145,8 @@
     c.innerHTML = h;
     $("#lb-novo", c).onclick = function () { form(null, c); };
     $("#lb-ativar", c).onclick = function () { audio(); tocarUma({ som: { tipo: "sino", volume: 60 }, titulo: "teste" }); A.avisar("Som ativado. Se você ouviu o sino, está tudo certo.", "ok"); };
+    $("#lb-push", c).onclick = function () { ativarPush(c); };
+    estadoPush().then(function (t) { var b = $("#lb-push", c); if (b && t) b.textContent = t; });
     var bn = $("#lb-notif", c); if (bn) bn.onclick = function () { try { Notification.requestPermission().then(function () { desenhar(c); }); } catch (e) { /* */ } };
     $$("[data-lb-ouvir]", c).forEach(function (b) { b.onclick = function () { audio(); tocarUma(E.itens[+b.dataset.lbOuvir]); }; });
     $$("[data-lb-ed]", c).forEach(function (b) { b.onclick = function () { form(E.itens[+b.dataset.lbEd], c); }; });
@@ -179,6 +181,33 @@
       salvar(); j.fechar(); desenhar(c); A.avisar("Lembrete salvo", "ok");
     };
     if (!novo) $("#lf-del", j.el).onclick = function () { if (!A.confirmar("Apagar este lembrete? O histórico dele continua guardado.")) return; E.itens.splice(E.itens.indexOf(it), 1); salvar(); j.fechar(); desenhar(c); };
+  }
+  // ---------- aviso com o app fechado (Web Push; precisa da função do servidor, veja lembretes-funcoes/LEIA-ME.md) ----------
+  function chaveBin(b64) { var p = "=".repeat((4 - b64.length % 4) % 4), r = atob((b64 + p).replace(/-/g, "+").replace(/_/g, "/")), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+  function b64(buf) { var s = ""; new Uint8Array(buf).forEach(function (x) { s += String.fromCharCode(x); }); return btoa(s); }
+  function estadoPush() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return Promise.resolve("");
+    return navigator.serviceWorker.getRegistration().then(function (r) { return r && r.pushManager.getSubscription(); }).then(function (s) { return s ? "✔ Avisos com o app fechado: ligados" : ""; }, function () { return ""; });
+  }
+  function ativarPush(c) {
+    var chave = (window.AGE_CONFIG && window.AGE_CONFIG.VAPID_PUBLIC_KEY) || "";
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { A.avisar("Este aparelho/navegador não aceita aviso com o app fechado. No iPhone: abra pelo ícone instalado na tela de início (iOS 16.4 ou mais).", "erro"); return; }
+    if (!chave) { A.avisar("Falta ligar o servidor dos avisos (chave). Veja lembretes-funcoes/LEIA-ME.md.", "erro"); return; }
+    audio();
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") throw new Error("Permissão negada. Libere as notificações deste app nas configurações do aparelho.");
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveBin(chave) }); });
+    }).then(function (s) {
+      var j = s.toJSON ? s.toJSON() : {}, k = j.keys || { p256dh: b64(s.getKey("p256dh")), auth: b64(s.getKey("auth")) };
+      return Promise.resolve(P.sb.from("push_inscricoes").upsert({ endpoint: s.endpoint, p256dh: k.p256dh, auth: k.auth, aparelho: (navigator.userAgent || "").slice(0, 120) }, { onConflict: "endpoint" })).then(function (r) {
+        if (r && r.error) throw new Error("Rode o arquivo lembretes-push.sql no Supabase (a tabela dos aparelhos não existe).");
+      });
+    }).then(function () {
+      try { navigator.serviceWorker.ready.then(function (reg) { reg.showNotification("✔ Avisos ligados", { body: "Este aparelho vai receber os lembretes mesmo com o app fechado.", icon: "icone-192.png" }); }); } catch (e) { /* */ }
+      A.avisar("Avisos com o app fechado ligados neste aparelho.", "ok"); desenhar(c);
+    }).catch(function (e) { A.avisar(e && e.message ? e.message : "Não consegui ligar os avisos.", "erro"); });
   }
   function ver(c, ctx) { P = ctx; c.innerHTML = '<div class="cartao vazio">Carregando…</div>'; carregar().then(function () { desenhar(c); }); }
   window.AGE_LEMBRETES = { ver: ver, iniciar: iniciar, _checar: checar, _estado: function () { return E; }, _semResposta: semResposta, _csv: csv };

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Gerar chaves de aviso</title>
+<style>body{font:16px/1.45 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;background:#fff;color:#111}textarea{width:100%;font:13px monospace;padding:8px;box-sizing:border-box}button{font-size:17px;padding:12px 16px;margin:6px 0}.av{background:#fef3c7;border:1px solid #d97706;padding:10px;border-radius:8px}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}.av{background:#422006;color:#fde68a}}</style></head><body>
+<h1>🔑 Chaves dos avisos (uma vez só)</h1>
+<p>Gera o par de chaves que o servidor usa para mandar os avisos dos lembretes com o app fechado. <b>A chave é criada neste aparelho; nada é enviado a ninguém.</b></p>
+<button id="g">Gerar as chaves</button>
+<div id="r" hidden>
+ <h3>1) Chave PÚBLICA</h3><p>Vai no arquivo <code>config.js</code> do app, no campo <code>VAPID_PUBLIC_KEY</code>, <b>e</b> no segredo <code>VAPID_PUBLIC_KEY</code> da função.</p><textarea id="pub" rows="3" readonly></textarea>
+ <h3>2) Chave PRIVADA</h3><div class="av">⚠ Secreta. Cole <b>somente</b> em Supabase → Edge Functions → Secrets → <code>VAPID_PRIVATE_KEY</code>. Não mande por WhatsApp nem para ninguém, e não guarde em arquivo do app. Ela aparece só agora: se perder, gere outras (aí todos precisam tocar em "Ativar avisos" de novo).</div><textarea id="priv" rows="3" readonly></textarea>
+</div>
+<script>
+function b64u(buf){var s="";new Uint8Array(buf).forEach(function(b){s+=String.fromCharCode(b)});return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+document.getElementById("g").onclick=function(){
+ crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]).then(function(k){
+  return Promise.all([crypto.subtle.exportKey("raw",k.publicKey),crypto.subtle.exportKey("jwk",k.privateKey)]);
+ }).then(function(r){
+  document.getElementById("pub").value=b64u(r[0]);document.getElementById("priv").value=r[1].d;document.getElementById("r").hidden=false;
+ },function(e){alert("Este navegador não conseguiu gerar: "+e)});
+};
+</script></body></html>

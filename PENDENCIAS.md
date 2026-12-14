@@ -20,11 +20,21 @@ Anuncia Aí (projeto Supabase **`anuncia-ai`**, repositório `anuncia-ai`): `sup
 
 O app da casa (#316) **não precisa de SQL novo** no seu projeto. No projeto de cada família rodam-se `supabase.sql` e `contas-comuns.sql` (ver `casa-app/README.md`).
 
+
+## 2b) Avisos dos lembretes com o app FECHADO (pedido do dono; precisa de você, uma vez por projeto Supabase)
+Sem isto o alarme só toca com o app aberto. Passo a passo completo: `servicos/lembretes-funcoes/LEIA-ME.md`. Resumo:
+1. Abrir `servicos/gerar-chaves-push.html` → "Gerar as chaves" (a chave privada só vai nos segredos do Supabase, nunca em arquivo nem para mim).
+2. **Rodar o `servicos/lembretes-push.sql`**: Supabase → projeto do app → SQL Editor → New query → colar → Run. Sem ele os celulares não conseguem se cadastrar para receber o aviso.
+3. Supabase → Edge Functions → nova função `lembretes-push` (colar `lembretes-push.ts`, desligar Verify JWT) + segredos `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`.
+4. Preencher `VAPID_PUBLIC_KEY` no `config.js` (ou `vapidPublicKey` no arquivo da família) — me avise com a chave **pública** que eu preencho e publico.
+5. **Rodar o `servicos/lembretes-push-agendar.sql`** depois de trocar `SEU-PROJETO` e `SUA-FRASE-SECRETA`: roda a função a cada minuto. Sem ele nenhum aviso sai.
+6. Em cada celular: ⏰ Lembretes → "📲 Avisos com o app fechado". iPhone: instalar o app na tela de início (iOS 16.4+).
+Não foi testado com servidor/celular reais (só a lógica e a geração das chaves). Teste primeiro com um lembrete para daqui a 2 minutos.
+
 ## 3) Perguntas para você responder (eu assumi o que está escrito)
 - Nº do funcionário: assumi **sequência automática** (1, 2, 3…). Quer outro número (matrícula) editável?
 - Nº de serviço externo: assumi que o primeiro é **0001**.
 - Contas comuns da casa: assumi divisão **50/50** (botão "Divisão padrão" muda).
-- Lembretes do app da casa: o alarme só toca **com o app aberto**. Para tocar com o celular bloqueado é preciso notificação push por servidor (não feito; me diga se quer).
 - Receitas: o app troca sozinho a "receita do dia" e o cardápio da semana dentro do catálogo (39 receitas) e aceita as da família. Receitas novas vindas da internet/IA não foram feitas (teriam custo e chave).
 
 ## 4) Coisas que dependem de você ou de terceiros

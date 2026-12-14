@@ -10,6 +10,7 @@ window.AGE_CONFIG = {
 
   // ---- App dos PARCEIROS do BH (veja ../parceiros-bh/README.md) ----
   // MODO "parceiro-bh": mostra só as abas ABAS_PERMITIDAS, esconde o que é da AGE (suporte GEDia) e não cria os dados padrão da AGE.
+  VAPID_PUBLIC_KEY: "",   // chave pública dos avisos com o app fechado (gerar em gerar-chaves-push.html); vazio = só toca com o app aberto
   MODO: "",
   ABAS_PERMITIDAS: null,   // ex.: ["hoje","agenda","servicos","avisosbh","executados","lojas","faturamento","empresa","equipe"]
   // como o BH escreve o NOME/CNPJ do prestador nas listas e PDFs (para achar as linhas e os chamados do próprio prestador)

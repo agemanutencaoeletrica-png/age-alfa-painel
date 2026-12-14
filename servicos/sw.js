@@ -1,7 +1,7 @@
 // Service worker do app de serviços da AGE (só vale dentro da pasta servicos/).
 // Sempre busca a versão nova na internet; se estiver sem sinal, abre a última
 // versão guardada. Dados do Supabase e fotos NUNCA ficam guardados aqui.
-var CACHE = "age-servicos-v372";
+var CACHE = "age-servicos-v373";
 var BASICOS = ["./index.html", "./funcionario.html", "./meus-pagamentos.html", "./suporte.html", "./suporte.js", "./contrato-gedia.js", "./estilo.css", "./comum.js", "./corretor.js", "./admin.js", "./calc-rapida.js", "./funcionario.js", "./geo.js", "./lojas-doc.js", "./prefeitura.js", "./pagamentos.js", "./fornecedores.js", "./compras.js", "./os-pdf.js", "./reserva.js", "./lista-compras.js", "./casa-extras.js", "./receitas.js", "./lembretes.js", "./avisos-bh.js", "./boletos.js", "./modelos-email.js", "./pasta-fotos.js", "./ponto-auditoria.js", "./arquivo-fotos.js", "./laudo-portal.js", "./entrada-bh.js", "./contador.js", "./feriados-base.js", "./feriados.js", "./fechamento.js", "./faturamento.js", "./prospeccao.js", "./precos-base.js", "./materiais-base.js", "./leitor-texto.js", "./precos.js", "./calculadora.js", "./contratos-servico.js", "./custos-obras.js", "./contas-casa.js", "./contas-comuns.js", "./documentos-firma.js", "./configuracoes.js", "./modelos-obs.js", "./prazo-obra.js", "./ficha-obra.js", "./lavajato.js", "./orclojas.js", "./propostas.js", "./caixa-servicos.js", "./parceiros.js", "./parceiros-servicos.js", "./clientes.js", "./impostos.js", "./lixeira.js", "./videos.js", "./socios.js", "./ferramentas.js", "./agenda.js", "./empresa.js", "./leitor-docs-firma.js", "./proposta-projeto.js", "./nfse.js", "./fluxo.js", "./config.js",
   "./icone.svg", "./icone-192.png", "./icone-512.png", "./manifest.webmanifest", "./manifest-funcionario.webmanifest", "./manifest-suporte.webmanifest"];
 
@@ -60,5 +60,22 @@ self.addEventListener("fetch", function (e) {
     return resp;
   }).catch(function () {
     return caches.match(r, { ignoreSearch: true }).then(function (m) { return m || Response.error(); });
+  }));
+});
+
+// 🔔 Aviso de lembrete (Web Push) com o app fechado: a função "lembretes-push" do servidor manda; aqui só mostramos e, ao tocar, abrimos o app nos Lembretes.
+self.addEventListener("push", function (e) {
+  var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { titulo: "⏰ Lembrete", corpo: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "⏰ Lembrete", {
+    body: d.corpo || "", tag: d.tag || "lembrete", renotify: true, requireInteraction: true,
+    vibrate: [300, 150, 300, 150, 600], icon: "icone-192.png", badge: "icone-192.png", data: { url: "./index.html#lembretes" }
+  }));
+});
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  var alvo = (e.notification.data && e.notification.data.url) || "./index.html#lembretes";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (cs) {
+    for (var i = 0; i < cs.length; i++) { if ("focus" in cs[i]) { cs[i].navigate(alvo); return cs[i].focus(); } }
+    return self.clients.openWindow(alvo);
   }));
 });

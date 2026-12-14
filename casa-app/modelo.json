@@ -4,5 +4,6 @@
   "pessoa1": "Ana",
   "pessoa2": "Beto",
   "supabase": { "url": "", "anonKey": "" },
+  "vapidPublicKey": "",
   "abas": ["casa", "listacompras", "receitas", "lembretes", "orccasa", "agenda", "manutcasa", "metascasa", "docscasa", "lixeira"]
 }

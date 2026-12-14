@@ -28,6 +28,7 @@ Object.assign(cfg, {
   SUPABASE_URL: c.supabase.url, SUPABASE_ANON_KEY: c.supabase.anonKey,
   ABAS_PERMITIDAS: c.abas && c.abas.length ? c.abas : ["casa", "listacompras", "receitas", "lembretes", "orccasa", "agenda", "manutcasa", "metascasa", "docscasa", "lixeira"],
   IDENTIDADE: { cnpj: "", nomes: [], palavras: [] },
+  VAPID_PUBLIC_KEY: c.vapidPublicKey || "",
   BANCO_PADRAO: "", CHAMADOS_DESDE: "", BASE: null
 });
 cfg.EMPRESA = Object.assign({}, cfg.EMPRESA, { nome: c.nome, documento: "", inscricoes: "", telefone: "", email: "", endereco: "", cidade: "", avaliacao: "", sitePintura: "", maps: "", facebook: "", instagram: "", telegram: "", fraseOrcamento: "" });
