@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, mes = "", lista = [], atrasadas = [], modelos = [], pctPadrao = 50, semTab = false, titulares = [];
+  var P = null, embutido = false, aoMudar = null, mes = "", lista = [], atrasadas = [], modelos = [], pctPadrao = 50, semTab = false, titulares = [];
   var CATEG = ["Aluguel", "Água", "Luz", "Internet", "Gás", "Condomínio", "IPTU", "Telefone", "Moradia", "Outros"];
   var MESES_FUTURO = 12, ANOS_FUTURO = 3;
 
@@ -61,7 +61,7 @@
       r[4].forEach(function (x) { if (x.titular_nome) { var k = x.titular_nome + "|" + (x.titular_doc || ""); if (!vistos[k]) { vistos[k] = 1; titulares.push({ nome: x.titular_nome, doc: x.titular_doc || "" }); } } });
     }).catch(function (e) { modelos = []; lista = []; atrasadas = []; semTab = semT(e); if (!semTab) erro(e); }).then(depois);
   }
-  function recarregar(c) { carregar(function () { desenhar(c); }); }
+  function recarregar(c) { carregar(function () { desenhar(c); if (aoMudar) aoMudar(); }); }
   function instancia(m, venc) {
     var o = { modelo_id: m.id, nome: m.nome, categoria: m.categoria || null, pessoa: "casa", valor: r2(m.valor), vencimento: venc, avisar_dias: m.avisar_dias };
     if (m.titular_nome) o.titular_nome = m.titular_nome; if (m.titular_doc) o.titular_doc = m.titular_doc;
@@ -70,9 +70,10 @@
   }
 
   // ---------- tela ----------
-  function ver(c, ctx) {
-    P = ctx; if (!mes) mes = hoje().slice(0, 7);
-    c.innerHTML = '<div class="cab-secao"><h2>🏡 Contas comuns</h2></div><div class="cartao vazio">Carregando...</div>';
+  // ver(c, ctx) = aba sozinha; ver(c, ctx, { mes, aoMudar }) = seção dentro de 🏠 Contas de casa (usa o mês de lá)
+  function ver(c, ctx, op) {
+    P = ctx; embutido = !!op; aoMudar = op && op.aoMudar || null; mes = op && op.mes ? op.mes : (mes || hoje().slice(0, 7));
+    c.innerHTML = (embutido ? "" : '<div class="cab-secao"><h2>🏡 Contas comuns</h2></div>') + '<div class="cartao vazio">Carregando...</div>';
     carregar(function () { desenhar(c); });
   }
   function kpi(t, v, cor) { return '<div><div class="peq mudo">' + t + '</div><b style="font-size:1.15em;' + (cor ? "color:" + cor : "") + '">' + v + "</b></div>"; }
@@ -83,7 +84,7 @@
       (x.titular_nome ? '<br><span class="peq">👤 Titular: <b>' + esc(x.titular_nome) + "</b>" + (x.titular_doc ? " · " + esc(docFmt(x.titular_doc)) : "") + "</span>" : "") +
       '<br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
       '<div style="text-align:right"><b>' + din(x.pago_em && x.valor_pago !== null && x.valor_pago !== undefined ? x.valor_pago : x.valor) + '</b><div class="peq mudo">Antônio ' + din(pt.eu) + " (" + pt.p + '%)<br>Elaine ' + din(pt.el) + " (" + (100 - pt.p) + "%)</div></div></div>" +
-      '<div class="acoes">' + (x.pago_em ? '<button class="peq" data-des="' + esc(x.id) + '">↩ Desfazer pagamento</button>' : '<button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button>') + '<button class="peq" data-ed="' + esc(x.id) + '">Editar</button><button class="peq perigo" data-ap="' + esc(x.id) + '">Apagar</button></div></div>';
+      '<div class="acoes">' + (x.pago_em ? '<button class="peq" data-cm-des="' + esc(x.id) + '">↩ Desfazer pagamento</button>' : '<button class="peq prim" data-cm-pg="' + esc(x.id) + '">✔ Paguei</button>') + '<button class="peq" data-cm-ed="' + esc(x.id) + '">Editar</button><button class="peq perigo" data-cm-ap="' + esc(x.id) + '">Apagar</button></div></div>';
   }
   function somaPartes(l, usaPago) {
     var t = { tot: 0, eu: 0, el: 0 };
@@ -100,11 +101,11 @@
   }
   function desenhar(c) {
     var tt = somaPartes(lista, false), pg = somaPartes(lista.filter(function (x) { return x.pago_em; }), true), ab = lista.filter(function (x) { return !x.pago_em; }), ap = somaPartes(ab, false), at = somaPartes(atrasadas, false);
-    c.innerHTML = '<div class="cab-secao"><h2>🏡 Contas comuns</h2><span><button class="prim" id="cm-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta comum</button> <button class="peq" id="cm-pct">⚙ Divisão padrão (' + pctPadrao + "% / " + (100 - pctPadrao) + "%)</button></span></div>" +
+    c.innerHTML = '<div class="' + (embutido ? "acoes" : "cab-secao") + '">' + (embutido ? "" : "<h2>🏡 Contas comuns</h2>") + '<span><button class="prim" id="cm-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta comum</button> <button class="peq" id="cm-pct">⚙ Divisão padrão (' + pctPadrao + "% / " + (100 - pctPadrao) + "%)</button></span></div>" +
       (semTab ? '<div class="aviso">Para usar, rode no Supabase o <b>contas-casa.sql</b> (se ainda não rodou) e o <b>contas-comuns.sql</b>, e atualize o app.</div>' : "") +
       '<p class="mudo peq" style="margin-top:-4px">Água, luz, internet, aluguel e outras contas da casa dos dois, <b>separadas das contas pessoais</b>. Cada conta pode ter <b>outro titular</b> (nome e CPF/CNPJ). O que você lançar aqui <b>entra sozinho</b> nas contas de Antônio e de Elaine (em 🏠 Contas de casa), na divisão escolhida.</p>' +
-      (atrasadas.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + atrasadas.length + " conta(s) comum(ns) atrasada(s) — " + din(at.tot) + "</b>" + atrasadas.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ') <button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button></div>'; }).join("") + "</div>" : "") +
-      '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cm-mes" value="' + esc(mes) + '"></label></div>' +
+      (atrasadas.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + atrasadas.length + " conta(s) comum(ns) atrasada(s) — " + din(at.tot) + "</b>" + atrasadas.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ') <button class="peq prim" data-cm-pg="' + esc(x.id) + '">✔ Paguei</button></div>'; }).join("") + "</div>" : "") +
+      (embutido ? "" : '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cm-mes" value="' + esc(mes) + '"></label></div>') +
       '<div class="cartao"><b>' + esc(mesBr(mes)) + '</b><div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:6px">' + kpi("Total do mês", din(tt.tot)) + kpi("Já pago", din(pg.tot), "#1b7f3b") + kpi("A pagar", din(ap.tot), ap.tot > 0 ? "#b7791f" : "") + "</div>" +
       '<div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:8px"><div class="peq">👤 <b>Antônio</b>: total ' + din(tt.eu) + " · a pagar <b>" + din(ap.eu) + "</b></div><div class=\"peq\">👩 <b>Elaine</b>: total " + din(tt.el) + " · a pagar <b>" + din(ap.el) + "</b></div></div>" +
       '<div class="acoes"><button class="peq" id="cm-cp">📋 Copiar resumo</button><button class="peq" id="cm-sh">📤 Compartilhar</button></div></div>' +
@@ -112,19 +113,19 @@
       (lista.length ? lista.map(cartao).join("") : '<div class="cartao vazio">Nenhuma conta comum neste mês. Toque em + Lançar conta comum.</div>') +
       (modelos.length ? '<details class="cartao"><summary><b>🔁 Contas fixas comuns (' + modelos.filter(function (m) { return m.ativo; }).length + ' ativas)</b></summary>' + modelos.map(function (m) {
         return '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><div style="flex:1;min-width:200px"><b>' + esc(m.nome) + "</b> " + (m.ativo ? "" : '<span class="peq mudo">(parada)</span>') + '<br><span class="peq mudo">' + (m.recorrencia === "anual" ? "todo ano, dia " + m.dia + "/" + m.mes : "todo mês, dia " + m.dia) + " · " + din(m.valor) + (m.titular_nome ? " · titular " + esc(m.titular_nome) : "") + "</span></div>" +
-          '<button class="peq" data-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
+          '<button class="peq" data-cm-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
       }).join("") + "</details>" : "");
     $("#cm-nova", c).onclick = function () { lancar(null, c); };
     $("#cm-pct", c).onclick = function () { divisaoPadrao(c); };
-    $("#cm-mes", c).onchange = function () { if (this.value) { mes = this.value; recarregar(c); } };
+    if ($("#cm-mes", c)) $("#cm-mes", c).onchange = function () { if (this.value) { mes = this.value; recarregar(c); } };
     $("#cm-cp", c).onclick = function () { var t = resumoTexto(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar("Resumo copiado", "ok"); }, function () { window.prompt("Copie:", t); }); else window.prompt("Copie:", t); };
     $("#cm-sh", c).onclick = function () { var t = resumoTexto(); if (navigator.share) navigator.share({ text: t }).catch(function () { /* cancelou */ }); else A.abrirZap("https://wa.me/?text=" + encodeURIComponent(t)); };
     function achar(id) { return lista.concat(atrasadas).filter(function (x) { return x.id === id; })[0]; }
-    $$("[data-pg]", c).forEach(function (b) { b.onclick = function () { pagar(achar(b.dataset.pg), c); }; });
-    $$("[data-des]", c).forEach(function (b) { b.onclick = function () { var x = achar(b.dataset.des); run(P.sb.from("contas_casa").update({ pago_em: null, valor_pago: null }).eq("id", x.id)).then(function () { recarregar(c); }).catch(erro); }; });
-    $$("[data-ed]", c).forEach(function (b) { b.onclick = function () { lancar(achar(b.dataset.ed), c); }; });
-    $$("[data-ap]", c).forEach(function (b) { b.onclick = function () { var x = achar(b.dataset.ap); if (!x || !A.confirmar("Apagar a conta “" + x.nome + "” de " + dataBr(x.vencimento) + "? Ela também sai das contas de Antônio e de Elaine.")) return; run(P.sb.from("contas_casa").delete().eq("id", x.id)).then(function () { recarregar(c); }).catch(erro); }; });
-    $$("[data-mod]", c).forEach(function (b) { b.onclick = function () { alternarModelo(modelos.filter(function (m) { return m.id === b.dataset.mod; })[0], c); }; });
+    $$("[data-cm-pg]", c).forEach(function (b) { b.onclick = function () { pagar(achar(b.dataset.cmPg), c); }; });
+    $$("[data-cm-des]", c).forEach(function (b) { b.onclick = function () { var x = achar(b.dataset.cmDes); run(P.sb.from("contas_casa").update({ pago_em: null, valor_pago: null }).eq("id", x.id)).then(function () { recarregar(c); }).catch(erro); }; });
+    $$("[data-cm-ed]", c).forEach(function (b) { b.onclick = function () { lancar(achar(b.dataset.cmEd), c); }; });
+    $$("[data-cm-ap]", c).forEach(function (b) { b.onclick = function () { var x = achar(b.dataset.cmAp); if (!x || !A.confirmar("Apagar a conta “" + x.nome + "” de " + dataBr(x.vencimento) + "? Ela também sai das contas de Antônio e de Elaine.")) return; run(P.sb.from("contas_casa").delete().eq("id", x.id)).then(function () { recarregar(c); }).catch(erro); }; });
+    $$("[data-cm-mod]", c).forEach(function (b) { b.onclick = function () { alternarModelo(modelos.filter(function (m) { return m.id === b.dataset.cmMod; })[0], c); }; });
   }
 
   // ---------- ações ----------

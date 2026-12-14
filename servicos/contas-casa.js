@@ -367,8 +367,8 @@
     return '<div class="cartao" style="border-left:4px solid ' + s.cor + '"><div class="linha" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>' + esc(x.nome) + esc(p) + "</b>" + (x.modelo_id ? ' <span class="peq mudo">· conta fixa</span>' : "") +
       '<br><span class="peq mudo">' + esc(x.categoria || "Outros") + " · <b>" + esc(PESSOAS[x.pessoa || "eu"]) + "</b> · <b>📅 vence " + esc(diaVenc(x.vencimento)) + '</b></span><br><span class="peq" style="color:' + s.cor + '"><b>' + esc(s.txt) + "</b></span>" + (x.obs ? '<br><span class="peq mudo">' + esc(x.obs) + "</span>" : "") + "</div>" +
       '<div style="text-align:right"><b>' + din(x.pago_em && x.valor_pago !== null && x.valor_pago !== undefined ? x.valor_pago : x.valor) + "</b></div></div>" +
-      (x.comum ? '<div class="peq mudo" style="margin-top:4px">🏡 Parte de uma <b>conta comum</b> (total ' + din(x.comum_total) + "): entrou aqui sozinha. Para pagar, editar ou apagar, use a aba <b>Contas comuns</b>.</div>" +
-        '<div class="acoes"><button class="peq" data-comum="1">🏡 Abrir Contas comuns</button></div></div>' : "") + (x.comum ? "" :
+      (x.comum ? '<div class="peq mudo" style="margin-top:4px">🏡 Parte de uma <b>conta comum</b> (total ' + din(x.comum_total) + "): entrou aqui sozinha. Para pagar, editar ou apagar, use a seção <b>🏡 Contas comuns</b> (mais acima, nesta tela).</div>" +
+        '<div class="acoes"><button class="peq" data-comum="1">🏡 Ir para Contas comuns</button></div></div>' : "") + (x.comum ? "" :
       '<div class="acoes">' + (x.pago_em ? '<button class="peq" data-des="' + esc(x.id) + '">↩ Desfazer pagamento</button>' : '<button class="peq prim" data-pg="' + esc(x.id) + '">✔ Paguei</button>') + '<button class="peq" data-ed="' + esc(x.id) + '">Editar</button><button class="peq perigo" data-ap="' + esc(x.id) + '">Apagar</button></div></div>');
   }
   function dePessoa(x) { return !pesFiltro || (x.pessoa || "eu") === pesFiltro; }
@@ -462,7 +462,7 @@
       '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cc-mes" value="' + esc(mes) + '"></label><label style="width:190px">Tipo de conta<select id="cc-cat"><option value="">Todas</option>' + catsTodas().map(function (k) { return '<option' + (k === catFiltro ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="cartao"><b>' + esc(mesBr(mes)) + '</b><div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:6px">' + kpi("Total do mês", din(total)) + kpi("Já pago", din(pago), "#1b7f3b") + kpi("A pagar", din(aPagar), aPagar > 0 ? "#b7791f" : "") + kpi("Atrasadas (todas)", din(atrasT), atrasT > 0 ? "#c0392b" : "") + "</div>" +
       (Object.keys(porCat).length > 1 ? '<div class="peq mudo" style="margin-top:6px">' + Object.keys(porCat).map(function (k) { return esc(k) + ": <b>" + din(porCat[k]) + "</b>"; }).join(" · ") + "</div>" : "") + "</div>" +
-      htmlCalendario(L) + tabelaPessoas() + htmlMercado() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
+      htmlCalendario(L) + tabelaPessoas() + '<details class="cartao" id="cc-comuns-box" open><summary><b>🏡 Contas comuns</b> <span class="peq mudo">· água, luz, internet, aluguel… divididas entre Antônio e Elaine</span></summary><div id="cc-comuns"></div></details>' + htmlMercado() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
       (L.length ? L.map(cartao).join("") : '<div class="cartao vazio">' + (contas.length ? "Nada com esse filtro." : "Nenhuma conta neste mês. Toque em + Lançar conta.") + "</div>") +
       '<details class="cartao" id="cc-bal"><summary><b>📊 Balanço por mês</b> <span class="peq mudo">· tudo que será pago, o que já foi pago e o total por pessoa</span></summary><div id="cc-bal-corpo"></div></details>' +
       (modelos.filter(function (m) { return m.pessoa !== "casa"; }).length ? '<details class="cartao"><summary><b>🔁 Contas fixas (' + modelos.filter(function (m) { return m.ativo && m.pessoa !== "casa"; }).length + ' ativas)</b></summary>' + modelos.filter(function (m) { return m.pessoa !== "casa"; }).map(function (m) {
@@ -470,6 +470,7 @@
           '<button class="peq" data-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
       }).join("") + "</details>" : "");
     mercadoEventos(c);
+    if ($("#cc-comuns", c) && window.AGE_COMUNS) window.AGE_COMUNS.ver($("#cc-comuns", c), P, { mes: mes, aoMudar: function () { recarregar(c); } });
     $("#cc-nova", c).onclick = function () { lancar(null, c); };
     $("#cc-ler", c).onclick = function () { lerContas(c); };
     if ($("#cc-res-cp", c)) {
@@ -482,7 +483,7 @@
     $("#cc-mes", c).onchange = function () { if (this.value) { mes = this.value; recarregar(c); } };
     $("#cc-cat", c).onchange = function () { catFiltro = this.value; desenhar(c); };
     function achar(id) { return contas.concat(atrasadas).filter(function (x) { return x.id === id; })[0]; }
-    $$("[data-comum]", c).forEach(function (b) { b.onclick = function () { location.hash = "#comuns"; }; });
+    $$("[data-comum]", c).forEach(function (b) { b.onclick = function () { var e = document.getElementById("cc-comuns-box"); if (e) { e.open = true; e.scrollIntoView({ behavior: "smooth", block: "start" }); } }; });
     $$("[data-pg]", c).forEach(function (b) { b.onclick = function () { pagar(achar(b.dataset.pg), c); }; });
     $$("[data-des]", c).forEach(function (b) { b.onclick = function () { var x = achar(b.dataset.des); run(P.sb.from("contas_casa").update({ pago_em: null, valor_pago: null }).eq("id", x.id)).then(function () { recarregar(c); }).catch(erro); }; });
     $$("[data-ed]", c).forEach(function (b) { b.onclick = function () { lancar(achar(b.dataset.ed), c); }; });
