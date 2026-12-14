@@ -171,10 +171,42 @@
     if (r.bruto && !r.valor) r.valor = Math.round((r.bruto - Object.keys(ret).reduce(function (t, k) { return t + ret[k]; }, 0)) * 100) / 100;
     return r.valor || r.bruto ? r : null;
   }
+  // DANFSe nacional lido só pelo TEXTO em linhas (Word .docx, ou foto/PDF sem posições): o valor vem na linha seguinte ao rótulo. Só vale se achar nº e valor.
+  function lerDanfseTexto(texto) {
+    var t = String(texto || "");
+    if (!/DANFSe|documento auxiliar da nfs-?e/i.test(t) || !/TOMADOR\s*\/\s*ADQUIRENTE/i.test(t)) return null;
+    var ls = t.replace(/\r/g, "").split("\n").map(function (x) { return x.replace(/\t/g, " ").replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    var din = function (x) { var m = String(x || "").match(/\d{1,3}(?:\.\d{3})*,\d{2}/); return m ? A.lerNumero(m[0]) : 0; };
+    var idx = function (re, de) { for (var i = de || 0; i < ls.length; i++) if (re.test(ls[i])) return i; return -1; };
+    var prox = function (re, de) { var i = idx(re, de); return i >= 0 && ls[i + 1] ? ls[i + 1] : ""; };
+    var iT = idx(/TOMADOR\s*\/\s*ADQUIRENTE/i), iS = idx(/SERVI[CÇ]O PRESTADO$/i, iT < 0 ? 0 : iT), iP = idx(/PRESTADOR\s*\/\s*FORNECEDOR/i);   // sem ^: no Word o rótulo vem colado ao número da caixa de texto
+    var r = { nacional: true }, nu = prox(/^N[ÚU]MERO DA NFS-?e$/i);
+    if (/^\d+$/.test(nu)) r.numero = String(Number(nu));
+    var md = (prox(/^DATA E HORA DA EMISS[ÃA]O DA NFS-?e$/i) || prox(/^COMPET[ÊE]NCIA DA NFS-?e$/i)).match(/(\d{2})\/(\d{2})\/(\d{4})/); if (md) r.data = md[3] + "-" + md[2] + "-" + md[1];
+    var ch = prox(/^CHAVE DE ACESSO DA NFS-?e$/i).replace(/\D/g, ""); if (ch.length >= 44) r.chave = ch;
+    var cnpjDe = function (de, ate) { for (var i = Math.max(de, 0); i < (ate > 0 ? ate : ls.length); i++) { var m = ls[i].match(/(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})/); if (m) return m[1].replace(/\D/g, ""); } return ""; };
+    if (iT >= 0) {
+      var iN = idx(/^Nome\s*\/\s*Nome Empresarial$/i, iT);
+      if (iN >= 0 && (iS < 0 || iN < iS) && ls[iN + 1]) r.tomador = ls[iN + 1].slice(0, 160);
+      var cn = cnpjDe(iT, iS); if (cn) r.cnpj = cn;
+    }
+    if (iP >= 0) { var cp = cnpjDe(iP, iT); if (cp) r.prestadorCnpj = cp; }
+    var iD = idx(/^Descri[cç][aã]o do Servi[cç]o$/i); if (iD >= 0 && ls[iD + 1]) r.descricao = ls[iD + 1].replace(/\s*-?\s*Dados banc[aá]rios.*$/i, "").slice(0, 300);
+    r.bruto = din(prox(/^VALOR DA OPERA[CÇ][AÃ]O\s*\/\s*SERVI[CÇ]O$/i)) || null;
+    var aliq = prox(/^Al[ií]quota Aplicada$/i).match(/(\d+(?:,\d+)?)\s*%/); if (aliq) r.aliqIss = A.lerNumero(aliq[1]);
+    var ret = {}, irrf = din(prox(/^IRRF$/i)); if (irrf) ret.ir = irrf;
+    var cp2 = din(prox(/^Contribui[cç][aã]o Previdenci[aá]ria\s*-\s*Retida$/i)); if (cp2) ret.inss = cp2;
+    var cs = din(prox(/^Contribui[cç][oõ]es Sociais\s*-\s*Retidas$/i)); if (cs) ret.outras = cs;
+    r.retencoes = ret;
+    if (r.bruto) r.valor = Math.round((r.bruto - Object.keys(ret).reduce(function (a, k) { return a + ret[k]; }, 0)) * 100) / 100;
+    return r.numero && r.bruto ? r : null;
+  }
   // ---------------- leitura da nota fiscal de serviço (NFS-e: foto, PDF ou XML) ----------------
   function lerNFSe(texto, pecas) {
     var nac = pecas ? lerDanfseNacional(pecas) : null;
     if (nac) return nac;
+    var dtx = lerDanfseTexto(texto);   // Word (.docx) e texto em linhas
+    if (dtx) return dtx;
     var t = String(texto || "").replace(/\r/g, ""), r = {};
     if (/<\s*(?:\w+:)?(?:CompNfse|Nfse|InfNfse|ValorServicos)\b/i.test(t)) {   // XML (padrão ABRASF)
       var tag = function (n) { var m = t.match(new RegExp("<\\s*(?:\\w+:)?" + n + "\\b[^>]*>([^<]*)<", "i")); return m ? m[1].trim() : ""; };
@@ -278,7 +310,7 @@
       return;
     }
     c.innerHTML = '<div class="cab-secao"><h2>💼 Notas e resultado</h2><span><button class="prim" id="ft-arq-b">📷 Nota de serviço</button> <button id="ft-dep">💰 Recebi um depósito</button> <button id="ft-sn" title="Anexo e faturamento dos últimos 12 meses: o app calcula o DAS de cada nota">⚙ Simples</button> <button id="ft-mao">➕ Lançar à mão</button></span></div>' +
-      '<input type="file" id="ft-arq" accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml,.zip,application/zip" multiple class="oculto">' +
+      '<input type="file" id="ft-arq" accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml,.zip,application/zip,.docx" multiple class="oculto">' +
       '<p class="mudo peq" style="margin-top:-4px">Lance a nota fiscal de serviço que você emitiu (foto, PDF ou XML da prefeitura). Em <b>Resultado por obra</b>: o que entrou menos material, mão de obra e despesas avulsas.</p>' +
       '<div class="filtros">' + [["notas", "🧾 Notas de serviço"], ["empresas", "🏢 Por empresa"], ["resultado", "📊 Resultado por obra"], ["caixa", "💵 Caixa"], ["boletos", "🏦 Boletos"], ["emails", "✉️ E-mails"], ["contador", "🧮 Contador"], ["fluxo", "📈 Fluxo de caixa"]].map(function (x) { var nb = x[0] === "boletos" && window.AGE_BOLETOS ? window.AGE_BOLETOS.contar() : 0; return '<button class="' + (filtro.aba === x[0] ? "prim" : "") + '" data-ftaba="' + x[0] + '">' + x[1] + (nb ? ' <span class="cont" style="background:var(--atencao)">' + nb + "</span>" : "") + "</button>"; }).join("") + "</div>" +
       '<div class="filtros"' + (filtro.aba === "boletos" || filtro.aba === "emails" ? ' style="display:none"' : "") + '><select id="ft-per" aria-label="Período"><option value="mes">Este mês</option><option value="mespassado">Mês passado</option><option value="ano">Este ano</option><option value="tudo">Tudo</option></select>' +
