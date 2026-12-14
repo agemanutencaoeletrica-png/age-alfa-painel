@@ -130,7 +130,10 @@
         // nº de identificação dos serviços fora do BH (servicos/numero-servico.sql; sem o SQL, segue sem o número)
         return Promise.resolve(sb.rpc("func_numeros", { p_token: TOKEN })).then(function (n) {
           r.data.numeros = n && !n.error && n.data && typeof n.data === "object" && !Array.isArray(n.data) ? n.data : {}; return r;
-        }, function () { r.data.numeros = {}; return r; });
+        }, function () { r.data.numeros = {}; return r; }).then(function () {
+          // nº do funcionário (servicos/numero-funcionario.sql; sem o SQL, segue sem o número)
+          return Promise.resolve(sb.rpc("func_numero", { p_token: TOKEN })).then(function (n) { r.data.numero_func = n && !n.error && n.data ? n.data : null; return r; }, function () { r.data.numero_func = null; return r; });
+        });
       });
     });
   }
@@ -176,8 +179,39 @@
     var outro = ios ? "https://maps.apple.com/?daddr=" + q + "&dirflg=d" : android ? "geo:0,0?q=" + q : "";   // iPhone: Apple Mapas; Android: o celular pergunta qual app de mapas usar
     return { maps: "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + q, waze: "https://waze.com/ul?q=" + q + "&navigate=yes", outro: outro, ios: ios };
   }
+  // compromissos já iniciados neste aparelho (o servidor também marca como feito, se o SQL agenda-iniciar.sql foi rodado)
+  function iniciados() { try { return JSON.parse(localStorage.getItem("age_ag_iniciados") || "[]"); } catch (e) { return []; } }
+  function guardarIniciado(id) { try { var l = iniciados(); if (l.indexOf(id) < 0) l.push(id); localStorage.setItem("age_ag_iniciados", JSON.stringify(l.slice(-200))); } catch (e) { /* sem armazenamento */ } }
+  function iniciarAgenda(e) {
+    var area = D.funcionario.area === "pintura" ? "pintura" : "eletrica";
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">Vira um serviço seu: chegada com foto, fotos do serviço, relatório e saída, igual aos chamados do BH. O responsável já vê.</p>' +
+      '<label for="ia-cli">Cliente *</label><input id="ia-cli" maxlength="200" placeholder="Nome do cliente">' +
+      '<label for="ia-cat">Tipo de serviço</label><select id="ia-cat"><option value="eletrica">⚡ Elétrica</option><option value="pintura">🖌️ Pintura</option></select>' +
+      '<label for="ia-end">Endereço</label><input id="ia-end" maxlength="300">' +
+      '<label for="ia-desc">O que vai ser feito *</label><textarea id="ia-desc" rows="3" maxlength="2000"></textarea>' +
+      '<div id="ia-erro"></div><div class="acoes"><button class="bom grande" id="ia-ok">📍 Iniciar e registrar a chegada</button></div>', { titulo: "Iniciar atendimento", fixa: true });
+    var el = j.el;
+    $("#ia-cat", el).value = area; $("#ia-end", el).value = String(e.onde || "").replace(/^\s*(na|no|em)\s+/i, "").trim();
+    $("#ia-desc", el).value = [e.titulo, e.obs].filter(Boolean).join("\n");
+    $("#ia-ok", el).onclick = function () {
+      var b = this, cli = $("#ia-cli", el).value.trim(), desc = $("#ia-desc", el).value.trim();
+      var erro = function (m) { $("#ia-erro", el).innerHTML = '<div class="aviso erro">' + esc(m) + "</div>"; };
+      if (!cli) { erro("Escreva o nome do cliente."); return; }
+      if (!desc) { erro("Escreva o que vai ser feito."); return; }
+      A.ocupado(b, true, "Criando...");
+      sb.rpc("criar_servico_func", { p_token: TOKEN, p_categoria: $("#ia-cat", el).value, p_descricao: desc, p_cliente: cli, p_endereco: $("#ia-end", el).value.trim() || null, p_loja_codigo: null }).then(function (r) {
+        if (r.error) throw r.error;
+        guardarIniciado(e.id);
+        var novo = r.data && r.data.id;
+        return Promise.resolve(sb.rpc("func_agenda_feito", { p_token: TOKEN, p_evento: e.id })).catch(function () { /* SQL opcional */ }).then(function () { return carregar(); }).then(function () {
+          j.fechar();
+          if (novo) fluxoPonto("chegada", novo);
+        });
+      }).catch(function (er) { A.ocupado(b, false); erro(A.msgErro(er)); });
+    };
+  }
   function htmlAgenda() {
-    var L = D.agenda || [];
+    var ja = iniciados(), L = (D.agenda || []).filter(function (e) { return ja.indexOf(e.id) < 0; });
     if (!L.length) return "";
     var hojeIso = A.isoLocal(new Date()), amanha = A.isoLocal(new Date(Date.now() + 864e5));
     var h = '<div class="cab-secao" style="margin-top:18px"><h2>📅 Minha agenda</h2><span class="mudo peq">' + L.length + "</span></div>";
@@ -185,9 +219,10 @@
       var quando = e.data === hojeIso ? "Hoje" : e.data === amanha ? "Amanhã" : A.dataSimples(e.data);
       var hr = e.hora_ini ? String(e.hora_ini).slice(0, 5) + (e.hora_fim ? " – " + String(e.hora_fim).slice(0, 5) : "") : "dia todo";
       var lk = e.onde ? linksRota(e.onde) : null;
-      h += '<div class="cartao"><div class="linha" style="justify-content:space-between"><b>' + esc(e.titulo) + '</b><span class="mudo peq">' + esc(quando) + " · " + esc(hr) + "</span></div>" +
+      h += '<div class="cartao" data-busca="' + esc(norm([e.titulo, e.onde, e.obs, "agenda compromisso"].filter(Boolean).join(" \n "))) + '"><div class="linha" style="justify-content:space-between"><b>' + esc(e.titulo) + '</b><span class="mudo peq">' + esc(quando) + " · " + esc(hr) + "</span></div>" +
         (e.onde ? '<div class="peq" style="margin-top:4px">📍 ' + esc(e.onde) + "</div>" : "") +
         (e.obs ? '<div class="peq mudo" style="white-space:pre-wrap;margin-top:4px">' + esc(e.obs) + "</div>" : "") +
+        (e.data === hojeIso ? '<div class="acoes" style="margin-top:8px"><button class="bom grande" data-ag-iniciar="' + esc(e.id) + '">📍 Iniciar atendimento (chegada, fotos, relatório)</button></div>' : "") +
         (lk ? '<div class="acoes" style="margin-top:8px"><a class="botao prim" target="_blank" rel="noopener" href="' + esc(lk.maps) + '">🧭 Ir agora (rota no Maps)</a>' +
           '<a class="botao" target="_blank" rel="noopener" href="' + esc(lk.waze) + '">Waze</a>' +
           (lk.outro ? '<a class="botao" href="' + esc(lk.outro) + '">' + (lk.ios ? "Apple Mapas" : "Outro app") + "</a>" : "") + "</div>" : "") + "</div>";
@@ -217,11 +252,11 @@
       total++; var ok = !q || bate(el.getAttribute("data-busca"), q);
       el.style.display = ok ? "" : "none"; if (ok) achou++;
     });
-    var r = $("#busca-res"); if (r) r.textContent = q ? (achou ? achou + " de " + total + " serviço(s)" : "Nenhum serviço encontrado para “" + q + "”.") : "";
+    var r = $("#busca-res"); if (r) r.textContent = q ? (achou ? achou + " de " + total + " resultado(s)" : "Nenhum serviço encontrado para “" + q + "”.") : "";
   }
   function htmlBusca() {
-    if (!D.servicos.length) return "";
-    return '<div class="cartao" style="margin-top:14px"><label style="margin:0">🔎 Buscar serviço<input id="busca" type="search" inputmode="search" autocomplete="off" placeholder="nº da loja, nº do chamado, cliente…" value="' + esc(BUSCA) + '"></label>' +
+    if (!D.servicos.length && !(D.agenda || []).length) return "";
+    return '<div class="cartao" style="position:sticky;top:0;z-index:5;margin-top:10px;box-shadow:0 2px 8px rgba(0,0,0,.15)"><label style="margin:0">🔎 Buscar serviço, loja ou compromisso<input id="busca" type="search" inputmode="search" autocomplete="off" placeholder="loja, nº do chamado, cliente, endereço…" value="' + esc(BUSCA) + '"></label>' +
       '<div id="busca-res" class="peq mudo" style="margin-top:4px"></div></div>';
   }
 
@@ -237,9 +272,10 @@
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
     var h = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Olá, ' + esc(f.nome.split(" ")[0]) + '</div>' +
-      '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
+      '<div class="sub">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b> · " : "") + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
-    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + avisoFeriado();
+    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlBusca() + avisoFeriado();
+    if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';
     if (D.cnh_vencida) h += '<div class="aviso erro">🚗 Sua CNH está vencida: o veículo da empresa fica bloqueado até a renovação. Avise o responsável.</div>';
     h += '<div class="botoes-ponto">' +
       '<button class="bom" data-ponto="chegada"><span class="ic">📍</span>Chegada</button>' +
@@ -257,14 +293,13 @@
           return '<a class="botao prim" target="_blank" rel="noopener" href="' + esc(u) + '">🗺 Rota completa' + (links.length > 1 ? " (parte " + (k + 1) + ")" : "") + "</a>";
         }).join("") + "</div>" +
         paradas.map(function (p, i) {
-          return '<div class="rota-parada"><div class="n">' + (i + 1) + "</div><div><b>" + esc((p.codigo ? (p.tipo === "loja" ? "Loja " : "") + p.codigo + " – " : "") + p.nome) + "</b>" +
+          return '<div class="rota-parada" data-busca="' + esc(norm([p.codigo, p.nome, p.endereco, p.numero, p.bairro, p.cidade, "rota"].filter(Boolean).join(" \n "))) + '"><div class="n">' + (i + 1) + "</div><div><b>" + esc((p.codigo ? (p.tipo === "loja" ? "Loja " : "") + p.codigo + " – " : "") + p.nome) + "</b>" +
             '<div class="peq mudo">' + esc([[p.endereco, p.numero].filter(Boolean).join(", "), p.bairro, p.cidade].filter(Boolean).join(" - ")) + "</div>" + seloFerLoja(p.loja_id) +
             '<div class="linha" style="margin-top:6px"><a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkNavegar(p)) + '">🧭 Ir (Google Maps)</a>' +
             '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(p)) + '">Waze</a></div></div></div>';
         }).join("") + "</div>";
     });
 
-    h += htmlResumoAbertos() + htmlBusca();
     // OS da prefeitura numa área separada dos serviços particulares
     var dePref = D.servicos.filter(function (s) { return s.prefeitura; }), particulares = D.servicos.filter(function (s) { return !s.prefeitura; });
     if (dePref.length) {
@@ -283,7 +318,10 @@
     if ($("#busca")) { $("#busca").oninput = function () { BUSCA = this.value; aplicarBusca(); }; aplicarBusca(); }
     $("#b-atualizar").onclick = function () { carregar().then(function () { A.avisar("Atualizado"); }); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
-    if ($("#b-km")) $("#b-km").onclick = fluxoKm;
+    $$("[data-ag-iniciar]").forEach(function (bt) {
+      bt.onclick = function () { var e = (D.agenda || []).filter(function (x) { return x.id === bt.dataset.agIniciar; })[0]; if (e) iniciarAgenda(e); };
+    });
+    if ($("#b-km")) $("#b-km").onclick = function () { fluxoKm(); };
     $$("[data-ponto]").forEach(function (b) { b.onclick = function () { fluxoPonto(b.dataset.ponto, b.dataset.serv || null); }; });
     $$("[data-relatorio]").forEach(function (b) { b.onclick = function () { fluxoRelatorio(b.dataset.relatorio || null); }; });
     $$("[data-comp]").forEach(function (b) {
@@ -300,14 +338,18 @@
   // chamados da mesma loja: uma chegada só vale para todos
   function chaveLoja(s) { return s.loja_id || (s.prefeitura ? "s:" + s.id : "c:" + (s.cliente || "") + "|" + (s.endereco || "")); }
   function mesmaLoja(s) { return D.servicos.filter(function (x) { return chaveLoja(x) === chaveLoja(s); }); }
-  function chegadaNaLoja(s) {
+  // chegada/saída de hoje na loja (um registro vale para todos os chamados dela), em ordem
+  function eventosLoja(s) {
     var ids = mesmaLoja(s).map(function (x) { return x.id; });
     return (D.pontos_hoje || []).filter(function (p) {
-      return p.tipo === "chegada" && (ids.indexOf(p.servico_id) >= 0 || (s.loja_id && p.loja_id === s.loja_id));
-    })[0] || null;
+      return (p.tipo === "chegada" || p.tipo === "saida") && (ids.indexOf(p.servico_id) >= 0 || (s.loja_id && p.loja_id === s.loja_id));
+    });
   }
+  // ainda dentro da loja: a última marcação foi uma chegada (sem saída depois)
+  function chegadaNaLoja(s) { var ev = eventosLoja(s), u = ev[ev.length - 1]; return u && u.tipo === "chegada" ? u : null; }
+  function saidaDaLoja(s) { var ev = eventosLoja(s), u = ev[ev.length - 1]; return u && u.tipo === "saida" ? u : null; }
   function cartaoServico(s) {
-    var h = "", cheg = chegadaNaLoja(s);
+    var h = "", cheg = chegadaNaLoja(s), sai = saidaDaLoja(s);
     h += '<div class="cartao" data-busca="' + esc(textoBusca(s)) + '"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + selaNumero(s) +
       (s.data_prevista ? '<span class="dir mudo peq">📅 ' + A.dataSimples(s.data_prevista) + "</span>" : "") + "</div>" +
       (s.prefeitura ? '<div class="aviso" style="margin:8px 0 0">🏛️ <b>' + esc(s.prefeitura) + "</b>" + (s.protocolo ? " · OS/Protocolo <b>" + esc(s.protocolo) + "</b>" : "") +
@@ -322,8 +364,10 @@
       (s.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s.telefone)) + '">📞 ' + esc(s.telefone) + "</a></div>" : "") +
       (s.descricao ? '<p style="white-space:pre-wrap;margin:8px 0 0">' + esc(s.descricao) + "</p>" : "") +
       (s.observacoes && !/^Criado por .* pelo app$/.test(s.observacoes) ? '<p class="mudo peq" style="white-space:pre-wrap;margin:6px 0 0">Obs.: ' + esc(s.observacoes) + "</p>" : "") +
-      '<div class="acoes">' + (cheg ? '<span class="selo bom" title="A chegada vale para todos os chamados desta loja">✔ Chegada ' + A.hora(cheg.criado_em) + "</span>" :
-        '<button class="peq" data-ponto="chegada" data-serv="' + s.id + '">📍 Cheguei aqui' + (mesmaLoja(s).length > 1 ? " (" + mesmaLoja(s).length + " chamados)" : "") + "</button>") +
+      '<div class="acoes">' + (cheg ? '<span class="selo bom" title="A chegada vale para todos os chamados desta loja">✔ Chegada ' + A.hora(cheg.criado_em) + "</span>" +
+        '<button class="peq" data-ponto="saida" data-serv="' + s.id + '">🏁 Saída da loja</button>' :
+        (sai ? '<span class="selo">🏁 Saiu ' + A.hora(sai.criado_em) + "</span>" : "") +
+        '<button class="peq" data-ponto="chegada" data-serv="' + s.id + '">📍 ' + (sai ? "Cheguei de novo" : "Cheguei aqui") + (mesmaLoja(s).length > 1 ? " (" + mesmaLoja(s).length + " chamados)" : "") + "</button>") +
       '<button class="peq" data-ponto="servico" data-serv="' + s.id + '">📷 Foto</button>' +
       '<button class="peq" data-relatorio="' + s.id + '">📝 Relatório</button><button class="peq" data-comp="' + s.id + '">📤 Compartilhar</button></div></div>';
     return h;
@@ -360,6 +404,8 @@
       }
     }
     if (!servicoId && D.servicos.length === 1) servicoId = D.servicos[0].id;
+    var svIni = servicoId ? servicoPorId(servicoId) : null, jaNaLoja = tipo === "chegada" && svIni ? chegadaNaLoja(svIni) : null;
+    if (jaNaLoja) { A.avisar("Você já está nesta loja desde as " + A.hora(jaNaLoja.criado_em) + ". Registre a Saída quando terminar aqui.", "erro"); return; }
     var aberto = Date.now(), melhor = null, vigia = null, foto = null;
 
     var j = A.janela(
@@ -451,6 +497,8 @@
 
     $("#fp-enviar", el).onclick = function () {
       if (!foto) return;
+      var svc = servicoPorId($("#fp-serv", el).value), jaDentro = tipo === "chegada" && svc ? chegadaNaLoja(svc) : null;
+      if (jaDentro) { $("#fp-erro", el).innerHTML = '<div class="aviso erro">Você já registrou a chegada nesta loja às ' + A.hora(jaDentro.criado_em) + ". Não precisa de outra foto de chegada: registre a <b>Saída</b> quando terminar aqui.</div>"; return; }
       if (!foto.pos && !A.confirmar("Sem localização GPS. Enviar mesmo assim? O responsável verá o aviso “sem GPS”.")) return;
       var b = this;
       A.ocupado(b, true, "Enviando...");
@@ -470,7 +518,7 @@
         j.fechar();
         var sv = servicoPorId($("#fp-serv", el).value), n = tipo === "chegada" && sv ? mesmaLoja(sv).length : 0;
         A.avisar(A.TIPO_PONTO[tipo] + " registrada às " + A.hora(r.data.criado_em) + (n > 1 ? " · vale para os " + n + " chamados desta loja" : ""), "ok");
-        carregar();
+        carregar().then(function () { if (tipo === "saida") depoisDaSaida(sv); });
       }).catch(function (e) {
         A.ocupado(b, false);
         b.innerHTML = "↻ Tentar enviar de novo";
@@ -488,20 +536,43 @@
   function textoKmHoje() {
     var u = ultimoKmHoje(null), v = u ? veiculoPorId(u.veiculo_id) : null, p = v ? v.placa : "";
     if (!u) return "Veículo: registrar KM";
-    if (u.tipo === "inicio") return p + " em uso · registrar KM final";
+    if (u.tipo === "inicio" || u.tipo === "loja") return p + " em uso · registrar KM";
     var l = (D.km_hoje || []).filter(function (k) { return k.veiculo_id === u.veiculo_id; }), ini = null;
     for (var i = l.length - 2; i >= 0; i--) if (l[i].tipo === "inicio") { ini = l[i]; break; }
     return p + " devolvido" + (ini ? " · " + A.numero(u.km - ini.km, 0) + " km hoje" : "");
   }
-  function fluxoKm() {
+  // depois da saída de uma loja: motorista registra KM + combustível; depois mostra para onde ir
+  function depoisDaSaida(sv) {
+    var prox = function () { proximosDestinos(sv); };
+    if ((D.veiculos || []).length) fluxoKm({ tipo: "loja", servicoId: sv ? sv.id : null, depois: prox }); else prox();
+  }
+  function proximosDestinos(sv) {
+    var vistos = {}, lista = [];
+    D.servicos.forEach(function (x) {
+      var k = chaveLoja(x); if (vistos[k]) return; vistos[k] = 1;
+      if (sv && k === chaveLoja(sv)) return;
+      if (eventosLoja(x).length) return;   // já esteve lá hoje
+      lista.push(x);
+    });
+    var h = lista.length ? '<p style="margin-top:0"><b>Próximo destino</b> (serviços abertos ainda sem chegada hoje):</p>' + lista.map(function (x) {
+      return '<div class="cartao" style="margin:6px 0"><b>' + esc(x.cliente) + "</b>" + (x.endereco ? '<div class="peq">📍 ' + esc(x.endereco) + "</div>" : "") +
+        (x.endereco ? '<div class="acoes"><a class="botao prim peq" target="_blank" rel="noopener" href="' + esc(window.AGE_GEO ? window.AGE_GEO.linkNavegar({ endereco: x.endereco, nome: x.cliente }) : A.linkEndereco(x.endereco)) + '">🧭 Ir agora</a></div>' : "") + "</div>";
+    }).join("") : '<p style="margin-top:0">Não há outro serviço aberto sem visita hoje.' + ((D.veiculos || []).length ? " Se acabou o dia, registre o <b>Fim</b> do veículo (botão Veículo: KM e combustível)." : "") + "</p>";
+    var j = A.janela(h + '<div class="acoes"><button class="prim" id="pd-ok">Entendi</button></div>', { titulo: "🏁 Saída registrada" });
+    $("#pd-ok", j.el).onclick = function () { j.fechar(); };
+  }
+  function fluxoKm(op) {
+    op = op || {};
     var u = ultimoKmHoje(null), vid = u ? u.veiculo_id : (D.veiculos.length === 1 ? D.veiculos[0].id : "");
     var aberto = Date.now(), melhor = null, vigia = null, foto = null;
     var j = A.janela(
       '<label for="fk-veic">Veículo</label><select id="fk-veic"><option value="">Escolha a placa</option>' +
       D.veiculos.map(function (v) { return '<option value="' + v.id + '">' + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
-      '<label>Momento</label><div class="duas"><label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="inicio"> 🔑 Início (pegou o carro)</label>' +
-      '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu)</label></div>' +
+      '<label>Momento</label><div class="duas"><label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="inicio"> 🔑 Saída (pegou o carro)</label>' +
+      '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="loja"> 🏪 Saí da loja / serviço</label>' +
+      '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu o carro)</label></div>' +
       '<label for="fk-km">KM do painel *</label><input id="fk-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456" style="font-size:22px;font-weight:800">' +
+      '<label for="fk-comb">⛽ Nível de combustível *</label><select id="fk-comb"><option value="">Escolha pelo ponteiro</option><option value="reserva">Reserva (E / luz acesa)</option><option value="1/4">1/4</option><option value="1/2">1/2</option><option value="3/4">3/4</option><option value="cheio">Cheio (F)</option></select>' +
       '<div id="fk-dica" class="mudo peq"></div>' +
       '<div id="fk-gps" class="aviso">📡 Procurando sua localização...</div>' +
       '<input type="file" accept="image/*" capture="environment" id="fk-arq" class="oculto">' +
@@ -511,13 +582,14 @@
     var el = j.el;
     $("#fk-veic", el).value = vid;
     function tipoSugerido() {
+      if (op.tipo) return op.tipo;
       var x = ultimoKmHoje($("#fk-veic", el).value);
-      return x && x.tipo === "inicio" ? "fim" : "inicio";
+      return !x || x.tipo === "fim" ? "inicio" : "loja";
     }
     function atualizar() {
       var v = veiculoPorId($("#fk-veic", el).value), x = v ? ultimoKmHoje(v.id) : null;
       $$('[name="fk-tipo"]', el).forEach(function (r) { r.checked = r.value === tipoSugerido(); });
-      $("#fk-dica", el).textContent = !v ? "" : x && x.tipo === "inicio" ? "Início hoje às " + A.hora(x.criado_em) + " com " + A.numero(x.km, 0) + " km." :
+      $("#fk-dica", el).textContent = !v ? "" : x && x.tipo !== "fim" ? "Último registro hoje às " + A.hora(x.criado_em) + " com " + A.numero(x.km, 0) + " km." :
         v.ultimo_km !== null && v.ultimo_km !== undefined ? "Último KM registrado deste carro: " + A.numero(v.ultimo_km, 0) + " km." : "";
     }
     $("#fk-veic", el).onchange = atualizar;
@@ -537,8 +609,9 @@
     var arq = $("#fk-arq", el);
     $("#fk-foto", el).onclick = function () {
       if (!$("#fk-veic", el).value) { erro("Escolha o veículo."); return; }
-      if (!$('[name="fk-tipo"]:checked', el)) { erro("Marque início ou fim."); return; }
+      if (!$('[name="fk-tipo"]:checked', el)) { erro("Marque saída, saída da loja ou fim."); return; }
       if (lerKm() === null) { erro("Escreva o KM do painel antes da foto."); $("#fk-km", el).focus(); return; }
+      if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível antes da foto."); $("#fk-comb", el).focus(); return; }
       erro(""); arq.value = ""; arq.click();
     };
     arq.onchange = function () {
@@ -547,15 +620,15 @@
       if (!f) return;
       if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) { erro("Esta foto é antiga. Tire a foto do painel agora."); return; }
       var v = veiculoPorId($("#fk-veic", el).value), tipo = ($('[name="fk-tipo"]:checked', el) || {}).value, km = lerKm(), quando = new Date(), pos = melhor;
-      var linhas = ["AGE · VEÍCULO " + (v ? v.placa : "") + " · " + (tipo === "fim" ? "FIM" : "INÍCIO"),
-        "KM informado: " + (km === null ? "-" : A.numero(km, 0)) + " · " + D.funcionario.nome,
+      var linhas = ["AGE · VEÍCULO " + (v ? v.placa : "") + " · " + (tipo === "fim" ? "FIM" : tipo === "loja" ? "SAÍDA DA LOJA" : "SAÍDA"),
+        "KM informado: " + (km === null ? "-" : A.numero(km, 0)) + " · ⛽ " + $("#fk-comb", el).value + " · " + D.funcionario.nome,
         quando.toLocaleString("pt-BR"),
         pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS"];
       var b = $("#fk-foto", el);
       A.ocupado(b, true, "Preparando foto...");
       A.prepararFoto(f, linhas).then(function (blob) {
         if (foto && foto.url) URL.revokeObjectURL(foto.url);
-        foto = { blob: blob, url: URL.createObjectURL(blob), pos: pos, quando: quando, caminho: null, enviada: false, km: km, tipo: tipo, veic: v ? v.id : null };
+        foto = { blob: blob, url: URL.createObjectURL(blob), pos: pos, quando: quando, caminho: null, enviada: false, km: km, tipo: tipo, veic: v ? v.id : null, comb: $("#fk-comb", el).value };
         $("#fk-prev", el).innerHTML = '<img alt="Foto do painel" src="' + foto.url + '">';
         A.ocupado(b, false); b.innerHTML = "📷 Tirar outra"; b.className = "grande";
         $("#fk-enviar", el).classList.remove("oculto");
@@ -564,28 +637,38 @@
     $("#fk-enviar", el).onclick = function () {
       var b = this, v = veiculoPorId($("#fk-veic", el).value), tipo = ($('[name="fk-tipo"]:checked', el) || {}).value, km = lerKm();
       if (!v) { erro("Escolha o veículo."); return; }
-      if (!tipo) { erro("Marque início ou fim."); return; }
+      if (!tipo) { erro("Marque saída, saída da loja ou fim."); return; }
       if (km === null) { erro("Escreva o KM do painel."); $("#fk-km", el).focus(); return; }
+      if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível."); $("#fk-comb", el).focus(); return; }
       if (!foto) { erro("Tire a foto do painel."); return; }
-      if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id) { erro("Você mudou o KM, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
+      if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id || foto.comb !== $("#fk-comb", el).value) { erro("Você mudou o KM, o combustível, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
       var x = ultimoKmHoje(v.id);
-      if (tipo === "fim" && x && x.tipo === "inicio" && km - x.km > 1500 && !A.confirmar("Foram " + A.numero(km - x.km, 0) + " km hoje. Está certo?")) return;
+      if (tipo === "fim" && x && x.tipo !== "fim" && km - x.km > 1500 && !A.confirmar("Foram " + A.numero(km - x.km, 0) + " km hoje. Está certo?")) return;
       if (v.ultimo_km !== null && v.ultimo_km !== undefined && km < v.ultimo_km &&
           !A.confirmar("O KM (" + A.numero(km, 0) + ") é menor que o último registrado deste carro (" + A.numero(v.ultimo_km, 0) + "). Enviar mesmo assim?")) return;
       if (!foto.pos && !A.confirmar("Sem localização GPS. Enviar mesmo assim?")) return;
       A.ocupado(b, true, "Enviando...");
       if (!foto.caminho) foto.caminho = TOKEN + "/" + A.isoLocal(foto.quando) + "/km-" + A.uuid() + ".jpg";
+      var semComb = false, args = {
+        p_token: TOKEN, p_veiculo_id: v.id, p_tipo: tipo, p_km: km, p_foto: foto.caminho,
+        p_lat: foto.pos ? foto.pos.coords.latitude : null, p_lng: foto.pos ? foto.pos.coords.longitude : null,
+        p_precisao: foto.pos ? foto.pos.coords.accuracy : null, p_capturado_em: foto.quando.toISOString(),
+        p_combustivel: foto.comb, p_servico_id: op.servicoId || null
+      };
       enviarFoto(foto).then(function () {
-        return sb.rpc("registrar_km", {
-          p_token: TOKEN, p_veiculo_id: v.id, p_tipo: tipo, p_km: km, p_foto: foto.caminho,
-          p_lat: foto.pos ? foto.pos.coords.latitude : null, p_lng: foto.pos ? foto.pos.coords.longitude : null,
-          p_precisao: foto.pos ? foto.pos.coords.accuracy : null, p_capturado_em: foto.quando.toISOString()
+        return sb.rpc("registrar_km", args).then(function (r) {
+          // banco ainda sem o SQL km-combustivel.sql: guarda o KM sem o combustível (e avisa)
+          if (r.error && /p_combustivel|p_servico_id|schema cache|could not find/i.test(r.error.message || "") && tipo !== "loja") {
+            semComb = true; delete args.p_combustivel; delete args.p_servico_id; return sb.rpc("registrar_km", args);
+          }
+          return r;
         });
       }).then(function (r) {
         if (r.error) throw r.error;
         j.fechar();
-        A.avisar("KM " + (tipo === "fim" ? "final" : "inicial") + " registrado às " + A.hora(r.data.criado_em), "ok");
-        carregar();
+        A.avisar("KM " + (tipo === "fim" ? "final" : tipo === "loja" ? "da saída da loja" : "da saída") + " e combustível registrados às " + A.hora(r.data.criado_em) +
+          (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : ""), semComb ? "erro" : "ok");
+        carregar().then(function () { if (op.depois) op.depois(); });
       }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(A.msgErro(e)); });
     };
   }

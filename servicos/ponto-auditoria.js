@@ -100,5 +100,5 @@
     });
   }
 
-  window.AGE_PONTOAUD = { ajustar: ajustar, historico: historico };
+  window.AGE_PONTOAUD = { ajustar: ajustar, historico: historico, anotar: anotar };
 })();
