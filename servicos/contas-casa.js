@@ -119,7 +119,7 @@
   function lerConta(txt, arquivo) {
     var t = String(txt || ""), r = { valor: 0, venc: "", nome: "", categoria: "Outros", pessoa: "", notas: [], de: "" };
     var m47 = /(\d{5})[.\s]?(\d{5})\s+(\d{5})[.\s]?(\d{6})\s+(\d{5})[.\s]?(\d{6})\s+(\d)\s+(\d{14})/.exec(t);
-    var m48 = /(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d/.exec(t);
+    var m48 = /(8\d{10})\s*-?\s*\d(?!\d)[\s\S]{1,200}?(?<!\d)(\d{11})\s*-?\s*\d(?!\d)[\s\S]{1,200}?(?<!\d)(\d{11})\s*-?\s*\d(?!\d)[\s\S]{1,200}?(?<!\d)(\d{11})\s*-?\s*\d(?!\d)/.exec(t);
     if (m47) { var s47 = m47.slice(1).join(""); r.valor = r2(Number(s47.slice(37, 47)) / 100); r.venc = dataDoFator(Number(s47.slice(33, 37))); r.de = "boleto (linha digitável)"; }
     else if (m48) { var d44 = m48[1] + m48[2] + m48[3] + m48[4]; r.valor = r2(Number(d44.slice(4, 15)) / 100); r.de = "conta (código de barras)"; }
     // código de barras de boleto bancário (44 dígitos corridos, podendo quebrar a linha): fator de vencimento + valor
@@ -127,8 +127,22 @@
       var mcb = /c[oó]digo\s+de\s+barras\s*:?\s*((?:\d[\s.]*){44,48})/i.exec(t), dg = mcb ? mcb[1].replace(/\D/g, "") : "";
       if (dg.length >= 44 && dg.charAt(0) !== "8") { dg = dg.slice(0, 44); r.valor = r2(Number(dg.slice(9, 19)) / 100); r.venc = dataDoFator(Number(dg.slice(5, 9))); r.de = "boleto (código de barras)"; }
     }
-    if (!r.venc) { var mv = /venc[a-z.]*[^0-9\n]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t) || /pagar\s*at[eé][^0-9\n]{0,20}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mv) r.venc = dataDeTexto(mv[1]); }
-    if (!r.venc) { var mv2 = /venc[a-z.]*:?[\s\S]{0,40}?(\d{2}\/\d{2}\/\d{4})/i.exec(t); if (mv2) r.venc = dataDeTexto(mv2[1]); }   // rótulo e data em linhas/colunas separadas
+    if (!r.venc) {
+      // ignora datas de contas ANTIGAS citadas na fatura ("MULTAS: (VENC 15/10/26, PAGO EM 22/10/26)")
+      var rv = /venc[a-z.]*[^0-9\n]{0,40}(\d{2}\/\d{2}\/\d{2,4})/gi, mm, mv = null;
+      while ((mm = rv.exec(t))) { var ant = t.slice(Math.max(0, mm.index - 3), mm.index), dep = t.slice(mm.index + mm[0].length, mm.index + mm[0].length + 25); if (/\(\s*$/.test(ant) || /pag[oa]|quitad|liquid/i.test(dep)) continue; mv = mm; break; }
+      if (!mv) mv = /pagar\s*at[eé][^0-9\n]{0,20}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t);
+      if (mv) r.venc = dataDeTexto(mv[1]);
+    }
+    if (!r.venc) {   // rótulo e data em linhas/colunas separadas (fatura de operadora): 1ª data depois de "VENCIMENTO", sem pegar emissão/postagem nem contas antigas
+      var tc = t.replace(/\s+/g, " "), rr = /venc[a-z.]*/gi, mr;
+      while (!r.venc && (mr = rr.exec(tc))) {
+        var fim = mr.index + mr[0].length, antes = tc.slice(Math.max(0, mr.index - 3), mr.index), depois = tc.slice(fim, fim + 250);
+        if (/\(\s*$/.test(antes) || /^[^0-9]{0,30}\d{2}\/\d{2}\/\d{2,4}[^)]{0,6}pag[oa]/i.test(depois)) continue;
+        var rd = /(\d{2}\/\d{2}\/\d{4})/g, md;
+        while ((md = rd.exec(depois))) { if (/(emiss|postagem|refer|per[ií]odo|pago\s+em)\S*\s*:?\s*$/i.test(depois.slice(Math.max(0, md.index - 14), md.index))) continue; r.venc = dataDeTexto(md[1]); break; }
+      }
+    }
     if (!r.venc) { var mab = /venc[a-z.]*[\s\S]{0,20}?(\d{1,2}\s*\/\s*[a-zçã]{3,9}(?:\s*\/?\s*\d{2,4})?)/i.exec(t); if (mab) { var da = dataAbreviada(mab[1]); if (da) { r.venc = da; r.de = r.de || "texto da conta"; } } }
     var dae = /documento de arrecada[cç][aã]o estadual|\bdae\b/i.test(t);
     if (!r.venc && dae) { var mval0 = /validade[\s:]{0,40}(\d{2}\/\d{2}\/\d{2,4})/i.exec(t); if (mval0) { r.venc = dataDeTexto(mval0[1]); r.de = (r.de ? r.de + " + " : "") + "guia DAE (validade)"; } }
@@ -142,7 +156,10 @@
       }
       if (!mval && dae) { var mtot = /\btotal\s*R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i.exec(t); if (mtot) { r.valor = A.lerNumero(mtot[1]); r.de = r.de || "guia DAE (total)"; } }
     }
-    var n = semAc(t), em = null; EMISSORES.some(function (e) { var m = e[0].exec(n); if (m) { em = { m: m[0], cat: e[1], nome: e[2] }; return true; } return false; });
+    var n = semAc(t), em = null;
+    // fatura de telecom ("serviços de comunicação", "linha ativa"): a operadora vale primeiro (a lista de bancos conveniados no rodapé não pode virar "Cartão")
+    var lista = /servicos de comunicacao|telecomunica|linha ativa|\bsmp\b/.test(n) ? EMISSORES.filter(function (e) { return e[1] === "*telecom"; }).concat(EMISSORES) : EMISSORES;
+    lista.some(function (e) { var m = e[0].exec(n); if (m) { em = { m: m[0], cat: e[1], nome: e[2] }; return true; } return false; });
     if (em) {
       if (em.cat === "*telecom") { em.cat = /internet|fibra|banda larga|wi-?fi/.test(n) && !/celular|movel|linha movel/.test(n) ? "Internet" : "Telefone"; em.nome = em.cat; }
       r.categoria = em.cat; r.nome = em.nome + (/^(luz|água|agua|telefone|internet)$/i.test(em.nome) ? " (" + em.m.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + ")" : "");
@@ -235,13 +252,14 @@
     carregar(function () { if (semTab) { desenhar(c); return; } completar(function () { desenhar(c); }); });
   }
   function recarregar(c) { carregar(function () { desenhar(c); }); }
+  // quando vence / quando venceu / dias de atraso
   function situacao(x) {
     if (x.pago_em) return { k: "paga", txt: "✔ paga em " + dataBr(x.pago_em), cor: "#1b7f3b" };
-    var d = dias(hoje(), x.vencimento);
-    if (d < 0) return { k: "atraso", txt: "⚠ atrasada há " + (-d) + " dia" + (d === -1 ? "" : "s"), cor: "#c0392b" };
-    if (d === 0) return { k: "hoje", txt: "🔴 vence hoje", cor: "#c0392b" };
-    if (d <= (Number(x.avisar_dias) || 3)) return { k: "breve", txt: "⏰ vence " + (d === 1 ? "amanhã" : "em " + d + " dias"), cor: "#c58a00" };
-    return { k: "ok", txt: "vence em " + d + " dias", cor: "#5b6472" };
+    var d = dias(hoje(), x.vencimento), vb = dataBr(x.vencimento);
+    if (d < 0) return { k: "atraso", txt: "⚠ venceu em " + vb + " — " + (-d) + " dia" + (d === -1 ? "" : "s") + " de atraso", cor: "#c0392b" };
+    if (d === 0) return { k: "hoje", txt: "🔴 vence HOJE (" + vb + ")", cor: "#c0392b" };
+    if (d <= (Number(x.avisar_dias) || 3)) return { k: "breve", txt: "⏰ vence em " + vb + " (" + (d === 1 ? "amanhã" : "em " + d + " dias") + ")", cor: "#c58a00" };
+    return { k: "ok", txt: "vence em " + vb + " (em " + d + " dias)", cor: "#5b6472" };
   }
   // "dia 13 (sex, 13/12/2026)": o dia do mês em destaque e o dia da semana
   function diaVenc(iso) {

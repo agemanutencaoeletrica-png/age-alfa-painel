@@ -23,7 +23,9 @@ async function rpc(nome, corpo) {
   return txt ? JSON.parse(txt) : null;
 }
 const PESSOA = { eu: "", elaine: " [Elaine]", casa: " [Casa]" };
-const linha = (i) => `• ${i.nome}${PESSOA[i.pessoa] || ""}${i.parcela_total ? ` (${i.parcela_n}/${i.parcela_total})` : ""} — ${reais(i.valor)} — ${data(i.vencimento)}` + (i.dias < 0 ? ` (há ${-i.dias} dia${i.dias === -1 ? "" : "s"})` : i.dias === 1 ? " (amanhã)" : i.dias > 1 ? ` (em ${i.dias} dias)` : "");
+// quando vence / quando venceu / dias de atraso
+const quando = (i) => i.dias < 0 ? `venceu em ${data(i.vencimento)} — ${-i.dias} dia${i.dias === -1 ? "" : "s"} de atraso` : i.dias === 0 ? `vence HOJE (${data(i.vencimento)})` : `vence em ${data(i.vencimento)}${i.dias === 1 ? " (amanhã)" : ` (em ${i.dias} dias)`}`;
+const linha = (i) => `• ${i.nome}${PESSOA[i.pessoa] || ""}${i.parcela_total ? ` (${i.parcela_n}/${i.parcela_total})` : ""} — ${reais(i.valor)} — ${quando(i)}`;
 export function montarMensagem(itens) {
   const g = (t) => itens.filter((i) => i.tipo === t), soma = (l) => l.reduce((s, i) => s + Number(i.valor), 0);
   const blocos = [];
