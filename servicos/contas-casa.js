@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var cAtual = null, pend = null, P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [];
+  var cAtual = null, pend = null, P = null, mes = "", modelos = [], contas = [], atrasadas = [], semTab = false, catFiltro = "", pesFiltro = "", anoBal = 0, regras = [], regrasNuvem = false, recentes = [], parcelas = [], mercado = [];
   var PESSOAS = { eu: "Minhas", elaine: "Elaine", casa: "Contas comuns" }, PES_ORDEM = ["eu", "elaine"], PES_SEL = ["eu", "elaine", "casa"], pctPadrao = 50;   // "casa" = Contas comuns: a parte de cada um entra nas contas de cada pessoa (ver expandir)
   var CATEG = ["Telefone", "Água", "Luz", "Internet", "Moradia", "Cartão", "Escola", "Saúde", "Transporte", "Carro", "Outros"];
   var ATALHOS = [["Telefone", "Telefone"], ["Água", "Água"], ["Luz", "Luz"], ["Internet", "Internet"], ["Gás", "Moradia"], ["Aluguel", "Moradia"], ["Condomínio", "Moradia"], ["IPTU", "Moradia"], ["Cartão de crédito", "Cartão"], ["Escola", "Escola"], ["Plano de saúde", "Saúde"], ["Prestação do carro", "Carro"], ["Seguro do carro", "Carro"], ["IPVA", "Carro"], ["Licenciamento", "Carro"], ["Financiamento", "Outros"]];
@@ -53,12 +53,13 @@
       run(P.sb.from("contas_casa").select("*").lt("vencimento", hoje()).order("vencimento").limit(1000)),
       Promise.resolve(P.sb.from("contas_casa_regras").select("*").order("criado_em").limit(300)).then(function (q) { return q && !q.error ? q : null; }).catch(function () { return null; }),
       Promise.resolve(P.sb.from("contas_casa").select("nome,categoria,pessoa,valor,avisar_dias,vencimento").order("vencimento", { ascending: false }).limit(400)).then(function (q) { return q && !q.error ? q : { data: [] }; }).catch(function () { return { data: [] }; }),
+      Promise.resolve(P.sb.from("app_config").select("valor").eq("chave", "gastos_supermercado").maybeSingle()).then(function (q) { return q && !q.error ? q.data : null; }).catch(function () { return null; }),
       Promise.resolve(P.sb.from("app_config").select("valor").eq("chave", "contas_comuns_config").maybeSingle()).then(function (q) { return q && !q.error ? q.data : null; }).catch(function () { return null; }),
       Promise.resolve(P.sb.from("contas_casa").select("nome,pessoa,valor,vencimento,parcela_n,parcela_total,pago_em").gte("parcela_total", 1).gte("vencimento", hoje()).order("vencimento").limit(2000)).then(function (q) { return q && !q.error ? q : { data: [] }; }).catch(function () { return { data: [] }; })
     ]).then(function (r) {
-      var cfg = r[5] && r[5].valor; pctPadrao = cfg && Number(cfg.pct_eu) >= 0 && Number(cfg.pct_eu) <= 100 ? Number(cfg.pct_eu) : 50;
+      mercado = r[5] && r[5].valor && Array.isArray(r[5].valor.itens) ? r[5].valor.itens : []; var cfg = r[6] && r[6].valor; pctPadrao = cfg && Number(cfg.pct_eu) >= 0 && Number(cfg.pct_eu) <= 100 ? Number(cfg.pct_eu) : 50;
       modelos = r[0].data || []; contas = expandir(r[1].data); atrasadas = expandir((r[2].data || []).filter(function (x) { return !x.pago_em; })); semTab = false;
-      regrasNuvem = !!r[3]; regras = r[3] ? (r[3].data || []) : lerRegrasLocal(); recentes = r[4].data || []; parcelas = expandir(r[6].data || []).filter(function (x) { return !x.pago_em && x.parcela_total; });
+      regrasNuvem = !!r[3]; regras = r[3] ? (r[3].data || []) : lerRegrasLocal(); recentes = r[4].data || []; parcelas = expandir(r[7].data || []).filter(function (x) { return !x.pago_em && x.parcela_total; });
     }).catch(function (e) { modelos = []; contas = []; atrasadas = []; semTab = semT(e); if (!semTab) erro(e); }).then(depois);
   }
   // contas fixas: garante os lançamentos dos próximos meses (12 meses nas mensais, 3 anos nas anuais), sem repetir
@@ -79,6 +80,65 @@
   function instancia(m, venc) { var o = { modelo_id: m.id, nome: m.nome, categoria: m.categoria || null, pessoa: m.pessoa || "eu", valor: r2(m.valor), vencimento: venc, avisar_dias: m.avisar_dias };
     ["titular_nome", "titular_doc"].forEach(function (k) { if (m[k]) o[k] = m[k]; }); if (m.pct_eu !== null && m.pct_eu !== undefined) o.pct_eu = m.pct_eu;   // colunas de contas-comuns.sql (só se existirem)
     return o;
+  }
+
+  // 🛒 Supermercado — SÓ INFORMATIVO: compras de supermercado lidas nas faturas dos cartões (ou lançadas à mão). Ficam em app_config
+  // 'gastos_supermercado' e nunca entram nas somas das contas, das faturas nem do balanço (a fatura continua com o valor total do banco).
+  var RE_MERC = /supermerc|hipermerc|\bmercad|mercearia|atacad|carrefour|assa[ií]\b|\bepa\b|verdemar|super ?nosso|p[aã]o de a[cç]ucar|\bextra\b|\bbig\b|mart ?minas|makro|sams club|villefort|mineir[aã]o|\bsuperm\b/i;
+  function acharMercado(txt) {
+    var out = [], vistos = {}, h = new Date(), a0 = h.getFullYear(), m0 = h.getMonth() + 1;
+    String(txt || "").split(/\r?\n/).forEach(function (ln) {
+      var m = ln.replace(/\s+/g, " ").trim().match(/(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\s+(.+?)\s+(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})$/);
+      if (!m || !RE_MERC.test(semAc(m[4]))) return;
+      var mm = Number(m[2]), dd = Number(m[1]); if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return;
+      var aa = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : (mm > m0 + 1 ? a0 - 1 : a0), v = num(m[5]);
+      if (!(v > 0)) return;
+      var it = { data: iso(aa, mm, dd), loja: m[4].replace(/\s*\(?\d{1,2}\/\d{1,2}\)?\s*$/, "").slice(0, 80), valor: v }, k = it.data + "|" + semAc(it.loja) + "|" + it.valor;
+      if (!vistos[k]) { vistos[k] = 1; out.push(it); }
+    });
+    return out;
+  }
+  function gravarMercado(novos) {
+    return run(P.sb.from("app_config").select("valor").eq("chave", "gastos_supermercado").maybeSingle()).then(function (r) {
+      var atual = r.data && r.data.valor && Array.isArray(r.data.valor.itens) ? r.data.valor.itens : [], tem = {};
+      atual.forEach(function (x) { tem[x.data + "|" + semAc(x.loja) + "|" + x.valor + "|" + (x.cartao || "")] = 1; });
+      var add = novos.filter(function (x) { return !tem[x.data + "|" + semAc(x.loja) + "|" + x.valor + "|" + (x.cartao || "")]; }).map(function (x) { return Object.assign({ id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, x); });
+      var todos = atual.concat(add).slice(-3000), val = { itens: todos };
+      return (r.data ? run(P.sb.from("app_config").update({ valor: val, atualizado_em: new Date().toISOString() }).eq("chave", "gastos_supermercado")) : run(P.sb.from("app_config").insert({ chave: "gastos_supermercado", valor: val }))).then(function () { mercado = todos; return add.length; });
+    });
+  }
+  function htmlMercado() {
+    var L = mercado.filter(function (x) { return String(x.data).slice(0, 7) === mes; }).sort(function (a, b) { return String(a.data).localeCompare(String(b.data)); }), tot = soma(L, "valor"), por = {};
+    L.forEach(function (x) { var k = x.loja; por[k] = (por[k] || 0) + Number(x.valor); });
+    var ano = mes.slice(0, 4), meses = [];
+    for (var m = 1; m <= 12; m++) { var pre = ano + "-" + ("0" + m).slice(-2), v = soma(mercado.filter(function (x) { return String(x.data).slice(0, 7) === pre; }), "valor"); if (v > 0) meses.push(pre.slice(5) + "/" + ano.slice(2) + ": <b>" + din(v) + "</b>"); }
+    return '<details class="cartao"' + (L.length ? " open" : "") + '><summary><b>🛒 Supermercado (só informativo)</b> <span class="peq mudo">· ' + esc(mesBr(mes)) + ": <b>" + din(tot) + "</b></span></summary>" +
+      '<p class="peq mudo" style="margin:4px 0">Só para saber quanto gastamos no supermercado. <b>Não entra</b> nas somas das contas nem das faturas dos cartões. Ao ler uma fatura, o app acha as compras de supermercado e pergunta se guarda aqui.</p>' +
+      (L.length ? '<div class="peq">' + Object.keys(por).sort(function (a, b) { return por[b] - por[a]; }).map(function (k) { return esc(k) + ": <b>" + din(por[k]) + "</b>"; }).join(" · ") + "</div>" : "") +
+      L.map(function (x) { return '<div class="linha peq" style="gap:8px;margin-top:4px;align-items:center"><span style="flex:1">' + esc(dataBr(x.data)) + " — " + esc(x.loja) + (x.cartao ? ' <span class="mudo">(' + esc(x.cartao) + ")</span>" : "") + "</span><b>" + din(x.valor) + '</b><button class="peq perigo" data-mer-ap="' + esc(x.id) + '">✖</button></div>'; }).join("") +
+      (meses.length ? '<div class="peq mudo" style="margin-top:6px">No ano: ' + meses.join(" · ") + "</div>" : "") +
+      '<div class="acoes"><button class="peq" id="mer-novo">+ Lançar compra</button>' + (L.length ? '<button class="peq" id="mer-cp">📋 Copiar</button>' : "") + "</div></details>";
+  }
+  function mercadoEventos(c) {
+    var b = $("#mer-novo", c); if (!b) return;
+    b.onclick = function () {
+      var j = A.janela('<div class="linha" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label style="width:160px">Data<input class="m-d" type="date" value="' + hoje() + '"></label><label style="flex:2;min-width:180px">Mercado<input class="m-l" maxlength="80" placeholder="Ex.: Supermercados BH"></label><label style="width:130px">Valor (R$)<input class="m-v" inputmode="decimal"></label></div><label style="display:block;margin-top:6px">Cartão (opcional)<input class="m-c" maxlength="40"></label><p class="peq mudo">Só informação: não muda nenhuma conta nem fatura.</p><div class="acoes"><button class="prim" id="m-ok">Guardar</button><button id="m-x">Cancelar</button></div>', { titulo: "🛒 Compra de supermercado", semRascunho: true });
+      $("#m-x", j.el).onclick = function () { j.fechar(); };
+      $("#m-ok", j.el).onclick = function () {
+        var d = $(".m-d", j.el).value, l = $(".m-l", j.el).value.trim(), v = num($(".m-v", j.el).value); if (!d || !l || !(v > 0)) { A.avisar("Informe data, mercado e valor.", "erro"); return; }
+        var it = { data: d, loja: l, valor: v }; if ($(".m-c", j.el).value.trim()) it.cartao = $(".m-c", j.el).value.trim();
+        gravarMercado([it]).then(function () { j.fechar(); desenhar(c); A.avisar("Guardado (só informativo)", "ok"); }).catch(erro);
+      };
+    };
+    if ($("#mer-cp", c)) $("#mer-cp", c).onclick = function () {
+      var L = mercado.filter(function (x) { return String(x.data).slice(0, 7) === mes; }).sort(function (a, b) { return String(a.data).localeCompare(String(b.data)); }), t = "🛒 Supermercado — " + mesBr(mes) + " (informativo)\n" + L.map(function (x) { return dataBr(x.data) + " " + x.loja + " " + din(x.valor); }).join("\n") + "\nTotal: " + din(soma(L, "valor"));
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar("Copiado", "ok"); }, function () { window.prompt("Copie:", t); }); else window.prompt("Copie:", t);
+    };
+    $$("[data-mer-ap]", c).forEach(function (bt) { bt.onclick = function () {
+      var x = mercado.filter(function (y) { return y.id === bt.dataset.merAp; })[0]; if (!x || !A.confirmar("Tirar “" + x.loja + "” de " + dataBr(x.data) + " da lista do supermercado?")) return;
+      var resto = mercado.filter(function (y) { return y.id !== x.id; });
+      run(P.sb.from("app_config").update({ valor: { itens: resto }, atualizado_em: new Date().toISOString() }).eq("chave", "gastos_supermercado")).then(function () { mercado = resto; desenhar(c); }).catch(erro);
+    }; });
   }
 
   // ---------- regras: palavra que aparece na conta (nome, CPF...) -> de quem é ----------
@@ -203,7 +263,7 @@
       var j = A.janela('<div id="lc-st" class="peq">🔎 Lendo as contas...</div><div id="lc-corpo"></div>', { titulo: "📷 Ler contas", larga: true, semRascunho: true }), itens = [];
       fs.reduce(function (pr, f, i) {
         return pr.then(function () { $("#lc-st", j.el).textContent = "🔎 Lendo " + f.name + " (" + (i + 1) + " de " + fs.length + ")... foto pode levar até 1 minuto"; return textoDe(f); })
-          .then(function (t) { var r = lerConta(t, f.name); r.arquivo = f.name; itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
+          .then(function (t) { var r = lerConta(t, f.name); r.arquivo = f.name; r.mercado = acharMercado(t); itens.push(r); }).catch(function (e) { itens.push({ arquivo: f.name, nome: f.name.replace(/\.[a-z0-9]+$/i, ""), valor: 0, venc: "", categoria: "Outros", pessoa: "", notas: ["não consegui ler (" + (e && e.message ? e.message : e) + "): preencha à mão"] }); });
       }, Promise.resolve()).then(function () {
         var vs = itens.map(function (x) { return x.venc; }).filter(Boolean).sort();
         return vs.length ? run(P.sb.from("contas_casa").select("nome,vencimento,valor").gte("vencimento", vs[0]).lte("vencimento", vs[vs.length - 1]).limit(2000)).then(function (r) { return r.data || []; }).catch(function () { return []; }) : [];
@@ -214,23 +274,25 @@
           return '<div class="cartao lc" data-i="' + i + '"><div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="marca-linha" style="min-width:60px"><input type="checkbox" class="lc-on"' + (x.dup ? "" : " checked") + "> Lançar</label>" +
             '<label style="flex:2;min-width:180px">Conta<input class="lc-nome" maxlength="120"></label><label style="width:170px">De quem é<select class="lc-pes"><option value="">— escolha —</option>' + PES_SEL.map(function (k) { return '<option value="' + k + '">' + esc(k === "casa" ? "🏡 Contas comuns (dividida entre os dois)" : PESSOAS[k]) + "</option>"; }).join("") + '</select></label><label style="width:150px">Tipo<input class="lc-cat" list="cc-cats" maxlength="40" autocomplete="off"></label>' +
             '<label style="width:130px">Valor (R$)<input class="lc-valor" inputmode="decimal"></label><label style="width:160px">Vencimento<input class="lc-venc" type="date"></label><label class="marca-linha" style="min-width:150px"><input type="checkbox" class="lc-fixa"> Conta fixa (todo mês)</label></div>' +
-            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ parece já lançada (mesma conta, valor e vencimento): deixei desmarcada</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") + "</div>";
+            '<div class="peq mudo" style="margin-top:4px">📄 ' + esc(x.arquivo) + (x.de ? " · lido de: " + esc(x.de) : "") + "</div>" + (x.dup ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ parece já lançada (mesma conta, valor e vencimento): deixei desmarcada</div>' : "") + (x.notas.length ? '<div class="peq" style="color:var(--atencao,#b7791f)">⚠ ' + x.notas.map(esc).join(" · ") + "</div>" : "") +
+            (x.mercado && x.mercado.length ? '<details class="cartao" style="margin-top:6px" open><summary><b>🛒 ' + x.mercado.length + " compra(s) de supermercado nesta fatura — " + din(soma(x.mercado, "valor")) + '</b> <span class="peq mudo">(só informativo)</span></summary><div class="peq mudo">Guardo só na lista 🛒 Supermercado. O valor da fatura acima <b>não muda</b>. Desmarque o que não for supermercado.</div>' + x.mercado.map(function (m, k) { return '<label class="marca-linha peq" style="display:block"><input type="checkbox" class="lc-mer" data-k="' + k + '" checked> ' + esc(dataBr(m.data)) + " — " + esc(m.loja) + " — <b>" + din(m.valor) + "</b></label>"; }).join("") + "</details>" : "") + "</div>";
         }).join("") + '<div class="acoes"><button class="prim" id="lc-ok">✔ Lançar as contas marcadas</button><button id="lc-x">Cancelar</button></div>';
         $$(".lc", j.el).forEach(function (el) { var x = itens[Number(el.dataset.i)]; $(".lc-nome", el).value = x.nome; $(".lc-pes", el).value = x.pessoa; $(".lc-cat", el).value = x.categoria; $(".lc-valor", el).value = x.valor ? f2(x.valor) : ""; $(".lc-venc", el).value = x.venc; });
         $("#lc-x", j.el).onclick = function () { j.fechar(); };
         $("#lc-ok", j.el).onclick = function () {
-          var feitas = [], falta = 0;
+          var feitas = [], falta = 0, mer = [];
           $$(".lc", j.el).forEach(function (el) {
             if (!$(".lc-on", el).checked) return;
             var nome = $(".lc-nome", el).value.trim(), venc = $(".lc-venc", el).value, valor = num($(".lc-valor", el).value), pes = $(".lc-pes", el).value;
             if (!nome || !venc || !(valor > 0) || !pes) { falta++; return; }
+            var cartaoNome = nome; $$(".lc-mer", el).forEach(function (cb) { if (cb.checked) mer.push(Object.assign({}, itens[Number(el.dataset.i)].mercado[Number(cb.dataset.k)], { cartao: cartaoNome.slice(0, 40) })); });
             feitas.push({ base: { nome: nome, categoria: $(".lc-cat", el).value, pessoa: pes, valor: valor, avisar_dias: 3, obs: null }, venc: venc, rep: $(".lc-fixa", el).checked ? "mensal" : "unica" });
           });
           if (falta) { A.avisar(falta + " conta(s) marcada(s) sem nome, valor, vencimento ou pessoa. Complete ou desmarque.", "erro"); return; }
           if (!feitas.length) { A.avisar("Marque pelo menos uma conta.", "erro"); return; }
-          feitas.reduce(function (pr, o) { return pr.then(function () { return gravarNovas(o.base, o.venc, o.rep, 0); }); }, Promise.resolve()).then(function () {
+          feitas.reduce(function (pr, o) { return pr.then(function () { return gravarNovas(o.base, o.venc, o.rep, 0); }); }, Promise.resolve()).then(function () { return mer.length ? gravarMercado(mer) : 0; }).then(function () {
             // ensina o app: o nome do titular que apareceu fica como regra? (só se ainda não há nenhuma regra para a pessoa)
-            j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)", "ok");
+            j.fechar(); mes = feitas.map(function (o) { return o.venc; }).sort()[0].slice(0, 7); ver(c, P); A.avisar(feitas.length + " conta(s) lançada(s)" + (mer.length ? " e " + mer.length + " compra(s) de supermercado guardadas (só informativo)" : ""), "ok");
           }).catch(erro);
         };
       }).catch(function (e) { $("#lc-st", j.el).innerHTML = '<span style="color:var(--perigo,#c0392b)">' + esc(A.msgErro ? A.msgErro(e) : e.message) + "</span>"; });
@@ -400,13 +462,14 @@
       '<div class="linha" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="width:170px">Mês<input type="month" id="cc-mes" value="' + esc(mes) + '"></label><label style="width:190px">Tipo de conta<select id="cc-cat"><option value="">Todas</option>' + catsTodas().map(function (k) { return '<option' + (k === catFiltro ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="cartao"><b>' + esc(mesBr(mes)) + '</b><div class="linha" style="gap:14px;flex-wrap:wrap;margin-top:6px">' + kpi("Total do mês", din(total)) + kpi("Já pago", din(pago), "#1b7f3b") + kpi("A pagar", din(aPagar), aPagar > 0 ? "#b7791f" : "") + kpi("Atrasadas (todas)", din(atrasT), atrasT > 0 ? "#c0392b" : "") + "</div>" +
       (Object.keys(porCat).length > 1 ? '<div class="peq mudo" style="margin-top:6px">' + Object.keys(porCat).map(function (k) { return esc(k) + ": <b>" + din(porCat[k]) + "</b>"; }).join(" · ") + "</div>" : "") + "</div>" +
-      htmlCalendario(L) + tabelaPessoas() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
+      htmlCalendario(L) + tabelaPessoas() + htmlMercado() + htmlParcelados() + '<datalist id="cc-cats">' + catsTodas().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("") + "</datalist>" +
       (L.length ? L.map(cartao).join("") : '<div class="cartao vazio">' + (contas.length ? "Nada com esse filtro." : "Nenhuma conta neste mês. Toque em + Lançar conta.") + "</div>") +
       '<details class="cartao" id="cc-bal"><summary><b>📊 Balanço por mês</b> <span class="peq mudo">· tudo que será pago, o que já foi pago e o total por pessoa</span></summary><div id="cc-bal-corpo"></div></details>' +
       (modelos.filter(function (m) { return m.pessoa !== "casa"; }).length ? '<details class="cartao"><summary><b>🔁 Contas fixas (' + modelos.filter(function (m) { return m.ativo && m.pessoa !== "casa"; }).length + ' ativas)</b></summary>' + modelos.filter(function (m) { return m.pessoa !== "casa"; }).map(function (m) {
         return '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><div style="flex:1;min-width:200px"><b>' + esc(m.nome) + "</b> " + (m.ativo ? "" : '<span class="peq mudo">(parada)</span>') + '<br><span class="peq mudo">' + (m.recorrencia === "anual" ? "todo ano, dia " + m.dia + "/" + m.mes : "todo mês, dia " + m.dia) + " · " + din(m.valor) + " · avisa " + m.avisar_dias + " dia(s) antes</span></div>" +
           '<button class="peq" data-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
       }).join("") + "</details>" : "");
+    mercadoEventos(c);
     $("#cc-nova", c).onclick = function () { lancar(null, c); };
     $("#cc-ler", c).onclick = function () { lerContas(c); };
     if ($("#cc-res-cp", c)) {
@@ -505,5 +568,5 @@
     if (location.hash === "#casa" && cAtual && document.body.contains(cAtual)) lerContas(cAtual, fs);
     else { pend = fs; location.hash = "#casa"; }
   }
-  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta };
+  window.AGE_CASA = { _resumoMes: resumoMes, reconhece: reconhece, lerArquivos: lerArquivos, ver: ver, _lerConta: lerConta, _acharMercado: acharMercado };
 })();
