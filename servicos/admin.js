@@ -976,7 +976,7 @@
           seloFeriado(o) +
           (o.telefone || o.email ? '<div class="peq mudo">' + (o.telefone ? "📞 " + esc(o.telefone) + " " : "") + (o.email ? "✉ " + esc(o.email) : "") + "</div>" : "") +
           partes.map(function (s) {
-            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) +
+            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) +
               (s.status === "aguardando" ? '<button class="peq bom" data-aprovar="' + s.id + '" title="O cliente aprovou o orçamento">✅ Aprovado → executar</button>' : "") +
               (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe</span>' : "") +
               '<span class="peq">' + (s.funcionario_id ? "👷 " + esc(nomeFunc(s.funcionario_id)) : '<span class="selo critico">sem funcionário</span>') + "</span>" +
@@ -1321,6 +1321,7 @@
   // 🚨 URGENTE: marca na 1ª linha da descrição do serviço (sem SQL novo). O dono marca/tira na caixa de chamados ou na janela do serviço.
   var RE_URG = /🚨 URGENTE/;
   function ehUrgente(s) { return !!(s && s.status !== "concluido" && s.status !== "cancelado" && RE_URG.test(String(s.descricao || "").split("\n")[0])); }
+  function seloNum(s) { return s && s.numero_ident !== undefined && s.numero_ident !== null ? '<span class="selo" title="Número de identificação (serviço fora do BH)">Nº ' + ("0000" + s.numero_ident).slice(-4) + "</span>" : ""; }
   function seloUrgente(s) { return ehUrgente(s) ? '<span class="selo critico">🚨 URGENTE</span>' : ""; }
   function comUrgencia(linha1, on) {
     var l = String(linha1 || "").replace(/(?: · )?🚨 URGENTE/g, "").trim();
@@ -2122,7 +2123,7 @@
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
-      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloUrgente(s) + seloVolta(s) +
+      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + seloVolta(s) +
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
       "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
