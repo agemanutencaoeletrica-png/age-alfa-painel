@@ -943,13 +943,28 @@
       '<option value="concluido">Concluídos</option><option value="cancelado">Cancelados</option><option value="equipe">Criados pela equipe</option><option value="todos">Todos</option></select>' +
       '<select id="fs-func" aria-label="Funcionário"><option value="">Todos os funcionários</option><option value="-">Sem funcionário</option>' +
       S.func.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
+      '<select id="fs-coord" aria-label="Coordenador do BH"><option value="">Coordenador (orçamentos feitos)</option></select>' +
       '<select id="fs-ordem" aria-label="Ordem"><option value="recentes">📅 Mais recentes primeiro</option><option value="antigos">📅 Mais antigos primeiro</option><option value="loja">🏪 Por nº da loja</option></select>' +
       '<input id="fs-busca" type="search" placeholder="Buscar cliente, endereço ou nº do chamado"></div>' +
       (S.pref.length ? '<p class="mudo peq" style="margin:-4px 0 10px">Aqui ficam os clientes particulares e as lojas. As OS da prefeitura ficam na aba <a href="#prefeitura">🏛️ Prefeitura</a>.</p>' : "") +
       '<div id="lista-serv"></div>';
     c.innerHTML = h;
     $("#fs-cat").value = F.cat; $("#fs-st").value = F.st; $("#fs-func").value = F.func; $("#fs-busca").value = F.busca; $("#fs-ordem").value = F.ordem || "recentes";
-    ["#fs-cat", "#fs-st", "#fs-func", "#fs-ordem"].forEach(function (s) { $(s).onchange = function () { lerFiltro(); listar(); }; });
+    (function () {   // coordenadores lidos nos chamados (com a quantidade de chamados de cada um)
+      var cont = {}, nomes = {}, sem = 0;
+      S.obras.forEach(function (o) { if (!o.chamado || ehPrefObra(o) || !S.serv.some(function (x) { return x.obra_id === o.id && x.status === "aguardando"; })) return; var cd = coordenadorObra(o); if (!cd) { sem++; return; } cont[cd.chave] = (cont[cd.chave] || 0) + 1; nomes[cd.chave] = nomes[cd.chave] || cd.nome; });
+      $("#fs-coord").innerHTML = '<option value="">Coordenador (orçamentos feitos)</option>' + Object.keys(cont).sort().map(function (k) { return '<option value="' + esc(k) + '">👤 ' + esc(nomes[k]) + " (" + cont[k] + ")</option>"; }).join("") +
+        (sem ? '<option value="-">Orçados sem coordenador lido (' + sem + ")</option>" : "");
+      $("#fs-coord").value = F.coord || "";
+      if ($("#fs-coord").value !== (F.coord || "")) F.coord = "";
+    })();
+    ["#fs-cat", "#fs-st", "#fs-func", "#fs-ordem", "#fs-coord"].forEach(function (s) {
+      $(s).onchange = function () {
+        // escolher um coordenador mostra os chamados em que a AGE já fez o orçamento (muda a situação se estava em "abertos")
+        if (s === "#fs-coord" && $("#fs-coord").value && $("#fs-st").value === "ativos") $("#fs-st").value = "aguardando";
+        lerFiltro(); listar();
+      };
+    });
     $("#fs-busca").oninput = function () { lerFiltro(); listar(); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
     $("#b-chamado").onclick = function () { importarChamado(); };
@@ -957,7 +972,7 @@
     $("#b-entrada").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-feriados").onclick = function () { if (window.AGE_FER) window.AGE_FER.ver(P); };
     if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso"), P, function () { if ($("#lista-serv")) listar(); });
-    function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
+    function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.coord = $("#fs-coord").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
 
     function passa(s) {
       if (F.cat && s.categoria !== F.cat) return false;
@@ -972,6 +987,7 @@
     function listar() {
       var obras = S.obras.filter(function (o) {
         if (ehPrefObra(o)) return false;
+        if (F.coord) { var cdo = coordenadorObra(o); if (F.coord === "-" ? (cdo || !o.chamado) : (!cdo || cdo.chave !== F.coord)) return false; }
         if (F.busca && ((o.cliente || "") + " " + (o.endereco || "") + " " + (o.telefone || "") + " " + (o.chamado || "")).toLowerCase().indexOf(F.busca) < 0) return false;
         var partes = S.serv.filter(function (s) { return s.obra_id === o.id; });
         if (!partes.length) return F.st === "todos" && !F.cat && !F.func;
@@ -1003,7 +1019,7 @@
       }).join("");
       function cartaoObra(o) {
         var partes = S.serv.filter(function (s) { return s.obra_id === o.id && passa(s); });
-        return '<div class="cartao"><div class="linha"><h3>' + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) +
+        return '<div class="cartao"><div class="linha"><h3>' + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + (coordenadorObra(o) ? '<span class="selo" title="Coordenador do BH">👤 ' + esc(coordenadorObra(o).nome) + "</span>" : "") +
           '<span class="dir"><button class="peq" data-parte="' + o.id + '">+ Parte</button> <button class="peq" data-orc-obra="' + o.id + '">💲 Orçamento</button> ' +
           '<button class="peq" data-obra="' + o.id + '">Editar</button></span></div>' +
           (o.endereco ? '<div class="peq"><a href="' + A.linkEndereco(o.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(o.endereco) + "</a></div>" : "") +
@@ -1050,6 +1066,16 @@
     var t = new Date(o.criado_em || 0).getTime();
     S.serv.forEach(function (x) { if (x.obra_id === o.id) t = Math.max(t, new Date(x.criado_em || 0).getTime()); });
     return t;
+  }
+  // coordenador do BH que cuida do chamado: vem da tela Detalhes do portal e fica na descrição ("· Coordenador: Ramon ·")
+  function coordenadorObra(o) {
+    if (!o) return null;
+    var textos = [o.observacoes].concat(S.serv.filter(function (x) { return x.obra_id === o.id; }).map(function (x) { return x.descricao; }));
+    for (var i = 0; i < textos.length; i++) {
+      var m = String(textos[i] || "").match(/Coordenador:\s*([^·\n]+)/i);
+      if (m && m[1].trim()) { var nome = m[1].trim().replace(/\s+/g, " "); return { nome: nome, chave: semAcento(nome).toLowerCase() }; }
+    }
+    return null;
   }
   function seloChamado(o) {
     if (!o || !o.chamado) return "";
