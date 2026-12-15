@@ -339,11 +339,29 @@
       '<label style="flex:1;min-width:150px">Dia<input class="a-data" type="date" value="' + esc(e.data) + '"></label>' +
       '<label style="width:120px">Início<input class="a-ini" type="time" value="' + esc(String(e.hora_ini || "").slice(0, 5)) + '"></label><label style="width:120px">Fim<input class="a-fim" type="time" value="' + esc(String(e.hora_fim || "").slice(0, 5)) + '"></label></div>' +
       '<label>🔔 Avisar no Telegram<select class="a-av">' + AVISOS.map(function (x) { return '<option value="' + x[0] + '"' + (String(e.avisar_min === null || e.avisar_min === undefined ? "" : e.avisar_min) === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select><span class="peq mudo">Sem horário, o aviso vale para as 8h do dia. Os avisos chegam em até 30 minutos do horário combinado.</span></label>' +
-      '<label>Onde<input class="a-onde" maxlength="200" value="' + esc(e.onde || "") + '" placeholder="Endereço ou local"></label>' +
+      '<label>Onde<input class="a-onde" maxlength="200" value="' + esc(e.onde || "") + '" placeholder="Endereço ou local (se o cliente já está cadastrado, o app completa)"></label><div class="a-onde-dica peq" style="margin:-4px 0 6px"></div>' +
       '<label>Responsável (opcional)<select class="a-func"><option value="">—</option>' + ((P.S.func) || []).filter(function (f) { return f.ativo !== false; }).map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === e.funcionario_id ? " selected" : "") + ">" + esc(f.nome) + "</option>"; }).join("") + "</select></label>" +
       '<label>Observação<textarea class="a-obs" rows="3" maxlength="2000">' + esc(e.obs || "") + '</textarea></label></div>' +
       '<div class="acoes"><button class="prim" id="a-ok">💾 Salvar</button><button class="prim" id="a-env" title="Salva e manda para o app do responsável escolhido">📲 Salvar e enviar ao app</button><button id="a-mod-salvar" title="Guarda este compromisso (sem o dia) como modelo para usar de novo">⭐ Salvar como modelo</button>' + (novo ? "" : '<button class="perigo" id="a-del">Apagar</button>') + '<button id="a-x">Cancelar</button></div>', { titulo: novo ? "📅 Novo compromisso" : "📅 Editar compromisso" });
     $("#a-x", j.el).onclick = function () { j.fechar(); };
+    // 📍 completa o "Onde" com o endereço do cliente/loja citado em "O quê" (só preenche se estiver vazio ou se foi o próprio app que preencheu antes)
+    (function () {
+      var tit = $(".a-tit", j.el), onde = $(".a-onde", j.el), dica = $(".a-onde-dica", j.el), tmr = null;
+      if (!P || !P.acharEndereco) return;
+      function usar(c, auto) { onde.value = c.end; onde.dataset.auto = auto ? "1" : ""; dica.innerHTML = '<span class="mudo">📍 Endereço de <b>' + esc(c.nome) + "</b> (já cadastrado). Pode corrigir.</span>"; }
+      function checar() {
+        var ach = P.acharEndereco(tit.value);
+        if (!ach.length) { if (onde.dataset.auto === "1") { onde.value = ""; onde.dataset.auto = ""; } dica.innerHTML = ""; return; }
+        var livre = !onde.value.trim() || onde.dataset.auto === "1";
+        if (!livre) { dica.innerHTML = ""; return; }
+        if (ach.length === 1) { usar(ach[0], true); return; }
+        dica.innerHTML = '<span class="mudo">📍 Mais de um endereço combina. Escolha:</span> ' + ach.map(function (c, i) { return '<button type="button" class="peq" data-end="' + i + '">' + esc(c.nome) + "</button>"; }).join(" ");
+        $$("[data-end]", dica).forEach(function (b) { b.onclick = function () { usar(ach[Number(b.dataset.end)], false); }; });
+      }
+      tit.addEventListener("input", function () { clearTimeout(tmr); tmr = setTimeout(checar, 350); });
+      onde.addEventListener("input", function () { onde.dataset.auto = ""; dica.innerHTML = ""; });   // você mexeu no endereço: o app não mexe mais
+      if (!e.onde) checar();
+    })();
     $("#a-tipos", j.el).onclick = function () {
       editarTipos(function () {
         var atual = $(".a-tipo", j.el).value;
