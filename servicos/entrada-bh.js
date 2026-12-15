@@ -27,6 +27,8 @@
   function porTextoGeral(t) {
     // nota fiscal de serviço que a AGE emitiu (NFS-e com o CNPJ dela) → 🧾 Faturamento
     if (window.AGE_FAT && window.AGE_FAT.reconheceNota && window.AGE_FAT.reconheceNota(t)) return "nota";
+    // comprovante de dinheiro que a AGE recebeu ("Recebido de …") → 💰 Recebi um depósito, que acha a nota e dá baixa
+    if (window.AGE_FAT && window.AGE_FAT.reconheceRecebimento && window.AGE_FAT.reconheceRecebimento(t)) return "recebimento";
     var d = porTexto(t), I = window.AGE_IMP;
     // boleto que a AGE emitiu (o CNPJ dela aparece) é 🏦 Boletos; boleto de outra empresa (conta a pagar) é 🏠 Contas de casa
     if (d === "boletos") { var cn = String((A.CFG.EMPRESA || {}).documento || "").replace(/\D/g, ""); if (cn && t.replace(/\D/g, "").indexOf(cn) < 0 && window.AGE_CASA && window.AGE_CASA.reconhece && window.AGE_CASA.reconhece(t)) return "contas"; }
@@ -101,6 +103,7 @@
   var ROT = { coleta: ["📦", "Material liberado para coleta", "aviso no chamado, na tela Hoje e no app do funcionário"], chamados: ["📋", "Chamados do BH", "Serviços BH → caixa de chamados"], avisos: ["📬", "Avisos do BH", "pagamentos e pedidos de nota"], boletos: ["🏦", "Boletos", "guardar e avisar do vencimento"],
     acordo: ["🤝", "Acordo de dívida", "Contas de casa (da firma: Impostos e dívidas)"], impostos: ["🧾", "Guia de imposto", "Impostos e dívidas"], contas: ["🏠", "Conta / fatura / boleto", "Contas de casa"],
     nota: ["🧾", "Nota fiscal de serviço (emitida pela AGE)", "Faturamento: lançar a nota e o recebimento"],
+    recebimento: ["💰", "Comprovante de dinheiro recebido (Pix/TED)", "Faturamento: dar baixa na nota do cliente"],
         firma: ["🏢", "Documento da firma ou do titular", "Dados da empresa (CNPJ, banco, CNH, certidão)"], pagamento: ["💰", "Comprovante de Pix", "Pagamentos"], baixa: ["✅", "Comprovante de pagamento de conta (casa)", "Contas de casa: dar baixa na conta"],
     feriados: ["📅", "Feriados e horários", "aviso para você e a equipe"], lojas: ["🏪", "Lojas", "dados atualizados das lojas"], "": ["❓", "Não reconheci", ""] };
 
@@ -161,6 +164,7 @@
         else if (k === "impostos") window.AGE_IMP.abrirGuias(P, g.map(arq));
         else if (k === "contas") window.AGE_CASA.lerArquivos(P, g.map(arq));
         else if (k === "nota") window.AGE_FAT.lerArquivos(P, g.map(arq), function () { if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
+        else if (k === "recebimento") { if (location.hash !== "#faturamento") location.hash = "#faturamento"; window.AGE_FAT.baixaPelasEntradas(P, g.map(arq), function () {}); }
         else if (k === "firma") window.AGE_LERDOC.janelaDados(g.map(arq), P);
         else if (k === "baixa") { if (location.hash !== "#casa") location.hash = "#casa"; window.AGE_CASA.baixas(P, g.map(arq)); }
         else if (k === "pagamento") { location.hash = "#pagamentos"; window.AGE_PAG.receber({ arquivos: g.map(arq) }, P); }

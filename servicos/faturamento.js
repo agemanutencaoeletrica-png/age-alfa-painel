@@ -1532,7 +1532,17 @@
       var nf = /DANFSe|documento\s+auxiliar\s+da\s+nfs-?e|<\s*(?:\w+:)?(?:CompNfse|Nfse|InfNfse)\b/i.test(t) || (/nota\s+fiscal\s+(eletr[oô]nica\s+)?de\s+servi[cç]os?/i.test(t) && /prestador/i.test(t));
       return !!(nf && meu.length >= 11 && t.replace(/\D/g, "").indexOf(meu) >= 0);
     },
+    // 📥 Ler arquivo: comprovante de Pix/TED/SISPAG de dinheiro que a AGE RECEBEU ("Recebido de …", quem pagou não é a AGE) → 💰 Recebi um depósito (acha a nota e dá baixa)
+    reconheceRecebimento: function (t) {
+      t = String(t || ""); var meu = dig((A.CFG.EMPRESA || {}).documento);
+      var pix = /E\d{8}[0-9A-Za-z]{23}/.test(t.replace(/\s/g, ""));
+      if (!(/recebido\s+de|pix\s+recebido|voc[eê]\s+recebeu|cr[eé]dito\s+recebido/i.test(t) && (pix || /ag[eê]ncia|institui[cç][aã]o|autentica/i.test(t)) && /comprovante|pix|transfer[eê]ncia|\bTED\b|sispag|dep[oó]sito/i.test(t))) return false;
+      if (/pago\s+para|enviado\s+para|pagamento\s+realizado/i.test(t) && !/recebido\s+de/i.test(t)) return false;
+      var pg = pagadorDe(t);   // se quem pagou é a própria AGE, não é recebimento
+      if (meu.length >= 11 && pg.doc && pg.doc.indexOf(meu) >= 0) return false;
+      return true;
+    },
     lerArquivos: function (ctx, fs, depois) { P = ctx; depois = depois || function () {}; if (fs.length > 1) lote(fs, depois); else receber(fs[0], depois); },
-    baixaPelasEntradas: function (ctx, f, depois) { P = ctx; loteDepositos([f], depois); },
+    baixaPelasEntradas: function (ctx, f, depois) { P = ctx; loteDepositos(Array.isArray(f) ? f : [f], depois); },
     datalist: function (ctx, id) { P = ctx; return datalist(id); }, aReceber: function (S) { return (S.receitas || []).filter(function (n) { return !n.recebido; }); } };
 })();
