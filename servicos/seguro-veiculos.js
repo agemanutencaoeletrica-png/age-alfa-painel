@@ -62,6 +62,7 @@
       if (vl) r.mensalidade = vl[1];
       var pl = t.match(/Placa\s*:\s*[A-Z0-9\-]{7,8}[^\n]*\n((?:[ \t]+\S[^\n]*\n){1,8})/);
       if (pl) r.coberturas = pl[1].split("\n").map(function (x) { return x.trim(); }).filter(Boolean).join("; ");
+      if (!r.coberturas) r.coberturas = t.split("\n").map(function (x) { return x.trim(); }).filter(function (x) { return /^(PROTE[ÇC][ÃA]O|ASSIST[ÊE]NCIA|ASSITENCIA|TAXA ADMINISTRATIVA|RATEIO|VIDROS|COLIS[ÃA]O|ROUBO|FURTO)/i.test(x) && x.length < 120; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join("; ");
       var cota = flat.match(/COTA\s*([\d,]+)\s*\(([^)]{5,60})\)/i);
       r.tipo_cob = "Proteção veicular (associação)" + (cota ? " — cota de participação " + cota[1] + " (" + cota[2].replace(/\s+/g, " ") + ")" : "");
       r.obs = ["Boleto" + (ref ? " — " + ref[1].trim() : ""), ndoc ? "documento " + ndoc[1] : "", ven ? "venc. " + ven[1] : "", vl ? "R$ " + vl[1] : ""].filter(Boolean).join(" · ");
