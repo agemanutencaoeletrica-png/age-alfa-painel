@@ -303,6 +303,7 @@
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
+    h += htmlPendencias();
     h += htmlDestino();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';
     if (D.cnh_vencida) h += '<div class="aviso erro">🚗 Sua CNH está vencida: o veículo da empresa fica bloqueado até a renovação. Avise o responsável.</div>';
@@ -352,6 +353,12 @@
       bt.onclick = function () { var e = (D.agenda || []).filter(function (x) { return x.id === bt.dataset.agIniciar; })[0]; if (e) iniciarAgenda(e); };
     });
     if ($("#b-km")) $("#b-km").onclick = function () { fluxoKm(); };
+    $$("[data-pend]").forEach(function (b) {
+      b.onclick = function () {
+        var x = pendenciasFechamento()[+b.dataset.pend]; if (!x) return;
+        if (x.a === "saida") fluxoPonto("saida", x.id); else if (x.a === "rel") fluxoRelatorio(x.id); else if (x.a === "concl") fluxoRelatorio(x.id, null, true); else if (x.a === "fim") fluxoKm({ tipo: "fim" });
+      };
+    });
     $$("[data-dest-cheguei]").forEach(function (b) { b.onclick = function () { fluxoPonto("chegada", b.dataset.destCheguei); }; });
     $$("[data-dest-fim]").forEach(function (b) { b.onclick = function () { fluxoKm({ tipo: "fim" }); }; });
     $$("[data-dest-limpar]").forEach(function (b) { b.onclick = function () { guardarDestino(null); desenhar(); }; });
@@ -594,6 +601,29 @@
     return '<a class="botao prim peq" target="_blank" rel="noopener" href="' + esc(G ? G.linkNavegar(o) : A.linkEndereco(end)) + '">🧭 Ir agora (Maps)</a>' + (G ? '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(o)) + '">Waze</a>' : "");
   }
   function numChamado(s) { var m = String(s.descricao || "").match(/chamado\s*n[º°o]?\s*(\d+)/i); return m ? m[1] : ""; }
+  // ---------- 📋 pendências de fechamento (relatório, conclusão, saída esquecida, Fim do veículo) — avisos dentro do app ----------
+  function lerRel() { try { var d = JSON.parse(localStorage.getItem("age_rel_hoje") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d : { dia: A.isoLocal(new Date()), ids: {} }; } catch (e) { return { dia: A.isoLocal(new Date()), ids: {} }; } }
+  function guardarRel(sid, o) { try { var d = lerRel(); d.ids[sid] = Object.assign({ em: Date.now() }, o); localStorage.setItem("age_rel_hoje", JSON.stringify(d)); } catch (e) { /* sem armazenamento */ } }
+  function pendenciasFechamento() {
+    var l = [], rel = lerRel().ids, vistos = {};
+    D.servicos.forEach(function (s) {
+      var k = chaveLoja(s); if (vistos[k]) return; vistos[k] = 1;
+      var cheg = chegadaNaLoja(s), sai = saidaDaLoja(s), r = rel[s.id];
+      if (cheg && Date.now() - new Date(cheg.criado_em).getTime() > 4 * 3600e3) l.push({ t: "🏁 Esqueceu a saída de <b>" + esc(s.cliente) + "</b>? A chegada foi às " + A.hora(cheg.criado_em) + ".", b: "Registrar saída", a: "saida", id: s.id });
+      if ((sai || r) && !r) l.push({ t: "📝 Falta o <b>relatório</b> de <b>" + esc(s.cliente) + "</b> (você já saiu de lá).", b: "Enviar relatório", a: "rel", id: s.id });
+      else if (r && !r.concl && !r.orc && !r.volta) l.push({ t: "⚠️ <b>" + esc(s.cliente) + "</b>: relatório enviado, mas o serviço <b>continua em andamento</b>. Conclua, ou informe que precisa voltar.", b: "✅ Concluir", a: "concl", id: s.id });
+    });
+    var u = ultimoKmHoje(null), temIni = (D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; }), temFim = (D.km_hoje || []).some(function (k) { return k.tipo === "fim"; });
+    var dentro = D.servicos.some(function (s) { return chegadaNaLoja(s); }), teveSaida = (D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; });
+    if ((D.veiculos || []).length && temIni && !temFim && teveSaida && !dentro && !(u && u.tipo === "fim")) l.push({ t: "🅿️ O carro está em uso: ao terminar, registre o <b>Fim do veículo</b> (KM e combustível).", b: "Registrar Fim", a: "fim" });
+    return l;
+  }
+  function htmlPendencias() {
+    var l = pendenciasFechamento(); if (!l.length) return "";
+    return '<div class="aviso" style="border-left-color:var(--atencao,#d97706)"><b>📋 Pendências para fechar</b>' + l.map(function (x, i) {
+      return '<div style="margin-top:6px">' + x.t + '<div class="acoes" style="margin-top:4px"><button class="peq prim" data-pend="' + i + '">' + esc(x.b) + "</button></div></div>";
+    }).join("") + "</div>";
+  }
   function htmlDestino() {
     var d = lerDestino(); if (!d) return "";
     if (d.tipo === "base") {
@@ -1197,6 +1227,7 @@
         j.fechar();
         A.avisar("Relatório enviado. Obrigado!", "ok");
         var sidEnv = $("#fr-serv", el).value;
+        guardarRel(sidEnv, { concl: !!concl, orc: !!orc, volta: !!volta });
         carregar().then(function () {
           // enviou sem concluir e sem "preciso voltar" / "só orçamento": o serviço continua na lista — avisa em destaque
           if (concl || orc || volta || !servicoPorId(sidEnv)) return;
