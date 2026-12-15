@@ -67,7 +67,7 @@
     var n0 = pre.item || null, d = Object.assign({ data: A.isoLocal(new Date()).slice(0, 10) }, pre.lido || {}, n0 || {});
     var veics = P.S.veic || [];
     var j = A.janela(
-      '<p class="mudo peq" style="margin-top:0">Abastecimento pago pela firma que <b>não</b> foi lançado pelo motorista no app. Informe <b>dois dos três</b> (valor por litro, litros, total): o terceiro o app calcula. <b>Confira antes de salvar.</b></p>' +
+      '<p class="mudo peq" style="margin-top:0">Abastecimento de carro da <b>firma</b> que <b>não</b> foi lançado pelo motorista no app. Informe <b>dois dos três</b> (valor por litro, litros, total): o terceiro o app calcula. <b>Confira antes de salvar.</b></p>' +
       '<div class="acoes"><label class="botao" style="cursor:pointer">📷 Ler comprovante (foto ou PDF)<input type="file" id="cb-arq" accept="image/*,.pdf,.docx,application/pdf" class="oculto"></label></div><div id="cb-msg" class="peq mudo"></div>' +
       '<label for="cb-veic">Carro</label><select id="cb-veic"><option value="">Outro / sem carro cadastrado</option>' + veics.map(function (v) { return '<option value="' + v.id + '"' + (v.id === d.veiculo_id ? " selected" : "") + ">" + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
       '<div class="duas"><div><label for="cb-data">Data *</label><input type="date" id="cb-data" value="' + esc(d.data || "") + '"></div><div><label for="cb-posto">Posto / fornecedor</label><input id="cb-posto" maxlength="120" value="' + esc(d.posto || "") + '"></div></div>' +
@@ -78,7 +78,7 @@
       '<label for="cb-km">KM do carro (opcional)</label><input id="cb-km" inputmode="numeric" value="' + esc(d.km || "") + '">' +
       '<label for="cb-obs">Observação</label><input id="cb-obs" maxlength="300" value="' + esc(d.obs || "") + '">' +
       (d.comp_id ? '<p class="peq mudo">ID da transação: ' + esc(d.comp_id) + "</p>" : "") +
-      '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: n0 ? "✏️ Abastecimento" : "⛽ Lançar abastecimento" });
+      '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: n0 ? "✏️ Abastecimento da firma" : "⛽ Lançar abastecimento da firma" });
     var el = j.el, compId = d.comp_id || null;
     function vals() {
       var p = A.lerNumero($("#cb-preco", el).value), l = A.lerNumero($("#cb-litros", el).value), t = A.lerNumero($("#cb-total", el).value);
@@ -157,8 +157,8 @@
         '<div class="peq">' + esc(placa(x.veic)) + (x.func ? " · " + esc(nomeF(x.func)) : "") + (x.litros ? " · " + num(x.litros, 2) + " L" : "") + (x.preco ? " × R$ " + num(x.preco, 3) + "/L" : "") + (x.posto ? " · " + esc(x.posto) : "") + (x.obs ? " · " + esc(x.obs) : "") + "</div>" +
         (x.origem === "manual" ? '<div class="acoes" style="margin-top:6px"><button class="peq" data-cb-ed="' + x.id + '">✏️ Editar</button><button class="peq" data-cb-ap="' + x.id + '">🗑 Apagar</button></div>' : "") + "</div>";
     };
-    c.innerHTML = '<div class="cartao"><h3 style="margin-top:0">⛽ Controle de combustível</h3>' +
-      '<p class="mudo peq" style="margin-top:0">Quanto a firma está gastando. Entram os abastecimentos que o <b>motorista lança no app</b> (ao registrar o KM) e os que você lança aqui. Lance cada abastecimento por <b>um</b> dos caminhos.</p>' +
+    c.innerHTML = '<div class="cartao"><h3 style="margin-top:0">⛽ Combustível firma</h3>' +
+      '<p class="mudo peq" style="margin-top:0">Controle do combustível da <b>firma (AGE)</b>: quanto está gastando. Não entra nada da casa. Entram os abastecimentos que o <b>motorista lança no app</b> (ao registrar o KM) e os que você lança aqui. Lance cada abastecimento por <b>um</b> dos caminhos.</p>' +
       (erroAuto ? '<div class="aviso erro">Não consegui ler os abastecimentos dos motoristas: ' + esc(erroAuto) + ". Se o <b>abastecimento.sql</b> ainda não foi rodado, só aparecem os lançados aqui.</div>" : "") +
       '<div class="linha" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="peq" id="cb-ant">◀</button><b>' + esc(mesTxt(mes)) + '</b><button class="peq" id="cb-prox">▶</button></div>' +
       '<div class="linha" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="selo atencao">Gasto no mês: ' + din(tot) + '</span><span class="selo">Abastecimentos: ' + lista.length + '</span><span class="selo">Litros: ' + (lit ? num(lit, 1) : "—") + '</span><span class="selo">R$ médio por litro: ' + (litL ? din(gastoL / litL) : "—") + "</span></div>" +
