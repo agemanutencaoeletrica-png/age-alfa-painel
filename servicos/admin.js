@@ -31,7 +31,7 @@
     }).observe(document.body, { childList: true, subtree: true });
   })();
 
-  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos de materiais"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["seguro", "🛡 Seguro dos veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos dos clientes"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Tabela de preço de material"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["lixeira", "🗑 Lixeira"], ["videos", "🎬 Como usar"], ["listacompras", "🛒 Lista de compras"], ["receitas", "🍽 Receitas"], ["lembretes", "⏰ Lembretes"], ["orccasa", "💵 Orçamento do mês"], ["manutcasa", "🔧 Manutenção da casa"], ["metascasa", "🎯 Metas"], ["docscasa", "📁 Documentos da casa"]];
+  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["casa", "🏠 Contas de casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos de materiais"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["seguro", "🛡 Seguro dos veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos dos clientes"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Tabela de preço de material"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["aparelhos", "📱 Aparelhos"], ["testes", "🧪 Testes do app"], ["lixeira", "🗑 Lixeira"], ["videos", "🎬 Como usar"], ["listacompras", "🛒 Lista de compras"], ["receitas", "🍽 Receitas"], ["lembretes", "⏰ Lembretes"], ["orccasa", "💵 Orçamento do mês"], ["manutcasa", "🔧 Manutenção da casa"], ["metascasa", "🎯 Metas"], ["docscasa", "📁 Documentos da casa"]];
   // ✍ corretor de português (acentos, erros comuns, espaços e pontuação): corretor.js. Corrige ao sair dos campos de texto livre
   function corrigirTexto(t) { return window.AGE_CORR.corrigir(t); }
   window.AGE_CORR.automatico("#eo2-obs, #eo2-pag, #eo2-prazo, [id^='ns-'][id$='-desc'], #ns-obs, #eo-obs, #es-desc, #dv-leg, #os-obs, #md-obs, #kc-obs, #kc-obj, #lc-obj, #lc-obs, .pp-tit, .pp-intro, .pp-esc, .pp-cond, .it-desc, #pa-obs, #en-msg", A.avisar);
@@ -388,8 +388,8 @@
   // ---------- entrada ----------
   function iniciar() {
     if (!A.configurado()) { A.telaSemConfig(app); return; }
-    try { sb = A.cliente(); if (window.AGE_LIXO) window.AGE_LIXO.ligar(sb); } catch (e) { app.innerHTML = '<div class="entrada"><div class="aviso erro">' + esc(A.msgErro(e)) + "</div></div>"; return; }
-    sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT") telaLogin(); });
+    try { sb = A.cliente(window.AGE_APAR ? { global: { headers: window.AGE_APAR.cabecalho() } } : undefined); if (window.AGE_LIXO) window.AGE_LIXO.ligar(sb); } catch (e) { app.innerHTML = '<div class="entrada"><div class="aviso erro">' + esc(A.msgErro(e)) + "</div></div>"; return; }
+    sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && !window.__aparelhoBloqueado) telaLogin(); });
     sb.auth.getSession().then(function (r) {
       if (r.data && r.data.session) { if (travaAtiva()) bloquear(verificarAdmin); else verificarAdmin(); }
       else telaLogin();
@@ -597,7 +597,11 @@
 
   function verificarAdmin() {
     app.innerHTML = carregando();
-    return q(sb.rpc("eh_admin")).then(function (ok) {
+    return (window.AGE_APAR ? window.AGE_APAR.vigiar(sb) : Promise.resolve("ok")).then(function (ap) {
+      if (ap === "bloqueado") return null;   // tela de bloqueio já mostrada
+      return q(sb.rpc("eh_admin"));
+    }).then(function (ok) {
+      if (window.__aparelhoBloqueado) return;
       if (!ok) {
         return sb.auth.signOut().then(function () {
           telaLogin("Este e-mail entrou, mas não está autorizado como administrador. Veja o passo 4 do LEIA-ME.md.");
@@ -767,7 +771,7 @@
   }
   // 🔍 lupa do menu: acha uma função pelo nome (sem acento/maiúscula, com apelidos) e guarda as pesquisas e as abas abertas neste aparelho
   var CHAVE_BUSCA = "age_busca_menu";
-  var APELIDOS = { hoje: "inicio resumo pendencias", agenda: "compromissos calendario", servicos: "chamados bh obras", avisosbh: "aviso nota pedido despesa", pagamentos: "pix comprovante pagar", casa: "contas de casa luz agua cemig", comuns: "contas comuns divisao", compras: "notas fornecedor", faturamento: "nota de servico nfse receber", impostos: "das darf divida acordo", equipe: "funcionario motorista cnh bloquear", ponto: "cartao de ponto horas", veiculos: "carro km combustivel batida ocorrencia", seguro: "seguradora apolice sinistro acionar", empresa: "cnpj dados bancarios pix titular", docs: "documentos certidao", listacompras: "supermercado mercado", config: "configuracoes ordem ocultar", relatorios: "relatorio fotos", boletos: "boleto" };
+  var APELIDOS = { hoje: "inicio resumo pendencias", agenda: "compromissos calendario", servicos: "chamados bh obras", avisosbh: "aviso nota pedido despesa", pagamentos: "pix comprovante pagar", casa: "contas de casa luz agua cemig", comuns: "contas comuns divisao", compras: "notas fornecedor", faturamento: "nota de servico nfse receber", impostos: "das darf divida acordo", equipe: "funcionario motorista cnh bloquear", ponto: "cartao de ponto horas", veiculos: "carro km combustivel batida ocorrencia", seguro: "seguradora apolice sinistro acionar", empresa: "cnpj dados bancarios pix titular", docs: "documentos certidao", listacompras: "supermercado mercado", config: "configuracoes ordem ocultar", relatorios: "relatorio fotos", testes: "teste aprovar aprovado reparo checklist verificar", aparelhos: "celular perdido roubado bloquear acesso esposa senha pessoas", boletos: "boleto" };
   function semAcento(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
   function lerBusca() { try { var o = JSON.parse(localStorage.getItem(CHAVE_BUSCA) || "{}"); return { termos: o.termos || [], abas: o.abas || [] }; } catch (e) { return { termos: [], abas: [] }; } }
   function gravarBusca(o) { try { localStorage.setItem(CHAVE_BUSCA, JSON.stringify(o)); } catch (e) { /* sem armazenamento: segue sem guardar */ } }
@@ -852,7 +856,7 @@
     var mudouAba = aba !== ultimaAba; ultimaAba = aba;
     var yAntes = window.pageYOffset || 0;
     if (mudouAba) window.scrollTo(0, 0);
-    (/^x-/.test(aba) ? function (c2) { window.AGE_CONF.verAba(c2, P, aba.slice(2)); } : ({ config: function (c2) { window.AGE_CONF.ver(c2, P); }, hoje: verHoje, agenda: function (c2) { window.AGE_AGENDA.ver(c2, P); }, servicos: verServicos, avisosbh: function (c2) { window.AGE_BH.ver(c2, P); }, executados: verExecutados, arqfotos: function (c2) { window.AGE_ARQFOTOS.ver(c2, P); }, prefeitura: function (c2) { window.AGE_PREF.ver(c2, P); }, cadcaixa: function (c2) { window.AGE_PREF.cadastroCaixa(c2, P); }, rotas: verRotas, lojas: verLojas, ponto: verPonto, pagamentos: function (c2) { window.AGE_PAG.ver(c2, P); }, casa: function (c2) { window.AGE_CASA.ver(c2, P); }, comuns: function (c2) { window.AGE_COMUNS.ver(c2, P); }, compras: function (c2) { window.AGE_COMPRAS.ver(c2, P); }, orclojas: function (c2) { window.AGE_ORCLOJA.ver(c2, P); }, faturamento: function (c2) { window.AGE_FAT.ver(c2, P); }, caixaserv: function (c2) { window.AGE_CXS.ver(c2, P); }, reserva: function (c2) { window.AGE_RESERVA.ver(c2, P); }, ficha: function (c2) { window.AGE_FICHA.ver(c2, P); }, impostos: function (c2) { window.AGE_IMP.ver(c2, P); }, prospeccao: function (c2) { window.AGE_PROSP.ver(c2, P); }, veiculos: verVeiculos, seguro: function (c2) { window.AGE_SEGURO.ver(c2, P); }, relatorios: verRelatorios, clientes: function (c2) { window.AGE_CLI.ver(c2, P); }, orcamentos: verOrcamentos, propostas: function (c2) { window.AGE_PROP.ver(c2, P); }, contratos: function (c2) { window.AGE_CONTR.ver(c2, P); }, parceiros: function (c2) { window.AGE_PARC.ver(c2, P); }, empresa: function (c2) { window.AGE_EMPRESA.ver(c2, P); }, docs: function (c2) { window.AGE_DOCS.ver(c2, P); }, lixeira: function (c2) { window.AGE_LIXO.ver(c2, P); }, videos: function (c2) { window.AGE_VIDEOS.ver(c2, P); }, socios: function (c2) { window.AGE_SOC.ver(c2, P); }, ferramentas: function (c2) { window.AGE_FERR.ver(c2, P); }, precos: function (c2) { window.AGE_PRECOS.ver(c2, P); }, calculadora: function (c2) { window.AGE_CALC.ver(c2, P); }, custos: function (c2) { window.AGE_CUSTOS.ver(c2, P); }, lavajato: function (c2) { window.AGE_LJ.ver(c2, P); }, equipe: verEquipe, listacompras: function (c2) { window.AGE_LISTA.ver(c2, P); }, receitas: function (c2) { window.AGE_RECEITAS.ver(c2, P); }, lembretes: function (c2) { window.AGE_LEMBRETES.ver(c2, P); }, orccasa: function (c2) { window.AGE_CASAX.orcamento(c2, P); }, manutcasa: function (c2) { window.AGE_CASAX.manutencao(c2, P); }, metascasa: function (c2) { window.AGE_CASAX.metas(c2, P); }, docscasa: function (c2) { window.AGE_CASAX.docs(c2, P); } })[aba])(c);
+    (/^x-/.test(aba) ? function (c2) { window.AGE_CONF.verAba(c2, P, aba.slice(2)); } : ({ config: function (c2) { window.AGE_CONF.ver(c2, P); }, hoje: verHoje, agenda: function (c2) { window.AGE_AGENDA.ver(c2, P); }, servicos: verServicos, avisosbh: function (c2) { window.AGE_BH.ver(c2, P); }, executados: verExecutados, arqfotos: function (c2) { window.AGE_ARQFOTOS.ver(c2, P); }, prefeitura: function (c2) { window.AGE_PREF.ver(c2, P); }, cadcaixa: function (c2) { window.AGE_PREF.cadastroCaixa(c2, P); }, rotas: verRotas, lojas: verLojas, ponto: verPonto, pagamentos: function (c2) { window.AGE_PAG.ver(c2, P); }, casa: function (c2) { window.AGE_CASA.ver(c2, P); }, comuns: function (c2) { window.AGE_COMUNS.ver(c2, P); }, compras: function (c2) { window.AGE_COMPRAS.ver(c2, P); }, orclojas: function (c2) { window.AGE_ORCLOJA.ver(c2, P); }, faturamento: function (c2) { window.AGE_FAT.ver(c2, P); }, caixaserv: function (c2) { window.AGE_CXS.ver(c2, P); }, reserva: function (c2) { window.AGE_RESERVA.ver(c2, P); }, ficha: function (c2) { window.AGE_FICHA.ver(c2, P); }, impostos: function (c2) { window.AGE_IMP.ver(c2, P); }, prospeccao: function (c2) { window.AGE_PROSP.ver(c2, P); }, veiculos: verVeiculos, seguro: function (c2) { window.AGE_SEGURO.ver(c2, P); }, relatorios: verRelatorios, clientes: function (c2) { window.AGE_CLI.ver(c2, P); }, orcamentos: verOrcamentos, propostas: function (c2) { window.AGE_PROP.ver(c2, P); }, contratos: function (c2) { window.AGE_CONTR.ver(c2, P); }, parceiros: function (c2) { window.AGE_PARC.ver(c2, P); }, empresa: function (c2) { window.AGE_EMPRESA.ver(c2, P); }, docs: function (c2) { window.AGE_DOCS.ver(c2, P); }, aparelhos: function (c2) { window.AGE_APAR.ver(c2, P); }, testes: function (c2) { window.AGE_TESTES.ver(c2, P); }, lixeira: function (c2) { window.AGE_LIXO.ver(c2, P); }, videos: function (c2) { window.AGE_VIDEOS.ver(c2, P); }, socios: function (c2) { window.AGE_SOC.ver(c2, P); }, ferramentas: function (c2) { window.AGE_FERR.ver(c2, P); }, precos: function (c2) { window.AGE_PRECOS.ver(c2, P); }, calculadora: function (c2) { window.AGE_CALC.ver(c2, P); }, custos: function (c2) { window.AGE_CUSTOS.ver(c2, P); }, lavajato: function (c2) { window.AGE_LJ.ver(c2, P); }, equipe: verEquipe, listacompras: function (c2) { window.AGE_LISTA.ver(c2, P); }, receitas: function (c2) { window.AGE_RECEITAS.ver(c2, P); }, lembretes: function (c2) { window.AGE_LEMBRETES.ver(c2, P); }, orccasa: function (c2) { window.AGE_CASAX.orcamento(c2, P); }, manutcasa: function (c2) { window.AGE_CASAX.manutencao(c2, P); }, metascasa: function (c2) { window.AGE_CASAX.metas(c2, P); }, docscasa: function (c2) { window.AGE_CASAX.docs(c2, P); } })[aba])(c);
     if (!mudouAba) segurarRolagem(yAntes);
   }
 
@@ -1104,7 +1108,7 @@
           seloFeriado(o) +
           (o.telefone || o.email ? '<div class="peq mudo">' + (o.telefone ? "📞 " + esc(o.telefone) + " " : "") + (o.email ? "✉ " + esc(o.email) : "") + "</div>" : "") +
           partes.map(function (s) {
-            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) + seloSemMaterial(s) + seloRetorno(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
+            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) + seloSemMaterial(s) + seloOSValor(s) + seloRetorno(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
               (s.status === "aguardando" ? '<button class="peq bom" data-aprovar="' + s.id + '" title="O cliente aprovou o orçamento">✅ Aprovado → executar</button>' : "") +
               (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe</span>' : "") +
               '<span class="peq">' + (s.funcionario_id ? "👷 " + esc(nomeFunc(s.funcionario_id)) : '<span class="selo critico">sem funcionário</span>') + "</span>" +
@@ -1494,6 +1498,10 @@
     String(s.descricao || "").split("\n").forEach(function (l) { var m = l.match(RE_SEMMAT); if (m) r = { data: m[1], falta: m[2] || "" }; else if (RE_MATOK.test(l)) r = null; });
     return r;
   }
+  // 💲 OS da AGE e valor aprovado no portal (linha na descrição, sem SQL): "💲 OS 42271 — Aprovada — R$ 600,00 (registrado em dd/mm/aaaa)"
+  var RE_OSVAL = /^💲 OS (\S+) — ([^—]+) — R\$ ?([\d.]+,\d{2})(?: \(registrado em (\d{2}\/\d{2}\/\d{4})\))?$/;
+  function osValor(s) { var r = null; String(s && s.descricao || "").split("\n").forEach(function (l) { var m = l.match(RE_OSVAL); if (m) r = { os: m[1], sit: m[2].trim(), valor: m[3], em: m[4] || "" }; }); return r; }
+  function seloOSValor(s) { var v = osValor(s); return v ? '<span class="selo' + (/aprov/i.test(v.sit) && !/n[aã]o|aguard/i.test(v.sit) ? " bom" : " atencao") + '" title="OS ' + esc(v.os) + " · " + esc(v.sit) + '">💲 OS ' + esc(v.os) + " · R$ " + esc(v.valor) + " · " + esc(v.sit.toLowerCase()) + "</span>" : ""; }
   // 🔁 RETORNO: novo serviço na mesma obra/loja para reparar serviço já feito que o cliente reclamou (1ª linha da descrição começa com "🔁 RETORNO")
   function ehRetorno(s) { return !!(s && /^🔁 RETORNO/.test(String(s.descricao || "").split("\n")[0])); }
   function seloRetorno(s) { return ehRetorno(s) ? '<span class="selo critico" title="Retorno: reparo de serviço já feito">🔁 retorno</span>' : ""; }
@@ -2240,7 +2248,7 @@
           var d = String(x.descricao || ""), l1 = /^Chamado nº/.test(d) ? d.split("\n")[0] : "Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "");
           if (c.urgente === true || c.urgente === false) l1 = comUrgencia(l1, c.urgente);   // só mexe se o dono marcou/desmarcou na caixa
           var corpo = !c.desc || (/Histórico:/.test(d) && !/Histórico:/.test(c.desc)) ? d.split("\n").slice(/^Chamado nº/.test(d) ? 1 : 0).join("\n") : c.desc;
-          var colLn = d.split("\n").filter(function (z) { return /^(📦 MATERIAL LIBERADO|✔ Material coletado|📦 \d{2}\/\d{2}\/\d{4}: AGUARDANDO MATERIAL|✔ \d{2}\/\d{2}\/\d{4}: material disponível)/.test(z) && corpo.indexOf(z) < 0; });   // avisos de coleta de material não se perdem
+          var colLn = d.split("\n").filter(function (z) { return /^(📦 MATERIAL LIBERADO|✔ Material coletado|📦 \d{2}\/\d{2}\/\d{4}: AGUARDANDO MATERIAL|✔ \d{2}\/\d{2}\/\d{4}: material disponível|💲 OS )/.test(z) && corpo.indexOf(z) < 0; });   // avisos de coleta de material não se perdem
           var dados = { descricao: l1 + "\n" + corpo + (colLn.length ? "\n" + colLn.join("\n") : "") };
           // finalizado no portal: o serviço que ainda estava aberto no app passa a concluído
           if (pv && (/finaliz/i.test(pv.status || "") || /finaliz/i.test(pv.osSit || "")) && !problemaPortal(pv) && x.status !== "concluido" && x.status !== "cancelado") {
@@ -2379,10 +2387,44 @@
     var l = o && o.loja_id && window.AGE_FER ? porId(S.lojas, o.loja_id) : null, t = l ? window.AGE_FER.selo(l) : "";
     return t ? '<div style="margin:4px 0">' + t + "</div>" : "";
   }
+  // ---------- 📅 Histórico de visitas por loja/cliente (só no painel do dono; sem SQL novo) ----------
+  // Junta os registros de ponto (chegada/saída) de todos os serviços da mesma loja/cliente, por dia e funcionário,
+  // com os chamados atendidos e os relatórios enviados no dia. Lê só; nada é gravado.
+  function historicoVisitas(obra) {
+    var servs = S.serv.filter(function (x) { var ox = porId(S.obras, x.obra_id); return ox && (ox.id === obra.id || mesmaLoja(ox, obra)); });
+    var ids = servs.map(function (x) { return x.id; });
+    var j = A.janela('<div id="hv-corpo">' + carregando() + "</div>", { titulo: "📅 Histórico de visitas · " + (obra.cliente || ""), larga: true });
+    var dia = function (t) { return A.isoLocal(new Date(t)).slice(0, 10); };
+    (ids.length ? q(sb.from("pontos").select("*").in("servico_id", ids).order("criado_em").limit(5000)) : Promise.resolve([])).then(function (pts) {
+      var grupos = {};
+      var grupo = function (d, f) { var k = d + "|" + (f || ""); return grupos[k] || (grupos[k] = { dia: d, func: f, chegada: null, saida: null, chamados: {}, rels: [] }); };
+      pts.forEach(function (p) {
+        var g = grupo(dia(p.criado_em), p.funcionario_id), sv = porId(S.serv, p.servico_id), ob = sv && porId(S.obras, sv.obra_id);
+        if (p.tipo === "chegada" && (!g.chegada || p.criado_em < g.chegada)) g.chegada = p.criado_em;
+        if (p.tipo === "saida" && (!g.saida || p.criado_em > g.saida)) g.saida = p.criado_em;
+        if (ob) g.chamados[ob.chamado ? "nº " + ob.chamado : "sem nº"] = 1;
+      });
+      S.rel.filter(function (r) { return ids.indexOf(r.servico_id) >= 0; }).forEach(function (r) { grupo(dia(r.criado_em), r.funcionario_id).rels.push(r); });
+      var lista = Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : 0; });
+      var dias = {}; lista.forEach(function (g) { if (g.chegada || g.saida) dias[g.dia] = 1; });
+      var corpo = '<div class="peq mudo" style="margin-bottom:8px">' + servs.length + " serviço(s)/chamado(s) desta loja no painel · <b>" + Object.keys(dias).length + "</b> dia(s) com visita registrada. Dados do ponto do app do funcionário e dos relatórios enviados.</div>";
+      if (!lista.length) corpo += '<div class="cartao vazio">Nenhuma visita registrada (nem chegada, nem relatório) para esta loja.</div>';
+      else corpo += '<div class="cartao tabela-caixa"><table><thead><tr><th>Dia</th><th>Quem</th><th>Chegada</th><th>Saída</th><th>Chamados</th><th>Relatórios</th></tr></thead><tbody>' + lista.map(function (g) {
+        var dt = new Date(g.dia + "T12:00:00");
+        return "<tr><td>" + dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }) + "</td><td>" + esc(nomeFunc(g.func)) + "</td>" +
+          "<td>" + (g.chegada ? A.hora(g.chegada) : '<span class="mudo">—</span>') + "</td><td>" + (g.saida ? A.hora(g.saida) : '<span class="mudo">—</span>') + "</td>" +
+          "<td>" + (Object.keys(g.chamados).map(esc).join(", ") || '<span class="mudo">—</span>') + "</td>" +
+          "<td>" + (g.rels.length ? g.rels.map(function (r) { return '<a href="#" data-hv-rel="' + r.id + '">' + (r.orcamento ? "🧾 orçamento" : r.concluido ? "✔ concluído" : "sem concluir") + "</a>"; }).join(" · ") : '<span class="mudo">—</span>') + "</td></tr>";
+      }).join("") + "</tbody></table></div>" + '<div class="peq mudo" style="margin-top:6px">Dia sem chegada: só há relatório (o funcionário não bateu a chegada). Só entram os 500 relatórios mais recentes.</div>';
+      var el = $("#hv-corpo", j.el); el.innerHTML = corpo;
+      $$("[data-hv-rel]", el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); abrirRelatorio(a.dataset.hvRel); }; });
+    }).catch(function (e) { $("#hv-corpo", j.el).innerHTML = '<div class="aviso erro">' + esc(e && e.message || e) + "</div>"; });
+  }
+
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
-      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + seloVolta(s) + seloSemMaterial(s) + seloRetorno(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
+      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + seloVolta(s) + seloSemMaterial(s) + seloOSValor(s) + seloRetorno(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
       "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
@@ -2405,7 +2447,7 @@
       (o.prefeitura_id || S.semEtapa ? "<div></div>" : '<div><label for="es-etapa">Etapa (o que o funcionário vai fazer)</label><select id="es-etapa"><option value="orcamento">📐 Orçamento — visita, fotos do local e medidas</option><option value="servico">🔧 Serviço — executar (fecha só com foto do serviço feito)</option></select></div>') + "</div>" +
       '<label for="es-desc">O que fazer</label><textarea id="es-desc" rows="4">' + esc(s.descricao || "") + "</textarea>" +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="es-assin"' + (s.pede_assinatura ? " checked" : "") + '> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label>' +
-      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-retorno" title="Abre um novo serviço nesta mesma obra/loja para reparar o que o cliente reclamou (pode ser o mesmo funcionário ou outro)">🔁 Abrir retorno (reparo)</button><button id="es-semmat" class="' + (semMaterial(s) ? "" : "perigo") + '" title="Serviço aguardando material: ele e o chamado continuam abertos, com o aviso">' + (semMaterial(s) ? "✔ Material chegou: retomar" : "📦 Aguardando material") + '</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
+      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-hist" title="Todas as visitas desta loja: dia, quem foi, chegada, saída, chamados e relatórios">📅 Histórico de visitas</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-retorno" title="Abre um novo serviço nesta mesma obra/loja para reparar o que o cliente reclamou (pode ser o mesmo funcionário ou outro)">🔁 Abrir retorno (reparo)</button><button id="es-semmat" class="' + (semMaterial(s) ? "" : "perigo") + '" title="Serviço aguardando material: ele e o chamado continuam abertos, com o aviso">' + (semMaterial(s) ? "✔ Material chegou: retomar" : "📦 Aguardando material") + '</button><button id="es-osval" title="Grava o nº da OS da AGE e o valor aprovado no portal (fica na descrição; não muda a situação do serviço)">' + (osValor(s) ? "💲 Editar OS e valor" : "💲 OS e valor aprovado") + '</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
       (s.status === "concluido" || s.status === "cancelado" ? "" : '<div class="acoes"><button id="es-urg" class="' + (ehUrgente(s) ? "" : "perigo") + '">' + (ehUrgente(s) ? "✔ Tirar a marca de urgente" : "🚨 Marcar como URGENTE") + "</button></div>") +
       '<hr class="sep"><h3>Registros de ponto neste serviço</h3><div id="es-pontos">' + carregando() + "</div>" +
       (ehRetorno(s) ? '<div id="es-retfotos" style="margin-top:10px"></div>' : "") + '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
@@ -2512,6 +2554,27 @@
         if (volta && volta < dia) { A.avisar("A data de volta não pode ser antes do dia.", "erro"); return; }
         A.ocupado(b, true, "Salvando...");
         gravarLinha("📦 " + br(dia) + ": AGUARDANDO MATERIAL: " + falta + (volta ? ". Voltar em " + br(volta) + "." : ""), volta ? { data_prevista: volta } : null, "📦 Registrado: aguardando material (o serviço continua aberto).", jm).catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    };
+    $("#es-hist", el).onclick = function () { historicoVisitas(o); };
+    $("#es-osval", el).onclick = function () {
+      var v = osValor(s) || {}, jo = A.janela('<p class="mudo peq" style="margin-top:0">Anote a <b>OS da AGE</b> e o <b>valor</b> como está no portal do cliente. Só grava uma linha na descrição; o serviço continua como está.</p>' +
+        '<div class="duas"><div><label for="ov-os">Nº da OS *</label><input id="ov-os" inputmode="numeric" value="' + esc(v.os || "") + '"></div><div><label for="ov-val">Valor (R$) *</label><input id="ov-val" inputmode="decimal" placeholder="600,00" value="' + esc(v.valor || "") + '"></div></div>' +
+        '<label for="ov-sit">Situação no portal</label><select id="ov-sit"><option>Aprovada</option><option>Aguardando aprovação</option><option>Reprovada</option></select>' +
+        '<div class="acoes"><button class="prim" id="ov-ok">💾 Gravar</button><button id="ov-x">Cancelar</button></div>', { titulo: "💲 OS e valor aprovado" });
+      if (v.sit) $("#ov-sit", jo.el).value = v.sit;
+      $("#ov-x", jo.el).onclick = function () { jo.fechar(); };
+      $("#ov-ok", jo.el).onclick = function () {
+        var b = this, os = $("#ov-os", jo.el).value.trim().replace(/\D/g, ""), n = A.lerNumero($("#ov-val", jo.el).value);
+        if (!os) { A.avisar("Informe o nº da OS (só números).", "erro"); return; }
+        if (!(n > 0)) { A.avisar("Informe o valor.", "erro"); return; }
+        var hoje = A.isoLocal(new Date()), br = hoje.slice(8, 10) + "/" + hoje.slice(5, 7) + "/" + hoje.slice(0, 4);
+        var linha = "💲 OS " + os + " — " + $("#ov-sit", jo.el).value + " — R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " (registrado em " + br + ")";
+        var resto = String(s.descricao || "").split("\n").filter(function (l) { return !RE_OSVAL.test(l); }).join("\n").trim();
+        A.ocupado(b, true, "Salvando...");
+        q(sb.from("servicos").update({ descricao: (resto ? resto + "\n" : "") + linha }).eq("id", id).select().single()).then(function (nv) {
+          trocar(S.serv, nv); s = nv; jo.fechar(); j.fechar(); A.avisar("💲 OS e valor gravados.", "ok"); rota(); abrirServico(s.id);
+        }).catch(function (e) { A.ocupado(b, false); falhou(e); });
       };
     };
     $("#es-comp", el).onclick = function () { A.compartilhar({ titulo: "Serviço · " + (o.cliente || ""), texto: msgServico(s, null, true) }); };
