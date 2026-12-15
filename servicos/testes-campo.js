@@ -24,7 +24,10 @@
     ["c-agenda", "Minha agenda: Ir agora / Iniciar atendimento", "Se tiver compromisso hoje, teste os botões."],
     ["c-livre", "Outra coisa que estranhei", "Anote e anexe um print do que estranhou (pode repetir criando outro depois)."]
   ];
-  var estado = {};
+  var estado = {}, SB = null, TOKEN = null;
+  function config(sb, token) { SB = sb; TOKEN = token; }
+  var LSENV = "age_testes_envio";
+  function hojeIso() { return A.isoLocal(new Date()).slice(0, 10); }
 
   function ler() { try { estado = JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch (e) { estado = {}; } }
   function gravar() { try { localStorage.setItem(LS, JSON.stringify(estado)); } catch (e) { /* sem armazenamento */ } }
@@ -87,6 +90,32 @@
       "\n\n⚠️ ERROS QUE O APP MOSTROU (" + erros.length + ")\n" + (erros.length ? erros.slice(0, 15).map(function (x) { return "• " + A.dataHora(x.em) + " — " + x.t; }).join("\n") : "nenhum");
   }
 
+  // envia o relatório do dia ao painel do dono (RPC func_testes_salvar; fotos para fotos/<token>/testes/<dia>/)
+  function enviarPainel(fotos, b) {
+    if (!SB || !TOKEN) { A.avisar("Sem conexão com o servidor.", "erro"); return Promise.resolve(); }
+    var dia = hojeIso(), caminhos = [];
+    A.ocupado(b, true, "Enviando...");
+    var sobe = fotos.reduce(function (p, f) {
+      return p.then(function () {
+        var cam = TOKEN + "/testes/" + dia + "/" + f.id + ".jpg"; caminhos.push(cam); f.caminho = cam;
+        return SB.storage.from("fotos").upload(cam, f.blob, { contentType: "image/jpeg", upsert: true }).then(function (r) { if (r.error && !/exist|duplicate/i.test(r.error.message || "")) throw r.error; });
+      });
+    }, Promise.resolve());
+    return sobe.then(function () {
+      var itens = ITENS.map(function (i) { var m = marca(i[0]); return { id: i[0], titulo: i[1], s: m ? m.s : "", nota: m ? m.nota : "", em: m ? m.em : null, fotos: fotos.filter(function (f) { return f.teste === i[0]; }).map(function (f) { return f.caminho; }) }; });
+      return SB.rpc("func_testes_salvar", { p_token: TOKEN, p_dia: dia, p_dados: { itens: itens, erros: lerErros().slice(0, 40) }, p_fotos: caminhos });
+    }).then(function (r) {
+      A.ocupado(b, false);
+      if (r.error) throw r.error;
+      try { localStorage.setItem(LSENV, new Date().toISOString()); } catch (e) { /* sem armazenamento */ }
+      A.avisar("✅ Relatório enviado ao painel do dono.", "ok");
+    }).catch(function (e) {
+      A.ocupado(b, false);
+      var m = String((e && e.message) || e || "");
+      A.avisar(/func_testes_salvar|schema cache|could not find|does not exist/i.test(m) ? "Falta rodar o testes-campo.sql no Supabase. Use Compartilhar ou Copiar texto por enquanto." : "Não enviou: " + A.msgErro(e), "erro");
+    });
+  }
+
   function abrir() {
     ler();
     todasFotos().then(function (fotos) {
@@ -105,7 +134,7 @@
         };
         $("#tc-corpo", j.el).innerHTML = '<p class="peq mudo" style="margin-top:0">Vá testando durante o dia. O que <b>funcionou</b> vai para a lista de confirmados; o que <b>deu problema</b> vai para reparo (anote e anexe a foto ou print). Fica guardado neste celular.</p>' +
           '<div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo atencao">A testar: ' + pend.length + '</span><span class="selo bom">Confirmados: ' + ok.length + '</span><span class="selo perigo">Reparo: ' + ruim.length + "</span></div>" +
-          '<div class="acoes"><button class="prim" id="tc-env">📤 Compartilhar relatório e fotos</button><button id="tc-cop">📋 Copiar texto</button></div>' +
+          '<div class="acoes"><button class="prim" id="tc-painel">💾 Enviar ao painel do dono</button></div><div class="acoes"><button id="tc-env">📤 Compartilhar relatório e fotos</button><button id="tc-cop">📋 Copiar texto</button></div>' + (localStorage.getItem(LSENV) ? '<div class="peq mudo">Último envio ao painel: ' + esc(A.dataHora(localStorage.getItem(LSENV))) + "</div>" : "") +
           (lerErros().length ? '<div class="aviso erro" style="margin:8px 0"><b>⚠️ O app mostrou ' + lerErros().length + " erro(s) durante os testes:</b>" + lerErros().slice(0, 5).map(function (x) { return '<div class="peq">' + esc(A.dataHora(x.em)) + " — " + esc(x.t) + "</div>"; }).join("") + '<button class="peq" id="tc-lerr">Limpar lista de erros</button></div>' : "") +
           (ruim.length ? "<h3>❌ Precisa de reparo (" + ruim.length + ")</h3>" + ruim.map(linhaRes).join("") : "") +
           "<h3>⏳ A testar (" + pend.length + ")</h3>" + (pend.length ? pend.map(linhaPend).join("") : '<div class="cartao vazio">Tudo testado! 🎉</div>') +
@@ -118,6 +147,7 @@
         $$("[data-tc-ed]", el).forEach(function (b) { b.onclick = function () { detalhe(por(b.dataset.tcEd), false); }; });
         if ($("#tc-lerr", el)) $("#tc-lerr", el).onclick = function () { try { localStorage.removeItem(ERR); } catch (e) { /* sem armazenamento */ } desenhar(); };
         $("#tc-cop", el).onclick = function () { var t = relatorio(fotos); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { A.avisar("Texto copiado.", "ok"); }, function () { A.avisar("Não consegui copiar. Use Compartilhar.", "erro"); }); };
+        $("#tc-painel", el).onclick = function () { enviarPainel(fotos, this); };
         $("#tc-env", el).onclick = function () {
           var arqs = [], pp = fotos.slice(0, 12);
           pp.forEach(function (f, n) { try { arqs.push(new File([f.blob], "teste-" + f.teste + "-" + (n + 1) + ".jpg", { type: "image/jpeg" })); } catch (e) { /* sem File */ } });
@@ -160,5 +190,5 @@
   }
   function ligar() { var b = $("#b-testes-campo"); if (b) b.onclick = abrir; }
 
-  window.AGE_TESTCAMPO = { botao: botao, ligar: ligar, abrir: abrir, itens: ITENS };
+  window.AGE_TESTCAMPO = { config: config, botao: botao, ligar: ligar, abrir: abrir, itens: ITENS };
 })();

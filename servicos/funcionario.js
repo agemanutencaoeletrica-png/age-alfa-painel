@@ -99,6 +99,7 @@
     try {
       sb = A.cliente({ auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     } catch (e) { telaMensagem("Sem conexão", esc(A.msgErro(e))); return; }
+    if (window.AGE_TESTCAMPO) window.AGE_TESTCAMPO.config(sb, TOKEN);
     carregar().then(function () {
       if (/[?&]recebido=1/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); abrirRecebido(); }
     });

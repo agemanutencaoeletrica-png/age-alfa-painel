@@ -91,13 +91,47 @@
     else A.compartilhar({ titulo: "Testes do app", texto: t });
   }
 
+  // 📱 relatórios enviados do app do funcionário (modo teste) — servicos/testes-campo.sql
+  function carregarCampo(box) {
+    if (!box) return;
+    Promise.resolve(P.sb.from("testes_campo_relatorios").select("*").order("dia", { ascending: false }).limit(14)).then(function (r) {
+      if (r.error) { box.innerHTML = /testes_campo_relatorios|schema cache|does not exist/i.test(r.error.message || "") ? '<div class="cartao"><b>📱 Relatórios de campo</b><div class="peq mudo">Para o app do funcionário enviar os testes para cá, rode o <b>testes-campo.sql</b> no Supabase (projeto age-servicos).</div></div>' : ""; return; }
+      var rs = r.data || [];
+      if (!rs.length) { box.innerHTML = '<div class="cartao"><b>📱 Relatórios de campo</b><div class="peq mudo">Nenhum relatório enviado ainda. No app do funcionário (com <b>&amp;teste=1</b> no link): 🧪 Testes de campo → 💾 Enviar ao painel do dono.</div></div>'; return; }
+      var caminhos = []; rs.forEach(function (x) { (x.fotos || []).forEach(function (f) { caminhos.push(f); }); });
+      var p = caminhos.length ? Promise.resolve(P.sb.storage.from("fotos").createSignedUrls(caminhos, 3600)).then(function (l) { var m = {}; ((l && l.data) || []).forEach(function (u) { if (u.path) m[u.path] = u.signedUrl; }); return m; }).catch(function () { return {}; }) : Promise.resolve({});
+      p.then(function (urls) {
+        var nome = function (id) { var f = ((P.S && P.S.func) || []).filter(function (z) { return z.id === id; })[0]; return f ? f.nome : "Funcionário"; };
+        box.innerHTML = rs.map(function (x) {
+          var it = (x.dados && x.dados.itens) || [], er = (x.dados && x.dados.erros) || [];
+          var ok = it.filter(function (i) { return i.s === "ok"; }), ruim = it.filter(function (i) { return i.s === "ruim"; }), falta = it.filter(function (i) { return !i.s; });
+          return '<div class="cartao"><div class="linha"><b>📱 Relatório de campo — ' + esc(A.dataSimples(x.dia)) + " · " + esc(nome(x.funcionario_id)) + '</b></div>' +
+            '<div class="peq mudo">Enviado em ' + esc(A.dataHora(x.atualizado_em)) + '</div>' +
+            '<div class="linha" style="gap:8px;flex-wrap:wrap;margin:6px 0"><span class="selo bom">✅ ' + ok.length + ' funcionaram</span><span class="selo critico">❌ ' + ruim.length + ' com problema</span><span class="selo">⏳ ' + falta.length + ' sem testar</span>' + (er.length ? '<span class="selo critico">⚠️ ' + er.length + " erro(s) do app</span>" : "") + "</div>" +
+            (ruim.length ? "<b>❌ Precisa de reparo</b>" + ruim.map(function (i) { return '<div style="border-left:4px solid var(--critico,#b91c1c);padding:4px 10px;margin:6px 0"><b>' + esc(i.titulo) + "</b>" + (i.nota ? "<div>" + esc(i.nota) + "</div>" : "") +
+              '<div class="linha" style="gap:6px;flex-wrap:wrap">' + (i.fotos || []).map(function (f) { return urls[f] ? '<a target="_blank" rel="noopener" href="' + esc(urls[f]) + '"><img alt="foto" style="height:72px;border-radius:6px" src="' + esc(urls[f]) + '"></a>' : ""; }).join("") + "</div></div>"; }).join("") : "") +
+            (er.length ? "<b>⚠️ Erros que o app mostrou</b>" + er.slice(0, 10).map(function (e) { return '<div class="peq">' + esc(A.dataHora(e.em)) + " — " + esc(e.t) + "</div>"; }).join("") : "") +
+            (ok.length ? "<details><summary><b>✔ Confirmados (" + ok.length + ")</b></summary>" + ok.map(function (i) { return '<div class="peq">✅ ' + esc(i.titulo) + (i.nota ? " — " + esc(i.nota) : "") + "</div>"; }).join("") + "</details>" : "") +
+            (falta.length ? "<details><summary>⏳ Sem testar (" + falta.length + ")</summary>" + falta.map(function (i) { return '<div class="peq">' + esc(i.titulo) + "</div>"; }).join("") + "</details>" : "") +
+            '<div class="acoes"><button class="peq" data-tc-copiar="' + x.id + '">📋 Copiar para o assistente</button></div></div>';
+        }).join("");
+        $$("[data-tc-copiar]", box).forEach(function (b) { b.onclick = function () {
+          var x = rs.filter(function (z) { return z.id === b.dataset.tcCopiar; })[0], it = x.dados.itens || [], er = x.dados.erros || [];
+          var t = "TESTES DE CAMPO — " + A.dataSimples(x.dia) + "\n\n❌ PRECISA DE REPARO\n" + (it.filter(function (i) { return i.s === "ruim"; }).map(function (i) { return "• " + i.titulo + " — " + (i.nota || "sem anotação") + ((i.fotos || []).length ? " (" + i.fotos.length + " foto(s))" : ""); }).join("\n") || "nenhum") +
+            "\n\n✅ CONFIRMADOS\n" + (it.filter(function (i) { return i.s === "ok"; }).map(function (i) { return "• " + i.titulo; }).join("\n") || "nenhum") + "\n\n⚠️ ERROS\n" + (er.slice(0, 15).map(function (e) { return "• " + e.t; }).join("\n") || "nenhum");
+          copiar(t);
+        }; });
+      });
+    }).catch(function () { box.innerHTML = ""; });
+  }
+
   function desenhar(c) {
     var tot = todos(), ok = tot.filter(function (it) { return est(it[0]).s === "ok"; }).length, ruim = tot.filter(function (it) { return est(it[0]).s === "ruim"; }).length;
     var pct = tot.length ? Math.round(ok * 100 / tot.length) : 0;
     var vis = tot.filter(function (it) { var s = est(it[0]).s; return filtro === "todos" || (filtro === "pend" && s !== "ok") || (filtro === "ruim" && s === "ruim") || (filtro === "ok" && s === "ok"); });
     var gr = {}, ordem = [];
     vis.forEach(function (it) { if (!gr[it[1]]) { gr[it[1]] = []; ordem.push(it[1]); } gr[it[1]].push(it); });
-    c.innerHTML = '<div class="cartao"><h3 style="margin-top:0">🧪 Testes do app</h3>' +
+    c.innerHTML = '<div id="ts-campo"></div><div class="cartao"><h3 style="margin-top:0">🧪 Testes do app</h3>' +
       '<p class="mudo peq" style="margin-top:0">Marque cada item depois de testar: <b>✅ Aprovado</b> ou <b>❌ Precisa de reparo</b> (anote o que deu errado). O assistente <b>não vê</b> o seu banco: para ele corrigir, toque em <b>📋 Copiar o que precisa de reparo</b> e cole na conversa (junto com prints, se puder).</p>' +
       '<div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo bom">✅ ' + ok + ' aprovados</span><span class="selo critico">❌ ' + ruim + ' para reparo</span><span class="selo">⬜ ' + (tot.length - ok - ruim) + ' sem testar</span><b class="dir">' + pct + "%</b></div>" +
       '<div style="height:8px;background:var(--borda);border-radius:6px;margin:8px 0"><div style="height:8px;width:' + pct + '%;background:var(--bom,#15803d);border-radius:6px"></div></div>' +
@@ -114,6 +148,7 @@
         }).join("") + "</div>";
       }).join("") : '<div class="cartao vazio">Nada neste filtro.</div>') +
       '<div class="cartao"><h3 style="margin-top:0">➕ Item meu</h3><div class="acoes"><input id="ts-novo" placeholder="O que testar (ex.: botão X no celular da esposa)" style="min-width:260px"><button id="ts-add">Adicionar</button></div></div>';
+    carregarCampo($("#ts-campo", c));
     $("#ts-f", c).value = filtro;
     $("#ts-f", c).onchange = function () { filtro = this.value; desenhar(c); };
     $("#ts-rep", c).onclick = function () { copiar(relatorio("ruim")); };
