@@ -2378,6 +2378,40 @@
     var l = o && o.loja_id && window.AGE_FER ? porId(S.lojas, o.loja_id) : null, t = l ? window.AGE_FER.selo(l) : "";
     return t ? '<div style="margin:4px 0">' + t + "</div>" : "";
   }
+  // ---------- 📅 Histórico de visitas por loja/cliente (só no painel do dono; sem SQL novo) ----------
+  // Junta os registros de ponto (chegada/saída) de todos os serviços da mesma loja/cliente, por dia e funcionário,
+  // com os chamados atendidos e os relatórios enviados no dia. Lê só; nada é gravado.
+  function historicoVisitas(obra) {
+    var servs = S.serv.filter(function (x) { var ox = porId(S.obras, x.obra_id); return ox && (ox.id === obra.id || mesmaLoja(ox, obra)); });
+    var ids = servs.map(function (x) { return x.id; });
+    var j = A.janela('<div id="hv-corpo">' + carregando() + "</div>", { titulo: "📅 Histórico de visitas · " + (obra.cliente || ""), larga: true });
+    var dia = function (t) { return A.isoLocal(new Date(t)).slice(0, 10); };
+    (ids.length ? q(sb.from("pontos").select("*").in("servico_id", ids).order("criado_em").limit(5000)) : Promise.resolve([])).then(function (pts) {
+      var grupos = {};
+      var grupo = function (d, f) { var k = d + "|" + (f || ""); return grupos[k] || (grupos[k] = { dia: d, func: f, chegada: null, saida: null, chamados: {}, rels: [] }); };
+      pts.forEach(function (p) {
+        var g = grupo(dia(p.criado_em), p.funcionario_id), sv = porId(S.serv, p.servico_id), ob = sv && porId(S.obras, sv.obra_id);
+        if (p.tipo === "chegada" && (!g.chegada || p.criado_em < g.chegada)) g.chegada = p.criado_em;
+        if (p.tipo === "saida" && (!g.saida || p.criado_em > g.saida)) g.saida = p.criado_em;
+        if (ob) g.chamados[ob.chamado ? "nº " + ob.chamado : "sem nº"] = 1;
+      });
+      S.rel.filter(function (r) { return ids.indexOf(r.servico_id) >= 0; }).forEach(function (r) { grupo(dia(r.criado_em), r.funcionario_id).rels.push(r); });
+      var lista = Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : 0; });
+      var dias = {}; lista.forEach(function (g) { if (g.chegada || g.saida) dias[g.dia] = 1; });
+      var corpo = '<div class="peq mudo" style="margin-bottom:8px">' + servs.length + " serviço(s)/chamado(s) desta loja no painel · <b>" + Object.keys(dias).length + "</b> dia(s) com visita registrada. Dados do ponto do app do funcionário e dos relatórios enviados.</div>";
+      if (!lista.length) corpo += '<div class="cartao vazio">Nenhuma visita registrada (nem chegada, nem relatório) para esta loja.</div>';
+      else corpo += '<div class="cartao tabela-caixa"><table><thead><tr><th>Dia</th><th>Quem</th><th>Chegada</th><th>Saída</th><th>Chamados</th><th>Relatórios</th></tr></thead><tbody>' + lista.map(function (g) {
+        var dt = new Date(g.dia + "T12:00:00");
+        return "<tr><td>" + dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }) + "</td><td>" + esc(nomeFunc(g.func)) + "</td>" +
+          "<td>" + (g.chegada ? A.hora(g.chegada) : '<span class="mudo">—</span>') + "</td><td>" + (g.saida ? A.hora(g.saida) : '<span class="mudo">—</span>') + "</td>" +
+          "<td>" + (Object.keys(g.chamados).map(esc).join(", ") || '<span class="mudo">—</span>') + "</td>" +
+          "<td>" + (g.rels.length ? g.rels.map(function (r) { return '<a href="#" data-hv-rel="' + r.id + '">' + (r.orcamento ? "🧾 orçamento" : r.concluido ? "✔ concluído" : "sem concluir") + "</a>"; }).join(" · ") : '<span class="mudo">—</span>') + "</td></tr>";
+      }).join("") + "</tbody></table></div>" + '<div class="peq mudo" style="margin-top:6px">Dia sem chegada: só há relatório (o funcionário não bateu a chegada). Só entram os 500 relatórios mais recentes.</div>';
+      var el = $("#hv-corpo", j.el); el.innerHTML = corpo;
+      $$("[data-hv-rel]", el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); abrirRelatorio(a.dataset.hvRel); }; });
+    }).catch(function (e) { $("#hv-corpo", j.el).innerHTML = '<div class="aviso erro">' + esc(e && e.message || e) + "</div>"; });
+  }
+
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
@@ -2404,7 +2438,7 @@
       (o.prefeitura_id || S.semEtapa ? "<div></div>" : '<div><label for="es-etapa">Etapa (o que o funcionário vai fazer)</label><select id="es-etapa"><option value="orcamento">📐 Orçamento — visita, fotos do local e medidas</option><option value="servico">🔧 Serviço — executar (fecha só com foto do serviço feito)</option></select></div>') + "</div>" +
       '<label for="es-desc">O que fazer</label><textarea id="es-desc" rows="4">' + esc(s.descricao || "") + "</textarea>" +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="es-assin"' + (s.pede_assinatura ? " checked" : "") + '> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label>' +
-      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-retorno" title="Abre um novo serviço nesta mesma obra/loja para reparar o que o cliente reclamou (pode ser o mesmo funcionário ou outro)">🔁 Abrir retorno (reparo)</button><button id="es-semmat" class="' + (semMaterial(s) ? "" : "perigo") + '" title="Serviço aguardando material: ele e o chamado continuam abertos, com o aviso">' + (semMaterial(s) ? "✔ Material chegou: retomar" : "📦 Aguardando material") + '</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
+      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-hist" title="Todas as visitas desta loja: dia, quem foi, chegada, saída, chamados e relatórios">📅 Histórico de visitas</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-retorno" title="Abre um novo serviço nesta mesma obra/loja para reparar o que o cliente reclamou (pode ser o mesmo funcionário ou outro)">🔁 Abrir retorno (reparo)</button><button id="es-semmat" class="' + (semMaterial(s) ? "" : "perigo") + '" title="Serviço aguardando material: ele e o chamado continuam abertos, com o aviso">' + (semMaterial(s) ? "✔ Material chegou: retomar" : "📦 Aguardando material") + '</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
       (s.status === "concluido" || s.status === "cancelado" ? "" : '<div class="acoes"><button id="es-urg" class="' + (ehUrgente(s) ? "" : "perigo") + '">' + (ehUrgente(s) ? "✔ Tirar a marca de urgente" : "🚨 Marcar como URGENTE") + "</button></div>") +
       '<hr class="sep"><h3>Registros de ponto neste serviço</h3><div id="es-pontos">' + carregando() + "</div>" +
       (ehRetorno(s) ? '<div id="es-retfotos" style="margin-top:10px"></div>' : "") + '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
@@ -2513,6 +2547,7 @@
         gravarLinha("📦 " + br(dia) + ": AGUARDANDO MATERIAL: " + falta + (volta ? ". Voltar em " + br(volta) + "." : ""), volta ? { data_prevista: volta } : null, "📦 Registrado: aguardando material (o serviço continua aberto).", jm).catch(function (e) { A.ocupado(b, false); falhou(e); });
       };
     };
+    $("#es-hist", el).onclick = function () { historicoVisitas(o); };
     $("#es-comp", el).onclick = function () { A.compartilhar({ titulo: "Serviço · " + (o.cliente || ""), texto: msgServico(s, null, true) }); };
     $("#es-salvar", el).onclick = function () {
       var b = this, st = $("#es-st", el).value;
