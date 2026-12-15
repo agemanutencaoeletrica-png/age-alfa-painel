@@ -8,7 +8,7 @@
   var P = null;
   var filtro = { periodo: "4sem", func: "", equipe: "", de: "", ate: "", forma: "", agrupar: "semana" };
   var AGRUPAR = { semana: "Por semana", quinzena: "Por quinzena", mes: "Por mês" };
-  var TIPOS = { diaria: "Diária", salario: "Salário", adiantamento: "Adiantamento", vale: "Vale", reembolso: "Reembolso (material/combustível)", outro: "Outro" };
+  var TIPOS = { diaria: "Diária", salario: "Salário", adiantamento: "Adiantamento", vale: "Vale", reembolso: "Reembolso (material/combustível)", combustivel: "Combustível (posto)", outro: "Outro" };
   var MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
   var TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
   var PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";

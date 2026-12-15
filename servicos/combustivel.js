@@ -78,8 +78,10 @@
       '<label for="cb-km">KM do carro (opcional)</label><input id="cb-km" inputmode="numeric" value="' + esc(d.km || "") + '">' +
       '<label for="cb-obs">Observação</label><input id="cb-obs" maxlength="300" value="' + esc(d.obs || "") + '">' +
       (d.comp_id ? '<p class="peq mudo">ID da transação: ' + esc(d.comp_id) + "</p>" : "") +
+      (n0 ? (n0.pag_id ? '<p class="peq mudo">💰 Já lançado em Pagamentos.</p>' : "") : '<label class="peq" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="cb-pag"> <span>💰 Lançar também em <b>Pagamentos</b> (saída da firma, tipo Combustível)</span></label><select id="cb-forma" style="display:none"><option value="pix">Pix</option><option value="especie">Dinheiro</option></select>') +
       '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: n0 ? "✏️ Abastecimento da firma" : "⛽ Lançar abastecimento da firma" });
-    var el = j.el, compId = d.comp_id || null;
+    var el = j.el, compId = d.comp_id || null, horaPix = "";
+    if ($("#cb-pag", el)) $("#cb-pag", el).onchange = function () { $("#cb-forma", el).style.display = this.checked && !compId ? "" : "none"; };
     function vals() {
       var p = A.lerNumero($("#cb-preco", el).value), l = A.lerNumero($("#cb-litros", el).value), t = A.lerNumero($("#cb-total", el).value);
       if (!(t > 0) && p > 0 && l > 0) t = r2(p * l);
@@ -99,6 +101,8 @@
         var tot = a.total || px.valor; if (tot) $("#cb-total", el).value = String(Number(tot).toFixed(2)).replace(".", ",");
         if (px.data) $("#cb-data", el).value = px.data;
         var nomeRec = px.favorecido || ((t.match(/nome do recebedor\s+([^\n]+)/i) || [])[1] || "").trim(); if (nomeRec && !$("#cb-posto", el).value) $("#cb-posto", el).value = nomeRec;
+        if (px.hora) horaPix = px.hora;
+        if ($("#cb-pag", el)) $("#cb-pag", el).checked = true;   // comprovante lido: já sugere lançar em Pagamentos
         if (px.id) compId = String(px.id).replace(/\s/g, "").toUpperCase();
         var jaLancado = compId && cfg.itens.filter(function (x) { return x.comp_id === compId; })[0];
         conf();
@@ -119,7 +123,18 @@
       A.ocupado(b, true, "Salvando...");
       var ant = cfg.itens.slice();
       if (n0) cfg.itens = cfg.itens.map(function (x) { return x.id === n.id ? n : x; }); else cfg.itens.unshift(n);
-      gravar().then(function () { j.fechar(); A.avisar("⛽ Abastecimento salvo.", "ok"); if (aoSalvar) aoSalvar(n); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+      var querPag = !n0 && $("#cb-pag", el) && $("#cb-pag", el).checked, veic = (P.S.veic || []).filter(function (z) { return z.id === n.veiculo_id; })[0];
+      var pagDup = querPag && ((compId && (P.S.pag || []).filter(function (x) { return x.id_transacao === compId; })[0]) || (P.S.pag || []).filter(function (x) { return x.tipo === "combustivel" && A.isoLocal(new Date(x.pago_em)) === dt && Math.abs(Number(x.valor) - q.t) < 0.005; })[0]);
+      var pPag = !querPag || pagDup ? Promise.resolve(null) : Promise.resolve(P.sb.from("pagamentos").insert({
+        funcionario_id: null, valor: q.t, pago_em: new Date(dt + "T" + (horaPix || "12:00") + ":00").toISOString(), tipo: "combustivel", forma: compId ? "pix" : $("#cb-forma", el).value,
+        favorecido: n.posto || null, id_transacao: compId || null, descricao: "Combustível" + (veic ? " — " + veic.placa : "") + (q.l > 0 ? " (" + num(q.l, 2) + " L)" : "")
+      }).select().single()).then(function (r) { if (r && r.error) throw r.error; return r && r.data ? r.data : r; });
+      pPag.then(function (pg) {
+        if (pg && pg.id) { n.pag_id = pg.id; (P.S.pag = P.S.pag || []).unshift(pg); }
+        return gravar().then(function () { return pg; }, function (e) { if (pg && pg.id) { P.q(P.sb.from("pagamentos").delete().eq("id", pg.id)); P.S.pag = (P.S.pag || []).filter(function (x) { return x.id !== pg.id; }); } throw e; });
+      }).then(function (pg) {
+        j.fechar(); A.avisar("⛽ Abastecimento salvo." + (pg ? " 💰 Lançado em Pagamentos." : pagDup ? " 💰 Já havia lançamento igual em Pagamentos: não repeti." : ""), "ok"); if (aoSalvar) aoSalvar(n);
+      }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
     };
   }
 
