@@ -140,8 +140,15 @@
       });
     });
   }
+  // relatórios que o funcionário enviou hoje (servicos/relatorios-hoje.sql; sem o SQL vale só o controle do próprio aparelho)
+  function buscarRelHoje(r) {
+    if (!r || r.error || !r.data) return Promise.resolve(r);
+    return Promise.resolve(sb.rpc("func_relatorios_hoje", { p_token: TOKEN })).then(function (x) {
+      r.data.rel_hoje = x && !x.error && Array.isArray(x.data) ? x.data : null; return r;
+    }, function () { r.data.rel_hoje = null; return r; });
+  }
   function carregar() {
-    return buscarDados().then(function (r) {
+    return buscarDados().then(buscarRelHoje).then(function (r) {
       if (r.error) throw r.error;
       D = r.data;
       return carregarFeriados().then(function () { ultimaChave = chaveFer(); desenhar(); });
@@ -611,8 +618,16 @@
   }
   function numChamado(s) { var m = String(s.descricao || "").match(/chamado\s*n[º°o]?\s*(\d+)/i); return m ? m[1] : ""; }
   // ---------- 📋 pendências de fechamento (relatório, conclusão, saída esquecida, Fim do veículo) — avisos dentro do app ----------
-  function lerRel() { try { var d = JSON.parse(localStorage.getItem("age_rel_hoje") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d : { dia: A.isoLocal(new Date()), ids: {} }; } catch (e) { return { dia: A.isoLocal(new Date()), ids: {} }; } }
-  function guardarRel(sid, o) { try { var d = lerRel(); d.ids[sid] = Object.assign({ em: Date.now() }, o); localStorage.setItem("age_rel_hoje", JSON.stringify(d)); } catch (e) { /* sem armazenamento */ } }
+  function lerRel() {
+    var loc = lerRelLocal(), srv = D && D.rel_hoje;
+    if (!srv) return loc;
+    var ids = {};
+    srv.forEach(function (x) { var o = ids[x.servico_id] || {}; ids[x.servico_id] = { em: new Date(x.criado_em).getTime(), concl: !!(o.concl || x.concluido), orc: !!(o.orc || x.orcamento), volta: !!(o.volta || x.volta) }; });
+    Object.keys(loc.ids).forEach(function (k) { if (!ids[k]) ids[k] = loc.ids[k]; });
+    return { dia: loc.dia, ids: ids };
+  }
+  function lerRelLocal() { try { var d = JSON.parse(localStorage.getItem("age_rel_hoje") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d : { dia: A.isoLocal(new Date()), ids: {} }; } catch (e) { return { dia: A.isoLocal(new Date()), ids: {} }; } }
+  function guardarRel(sid, o) { try { var d = lerRelLocal(); d.ids[sid] = Object.assign({ em: Date.now() }, o); localStorage.setItem("age_rel_hoje", JSON.stringify(d)); } catch (e) { /* sem armazenamento */ } }
   function pendenciasFechamento() {
     var l = [], rel = lerRel().ids, vistos = {};
     D.servicos.forEach(function (s) {
