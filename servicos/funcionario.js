@@ -99,6 +99,7 @@
     try {
       sb = A.cliente({ auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     } catch (e) { telaMensagem("Sem conexão", esc(A.msgErro(e))); return; }
+    if (window.AGE_TESTCAMPO) window.AGE_TESTCAMPO.config(sb, TOKEN);
     carregar().then(function () {
       if (/[?&]recebido=1/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); abrirRecebido(); }
     });
@@ -351,9 +352,11 @@
     agrupar(particulares).forEach(function (gr) { h += cartaoLoja(gr); });
 
     h += registrosHoje();
+    if (window.AGE_TESTCAMPO) h = window.AGE_TESTCAMPO.botao() + h;
     app.innerHTML = h;
 
     A.ligarInstalar($("#b-instalar"));
+    if (window.AGE_TESTCAMPO) window.AGE_TESTCAMPO.ligar();
     if ($("#busca")) { $("#busca").oninput = function () { BUSCA = this.value; aplicarBusca(); }; aplicarBusca(); }
     $("#b-atualizar").onclick = function () { carregar().then(function () { A.avisar("Atualizado"); }); };
     $("#b-novo-serv").onclick = function () { novoServico(null); };
