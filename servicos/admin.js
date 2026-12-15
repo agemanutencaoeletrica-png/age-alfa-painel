@@ -706,7 +706,7 @@
       '<div class="dir"><button class="leve peq" id="b-lerarq" aria-label="Ler arquivo" title="Ler qualquer arquivo: o app reconhece e manda para o lugar certo (contas, acordos, documentos...)">📥<span class="so-larga"> Ler arquivo</span></button><button class="leve peq" id="b-calc" aria-label="Calculadora" title="Calculadora">🧮</button><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia e dos Parceiros SuperMec-BH (abre em outra aba)" aria-label="Suporte GEDia e Parceiros SuperMec-BH">🛟<span class="so-larga"> Suporte GEDia · SuperMec-BH ↗</span></a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
       '<button class="leve peq" id="b-recarregar" aria-label="Atualizar">↻</button><button class="leve peq" id="b-sair">Sair</button></div></div>' +
       '<div class="menu-wrap" id="menu-wrap"><div class="barra-menu" id="barra-menu"><button class="prim peq" id="b-menu" aria-expanded="false" aria-controls="abas">☰ Menu<span class="cont" id="menu-cont" hidden></span></button><b id="menu-atual"></b>' +
-      '<button class="texto peq dir" id="b-fixar"></button></div><nav class="abas" id="abas"></nav></div><main id="conteudo"></main>';
+      '<button class="leve peq dir" id="b-busca" aria-label="Buscar no menu" title="Localizar rápido uma função do menu">🔍<span class="so-larga"> Buscar</span></button><button class="texto peq" id="b-fixar"></button></div><nav class="abas" id="abas"></nav></div><main id="conteudo"></main>';
     window.AGE_AGENDA.relogio();
     ligarMenu();
     A.ligarInstalar($("#b-instalar"));
@@ -759,11 +759,55 @@
   function ligarMenu() {
     aplicarMenu(false);
     $("#b-menu").onclick = function () { aplicarMenu(!$("#abas").classList.contains("aberto")); };
+    $("#b-busca").onclick = abrirBusca;
     $("#b-fixar").onclick = function () { try { localStorage.setItem(CHAVE_MENU, menuFixo() ? "0" : "1"); } catch (e) { A.avisar("Não consegui guardar esta escolha neste aparelho.", "erro"); } aplicarMenu(false); };
-    $("#abas").addEventListener("click", function (ev) { if (ev.target.closest("a")) aplicarMenu(false); });
+    $("#abas").addEventListener("click", function (ev) { var l = ev.target.closest("a"); if (l) { guardarBusca("", l.getAttribute("href").slice(1)); aplicarMenu(false); } });
     document.addEventListener("click", function (ev) { var n = $("#abas"); if (n && n.classList.contains("aberto") && !ev.target.closest("#menu-wrap")) aplicarMenu(false); });
     document.addEventListener("keydown", function (ev) { var n = $("#abas"); if (ev.key === "Escape" && n && n.classList.contains("aberto") && !document.querySelector(".fundo-modal")) aplicarMenu(false); });
   }
+  // 🔍 lupa do menu: acha uma função pelo nome (sem acento/maiúscula, com apelidos) e guarda as pesquisas e as abas abertas neste aparelho
+  var CHAVE_BUSCA = "age_busca_menu";
+  var APELIDOS = { hoje: "inicio resumo pendencias", agenda: "compromissos calendario", servicos: "chamados bh obras", avisosbh: "aviso nota pedido despesa", pagamentos: "pix comprovante pagar", casa: "contas de casa luz agua cemig", comuns: "contas comuns divisao", compras: "notas fornecedor", faturamento: "nota de servico nfse receber", impostos: "das darf divida acordo", equipe: "funcionario motorista cnh bloquear", ponto: "cartao de ponto horas", veiculos: "carro km combustivel batida ocorrencia", seguro: "seguradora apolice sinistro acionar", empresa: "cnpj dados bancarios pix titular", docs: "documentos certidao", listacompras: "supermercado mercado", config: "configuracoes ordem ocultar", relatorios: "relatorio fotos", boletos: "boleto" };
+  function semAcento(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function lerBusca() { try { var o = JSON.parse(localStorage.getItem(CHAVE_BUSCA) || "{}"); return { termos: o.termos || [], abas: o.abas || [] }; } catch (e) { return { termos: [], abas: [] }; } }
+  function gravarBusca(o) { try { localStorage.setItem(CHAVE_BUSCA, JSON.stringify(o)); } catch (e) { /* sem armazenamento: segue sem guardar */ } }
+  function guardarBusca(termo, chave) {
+    var o = lerBusca(), t = String(termo || "").trim();
+    if (t.length >= 2) o.termos = [t].concat(o.termos.filter(function (x) { return semAcento(x) !== semAcento(t); })).slice(0, 8);
+    if (chave) o.abas = [chave].concat(o.abas.filter(function (x) { return x !== chave; })).slice(0, 6);
+    gravarBusca(o);
+  }
+  function abrirBusca() {
+    var abas = abasMenu();
+    var j = A.janela('<input type="search" id="mb-q" placeholder="Digite o que procura (ex.: boleto, funcionário, seguro…)" autocomplete="off" style="width:100%;margin-bottom:8px"><div id="mb-rec"></div><div id="mb-res"></div>', { titulo: "🔍 Buscar no menu" });
+    var q = j.el.querySelector("#mb-q"), res = j.el.querySelector("#mb-res"), rec = j.el.querySelector("#mb-rec");
+    function item(a) { return '<a href="#' + a[0] + '" data-mb="' + a[0] + '" style="display:block;padding:10px 12px;margin:4px 0;border-radius:8px;border:1px solid var(--borda);border-left:5px solid ' + (COR_ABA[a[0]] || "var(--borda)") + ';text-decoration:none;color:var(--texto)">' + A.esc(a[1]) + "</a>"; }
+    function desenhar() {
+      var t = semAcento(q.value).trim(), o = lerBusca();
+      if (!t) {
+        var porChave = {}; abas.forEach(function (a) { porChave[a[0]] = a; });
+        var ult = o.abas.filter(function (k) { return porChave[k]; }).map(function (k) { return porChave[k]; });
+        rec.innerHTML = (o.termos.length ? '<div style="margin:6px 0 4px;font-size:13px;opacity:.75">Pesquisas recentes</div>' + o.termos.map(function (x) { return '<button class="leve peq" data-mt="' + A.esc(x) + '" style="margin:0 6px 6px 0">🔍 ' + A.esc(x) + "</button>"; }).join("") + ' <button class="texto peq" id="mb-lim">limpar</button>' : "") +
+          (ult.length ? '<div style="margin:6px 0 4px;font-size:13px;opacity:.75">Abertas por último</div>' + ult.map(item).join("") : "");
+        res.innerHTML = o.termos.length || ult.length ? "" : '<p class="dica">Digite parte do nome da função. As pesquisas e as abas que você abrir ficam guardadas aqui, neste aparelho.</p>';
+        return;
+      }
+      rec.innerHTML = "";
+      var palavras = t.split(/\s+/);
+      var ach = abas.filter(function (a) { var alvo = semAcento(a[1] + " " + a[0] + " " + (APELIDOS[a[0]] || "")); return palavras.every(function (w) { return alvo.indexOf(w) >= 0; }); });
+      res.innerHTML = ach.length ? ach.map(item).join("") : '<p class="dica">Nada encontrado para “' + A.esc(q.value.trim()) + "”. Tente outra palavra.</p>";
+    }
+    q.oninput = desenhar;
+    q.onkeydown = function (ev) { if (ev.key === "Enter") { var p = res.querySelector("a[data-mb]"); if (p) p.click(); } };
+    j.el.addEventListener("click", function (ev) {
+      var a = ev.target.closest("a[data-mb]"), mt = ev.target.closest("[data-mt]");
+      if (a) { guardarBusca(q.value, a.getAttribute("data-mb")); j.fechar(); return; }
+      if (mt) { q.value = mt.getAttribute("data-mt"); desenhar(); q.focus(); return; }
+      if (ev.target.id === "mb-lim") { var o = lerBusca(); o.termos = []; gravarBusca(o); desenhar(); }
+    });
+    desenhar(); setTimeout(function () { q.focus(); }, 50);
+  }
+
   // cor de cada grupo de abas no menu: dia a dia (azul), prefeitura/portais (roxo), dinheiro (verde), vendas (laranja), obra/técnico (azul-petróleo), empresa (rosa)
   var COR_ABA = (function () {
     var m = {};
