@@ -1,25 +1,27 @@
-# Pendências do dono — tudo num lugar só (atualizado em 15/12/2026, noite)
+# Pendências do dono — tudo num lugar só (atualizado em 15/12/2026, fim do dia)
 
 Faça de cima para baixo. Ao terminar um bloco, diga "Já fiz o merge, pode seguir" e eu confiro e sigo.
 **Legenda:** ✅ testado por mim (Chromium + dados simulados) · 🟡 testado só em parte · ❌ não testado · 📱 só vale testar no celular/banco reais (só você consegue).
 
-## 1) Merges (PRs abertas, nesta ordem)
-1. **#340** → **#341** → **#342** → **#343** → **#344** (app do funcionário; uma empilhada na outra, **nessa ordem**).
-2. **#345** (histórico de visitas + OS e valor aprovado) → **#346** (aba Aparelhos; empilhada na #345).
-3. **#338** (Dados da empresa no celular) e **#339** (manutenção/combustível do carro): independentes.
-4. **#336** (Desfazer + botão voltar): **com conflito no `sw.js`** — me avise que eu resolvo (ficar com o maior número).
+## 1) Merges e SQLs — situação em 15/12/2026 (noite)
+- **Mescladas:** #335 a #350 (inclui #345 histórico de visitas, #346 Aparelhos, #348 aba Testes, #338, #339, #349 Adiantamentos, #336 Desfazer/Voltar, #350 Abastecimento).
+- **SQLs já rodados pelo dono (conferido por ele, 15/12):** `relatorios-hoje.sql`, `aparelhos.sql`, `manutencao-telegram.sql`, `ocorrencias-veiculo.sql`, `agenda-tipos.sql`, `abastecimento.sql`. Conferir `numero-servico.sql` (já confirmado antes). Isso só prova que entraram; **o funcionamento ainda precisa de teste real** (quadro abaixo).
+- Lembretes com app fechado: ver `servicos/lembretes-funcoes/LEIA-ME.md` (chaves VAPID; enviar SÓ a pública).
 
-## 2) SQLs a rodar (Supabase → projeto `age-servicos` → SQL Editor → New query → colar → Run)
-| Arquivo | Sem ele |
-|---|---|
-| `servicos/relatorios-hoje.sql` | pendências/passo a passo valem só no aparelho do funcionário |
-| `servicos/aparelhos.sql` | aba 📱 Aparelhos só avisa para rodar; sem bloqueio de celular |
-| `servicos/agenda-tipos.sql` | compromisso com tipo novo (ex.: "Retorno") não salva |
-| `servicos/ocorrencias-veiculo.sql` | botão "Problema ou batida no veículo" não grava |
-| `servicos/numero-servico.sql` (conferir se já rodou) | some o "Nº 0001" dos serviços externos |
-Lembretes com app fechado: ver `servicos/lembretes-funcoes/LEIA-ME.md` (chaves VAPID; enviar SÓ a pública).
+## 2) Para testar na prática (a partir de 16/12, aba 🧪 Testes do app)
+| Entrega | Testado por mim (simulado) | Falta (📱 celular / banco real) |
+|---|---|---|
+| ⛽ Abastecimento (litros, valor/litro, total, ler comprovante do posto) #350 | ✅ PDF real do Pix da DMA (lê o total R$ 100,00), envio do KM com abastecimento, painel com R$ e R$/km | 📱 saída de teste sem e com abastecimento; foto real de cupom/maquininha (OCR) |
+| 💵 Adiantamentos de clientes #349 | ✅ comprovante Sicoob do Gabriel (R$ 225,00) | OCR de foto real |
+| 📱 Aparelhos #346 | 🟡 tela e bloqueio simulados | **bloquear de verdade um celular de teste**; cabeçalho `x-aparelho` e CORS |
+| 🧪 Aba Testes #348 | ✅ marcar/anotar/copiar | uso real a partir de 16/12 |
+| 🔧 Manutenção do carro + Telegram #339 | ✅ etiqueta e alertas; script com Telegram simulado | rodar GitHub → Actions → "Alerta de manutenção do carro" → Run workflow |
+| 📋 Relatórios do dia pelo servidor | 🟡 RPC simulada | conferir com funcionário real |
+| 📅 Histórico de visitas, 💲 OS e valor | ✅ simulado | dados reais (OS preservada ao atualizar pelo portal) |
+| 🔙 Desfazer + Voltar #336 | ✅ simulado | celular |
+| Fluxo do funcionário (destino, passo a passo, pendências, cartão por loja, nome do local) | ✅ simulado | um dia inteiro de uso real |
 
-## 3) O que já está testado e o que falta (esta leva)
+## 3) Quadro da leva anterior (testado e falta testar)
 | Entrega | PR | Testado | Falta testar |
 |---|---|---|---|
 | Comprovante de Pix recebido (📥 Ler arquivo e 📷 Nota de serviço) | #335/#337 (mescladas) | ✅ texto do print da Primax, nota certa escolhida | 📱 OCR da foto real |
@@ -44,8 +46,7 @@ Lembretes com app fechado: ver `servicos/lembretes-funcoes/LEIA-ME.md` (chaves V
 - Contas comuns, supermercado, parcelas de cartão, app da casa (`casa-app/`): só dados simulados.
 
 ## 5) Perguntas em aberto para você
-- O app lembrar o nome do local nos "Registros de hoje" do funcionário (hoje some quando o serviço conclui)? Proposto, não respondido.
-- Alerta de manutenção do carro também no Telegram?
+- Pix de combustível pago pela firma: hoje não vai sozinho para 💰 Pagamentos (lançar à parte). Quer que o comprovante lido no abastecimento também lance o pagamento?
 - Relatório da Primax: conferir em 📄 Relatórios se foi enviado sem marcar "Serviço concluído".
 
 ## 6) Coisas que dependem de você ou de terceiros
