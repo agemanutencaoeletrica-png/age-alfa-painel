@@ -25,6 +25,9 @@ window.AGE_CONFIG = {
   // Os mais antigos que já estão no app continuam recebendo as atualizações (finalizado, valor, reprovação).
   CHAMADOS_DESDE: "2026-10-22",
 
+  // Base de saída e volta dos carros (botão "Voltar para a empresa" no app do funcionário). Não é o endereço do CNPJ (esse segue em EMPRESA).
+  BASE: { nome: "Base AGE", endereco: "Rua das Canárias, 249 - Palmeiras, Ibirité - MG" },
+
   // Dados que saem no cabeçalho do orçamento impresso / PDF
   EMPRESA: {
     nome: "AGE Elétrica e Pintura",
