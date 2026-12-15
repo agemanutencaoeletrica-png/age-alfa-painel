@@ -931,7 +931,7 @@
         '<div id="gp-pct" class="cartao oculto" style="margin:6px 0"><b>Etapas de pagamento por porcentagem</b><p class="peq mudo" style="margin:2px 0 6px">Edite os nomes, as porcentagens e os dias após a aprovação. O app calcula o valor de cada etapa pelo total do orçamento e a última fecha o total.</p><div id="gp-pct-rows"></div>' +
         '<div class="acoes"><button type="button" class="peq" id="gp-pct-add">➕ Etapa</button><button type="button" class="peq" id="gp-pct-fix" title="Põe na última etapa o que falta (ou sobra) para somar 100%">⚖ Fechar 100% na última</button></div><div id="gp-pct-soma" class="peq" style="margin-top:4px"></div></div>' +
         '<label>Texto que vai no PDF <span class="peq mudo">(pode editar)</span><textarea id="gp-pag" rows="6" maxlength="2000"></textarea></label>' +
-        '<div class="acoes" style="flex-direction:column"><button class="prim" id="gp-comp">📤 Enviar PDF (WhatsApp, e-mail...)</button><button id="gp-baixar">📄 Baixar PDF</button><button id="gp-zap" class="zap">📲 Mandar pelo WhatsApp do cliente</button></div>' +
+        '<div class="acoes" style="flex-direction:column"><button class="prim" id="gp-comp">📤 Enviar PDF (WhatsApp, e-mail...)</button><button id="gp-previa" title="Ver como o PDF vai ficar, sem enviar nada">👁 Ver prévia</button><button id="gp-baixar">📄 Baixar PDF</button><button id="gp-zap" class="zap">📲 Mandar pelo WhatsApp do cliente</button></div>' +
         '<p class="peq mudo">Depois de gerar, o orçamento fica salvo na aba Orçamentos e você pode ajustar qualquer coisa nele.</p>', { titulo: "Gerar PDF para o cliente" });
       if (window.AGE_CLI && window.AGE_CLI.ligarBusca) window.AGE_CLI.ligarBusca(P, { nome: $("#gp-cli", j.el), tel: $("#gp-tel", j.el), email: $("#gp-email", j.el), end: $("#gp-end", j.el), doc: $("#gp-doc", j.el) });
       function usarCadastro() {
@@ -1083,6 +1083,7 @@
       }
       $("#gp-comp", j.el).onclick = function () { ir("compartilhar"); };
       $("#gp-baixar", j.el).onclick = function () { ir("pdf"); };
+      $("#gp-previa", j.el).onclick = function () { ir("previa"); };
       $("#gp-zap", j.el).onclick = function () { ir("zap"); };
     };
   }
