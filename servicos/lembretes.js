@@ -6,7 +6,7 @@
   var A = window.AGE, $ = A.$, $$ = A.$$, esc = A.esc, P = null;
   var CH = "lembretes_casa", LOCAL = "age_lembretes_casa", E = { itens: [], hist: [] }, existe = false, timer = null, rodando = false, adiados = {}, tocando = null, ctxAudio = null, carregouEm = 0;
   var DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-  var TIPOS = { remedio: "💊 Remédio", escola: "🎒 Escola", consulta: "🩺 Consulta", conta: "💳 Conta/prazo", outro: "🔔 Outro" };
+  var TIPOS = { remedio: "💊 Remédio", escola: "🎒 Escola", consulta: "🩺 Consulta", visita: "🔧 Visita/cliente", conta: "💳 Conta/prazo", outro: "🔔 Outro" };
   var SONS = { bipe: "Bipe curto", sino: "Sino", alarme: "Alarme forte", suave: "Melodia suave", voz: "Voz falando o lembrete", nenhum: "Sem som (só aviso na tela)" };
   var JANELA_MIN = 120;   // depois disso sem resposta, vira "sem resposta" na auditoria
 
@@ -98,8 +98,8 @@
   }
   function iniciar(ctx) {
     P = ctx;
-    var perm = (window.AGE_CONFIG && window.AGE_CONFIG.ABAS_PERMITIDAS) || [];
-    if (rodando || perm.indexOf("lembretes") < 0) return;
+    var perm = window.AGE_CONFIG && window.AGE_CONFIG.ABAS_PERMITIDAS;   // sem lista = painel da AGE (todas as abas)
+    if (rodando || (Array.isArray(perm) && perm.indexOf("lembretes") < 0)) return;
     rodando = true;
     carregar().then(function () { checar(); });
     setInterval(function () { if (Date.now() - carregouEm > 5 * 60000 && !tocando) carregar(); checar(); }, 20000);
