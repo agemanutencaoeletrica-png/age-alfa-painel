@@ -1497,6 +1497,68 @@
   function ehRetorno(s) { return !!(s && /^🔁 RETORNO/.test(String(s.descricao || "").split("\n")[0])); }
   function seloRetorno(s) { return ehRetorno(s) ? '<span class="selo critico" title="Retorno: reparo de serviço já feito">🔁 retorno</span>' : ""; }
   function seloSemMaterial(s) { var m = semMaterial(s); return m ? '<span class="selo critico" title="' + esc(m.falta) + '">📦 aguardando material · ' + esc(m.data.slice(0, 5)) + "</span>" : ""; }
+  // 🔁 fotos do retorno: ANTES (você cola/anexa a foto da reclamação) e DEPOIS (o funcionário envia no relatório). Sem SQL: antes em app_config "retorno_fotos" = { <servico_id>: [{c: caminho, em: ISO}] }
+  var retFotos = null, retExiste = false;
+  function carregarRetFotos(depois) {
+    if (retFotos !== null) { depois(); return; }
+    Promise.resolve(sb.from("app_config").select("*").eq("chave", "retorno_fotos")).then(function (r) {
+      var c = !r.error && r.data && r.data[0]; retExiste = !!c; retFotos = c && c.valor && c.valor.f ? c.valor.f : {};
+    }).catch(function () { retFotos = {}; }).then(depois);
+  }
+  function gravarRetFotos() {
+    var d = { valor: { f: retFotos }, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(retExiste ? sb.from("app_config").update(d).eq("chave", "retorno_fotos") : sb.from("app_config").insert(Object.assign({ chave: "retorno_fotos" }, d)))
+      .then(function (r) { if (r && r.error) throw r.error; retExiste = true; });
+  }
+  function secaoRetorno(el, s, o) {
+    var box = $("#es-retfotos", el); if (!box) return;
+    function depoisDe() { var l = []; S.rel.filter(function (x) { return x.servico_id === s.id && !x.orcamento; }).sort(function (a, b) { return String(a.criado_em).localeCompare(String(b.criado_em)); }).forEach(function (x) { l = l.concat(x.fotos || []); }); return l; }
+    function desenhar() {
+      var antes = (retFotos[s.id] || []), depois = depoisDe();
+      box.innerHTML = '<div class="cartao" style="border-left:4px solid var(--critico)"><b>🔁 Retorno: antes e depois</b>' +
+        '<p class="peq mudo" style="margin:4px 0">ANTES: a foto da reclamação, que você cola (Ctrl+V) ou anexa aqui. DEPOIS: o funcionário envia no relatório (para concluir o retorno a foto do serviço feito é obrigatória).</p>' +
+        '<div class="duas"><div><div class="peq"><b>ANTES</b> (reclamação)</div><div class="fotos" id="rf-antes">' + (antes.length ? antes.map(function (f, i) { return '<div>' + htmlFoto(f.c, "antes") + '<button class="peq perigo" data-rf-del="' + i + '" title="Tirar esta foto">✖</button></div>'; }).join("") : '<span class="mudo peq">Nenhuma foto ainda.</span>') + "</div>" +
+        '<div class="acoes"><button class="peq" id="rf-add">📎 Anexar / colar foto de ANTES</button><input type="file" id="rf-arq" accept="image/*" multiple class="oculto"></div></div>' +
+        '<div><div class="peq"><b>DEPOIS</b> (' + esc(nomeFunc(s.funcionario_id) || "funcionário") + ")</div><div class=\"fotos\" id=\"rf-depois\">" + (depois.length ? depois.map(function (c) { return htmlFoto(c, "depois"); }).join("") : '<span class="mudo peq">⏳ Aguardando o funcionário enviar a foto do depois.</span>') + "</div></div></div>" +
+        (antes.length && depois.length ? '<div class="acoes"><button class="peq" id="rf-comp">📤 Compartilhar antes e depois</button><button class="peq" id="rf-baixar">⬇️ Baixar as fotos</button></div>' : "") + "</div>";
+      hidratarFotos(box);
+      $("#rf-add", box).onclick = function () { $("#rf-arq", box).click(); };
+      $("#rf-arq", box).onchange = function () { enviar(Array.prototype.slice.call(this.files)); this.value = ""; };
+      $$("[data-rf-del]", box).forEach(function (b) { b.onclick = function () {
+        if (!A.confirmar("Tirar esta foto de ANTES?")) return;
+        var f = (retFotos[s.id] || []).splice(Number(b.dataset.rfDel), 1)[0];
+        gravarRetFotos().then(function () { if (f) sb.storage.from("fotos").remove([f.c]); desenhar(); }).catch(falhou);
+      }; });
+      if ($("#rf-comp", box)) $("#rf-comp", box).onclick = function () { compartilharFotos(antes.map(function (f) { return f.c; }).concat(depois), "Antes e depois", "Antes e depois do reparo — " + (o ? o.cliente : ""), this); };
+      if ($("#rf-baixar", box)) $("#rf-baixar", box).onclick = function () { baixarFotos(antes.map(function (f) { return f.c; }).concat(depois), "retorno", this); };
+    }
+    function enviar(arqs) {
+      arqs = arqs.filter(function (f) { return /^image\//.test(f.type); });
+      if (!arqs.length) { A.avisar("Escolha ou cole uma imagem.", "erro"); return Promise.resolve(); }
+      A.avisar("Enviando a foto de ANTES…", "ok");
+      return arqs.reduce(function (ant, f) {
+        return ant.then(function () {
+          return A.prepararFoto(f, ["ANTES — reclamação do cliente", A.data(new Date().toISOString())]).then(function (bl) {
+            var cam = "admin/retorno/" + s.id + "-" + A.uuid() + ".jpg";
+            return q(sb.storage.from("fotos").upload(cam, bl, { contentType: "image/jpeg" })).then(function () {
+              (retFotos[s.id] = retFotos[s.id] || []).push({ c: cam, em: new Date().toISOString() });
+            });
+          });
+        });
+      }, Promise.resolve()).then(gravarRetFotos).then(function () { A.avisar("✔ Foto de ANTES guardada.", "ok"); desenhar(); }).catch(falhou);
+    }
+    // colar a imagem (Ctrl+V / colar no celular) enquanto esta janela está aberta
+    function colar(ev) {
+      if (!el.isConnected) { document.removeEventListener("paste", colar); return; }
+      var itens = (ev.clipboardData && ev.clipboardData.items) || [], arqs = [];
+      for (var i = 0; i < itens.length; i++) if (itens[i].kind === "file" && /^image\//.test(itens[i].type)) { var f = itens[i].getAsFile(); if (f) arqs.push(f); }
+      if (!arqs.length) return;
+      ev.preventDefault(); enviar(arqs);
+    }
+    document.addEventListener("paste", colar);
+    carregarRetFotos(desenhar);
+  }
+
   // 🚨 URGENTE: marca na 1ª linha da descrição do serviço (sem SQL novo). O dono marca/tira na caixa de chamados ou na janela do serviço.
   var RE_URG = /🚨 URGENTE/;
   function ehUrgente(s) { return !!(s && s.status !== "concluido" && s.status !== "cancelado" && RE_URG.test(String(s.descricao || "").split("\n")[0])); }
@@ -2345,12 +2407,13 @@
       '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-retorno" title="Abre um novo serviço nesta mesma obra/loja para reparar o que o cliente reclamou (pode ser o mesmo funcionário ou outro)">🔁 Abrir retorno (reparo)</button><button id="es-semmat" class="' + (semMaterial(s) ? "" : "perigo") + '" title="Serviço aguardando material: ele e o chamado continuam abertos, com o aviso">' + (semMaterial(s) ? "✔ Material chegou: retomar" : "📦 Aguardando material") + '</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
       (s.status === "concluido" || s.status === "cancelado" ? "" : '<div class="acoes"><button id="es-urg" class="' + (ehUrgente(s) ? "" : "perigo") + '">' + (ehUrgente(s) ? "✔ Tirar a marca de urgente" : "🚨 Marcar como URGENTE") + "</button></div>") +
       '<hr class="sep"><h3>Registros de ponto neste serviço</h3><div id="es-pontos">' + carregando() + "</div>" +
-      '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
+      (ehRetorno(s) ? '<div id="es-retfotos" style="margin-top:10px"></div>' : "") + '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
       { titulo: "Serviço de " + A.CATEG[s.categoria].nome, larga: true });
     var el = j.el;
     if ($("#es-etapa", el)) $("#es-etapa", el).value = etapaDe(s);
     if ($("#es-aprovar", el)) $("#es-aprovar", el).onclick = function () { aprovarOrcamento(s.id).then(function () { j.fechar(); rota(); abrirServico(s.id); }).catch(falhou); };
 
+    if (ehRetorno(s)) secaoRetorno(el, s, o);
     var rels = S.rel.filter(function (r) { return r.servico_id === id; });
     $("#es-rels", el).innerHTML = rels.length ? rels.map(htmlCartaoRel).join("") : '<div class="mudo peq">Nenhum relatório ainda.</div>';
     $$("[data-rel]", el).forEach(function (d) { d.onclick = function () { abrirRelatorio(d.dataset.rel); }; });
