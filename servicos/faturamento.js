@@ -1551,6 +1551,10 @@
     reconheceRecebimento: function (t) {
       t = String(t || ""); var meu = dig((A.CFG.EMPRESA || {}).documento);
       var pix = /E\d{8}[0-9A-Za-z]{23}/.test(t.replace(/\s/g, ""));
+      // layout "Comprovante de envio Pix" com blocos Recebedor / Pagador (ex.: Sicoob): vale quando o RECEBEDOR é a AGE e o pagador é outra pessoa
+      var rec = t.match(/recebedor([\s\S]*?)pagador([\s\S]*)$/i), recAge = false;
+      if (rec && meu.length >= 11) { var dr = (rec[1].match(/\d[\d.*\/-]*\d/g) || []).join("").replace(/\D/g, ""); recAge = dr.length >= 6 && meu.indexOf(dr) >= 0; }
+      if (recAge && /comprovante|pix/i.test(t) && pix) return !(pagadorDe(t).doc && pagadorDe(t).doc.indexOf(meu) >= 0);
       if (!(/recebido\s+de|pix\s+recebido|voc[eê]\s+recebeu|cr[eé]dito\s+recebido/i.test(t) && (pix || /ag[eê]ncia|institui[cç][aã]o|autentica/i.test(t)) && /comprovante|pix|transfer[eê]ncia|\bTED\b|sispag|dep[oó]sito/i.test(t))) return false;
       if (/pago\s+para|enviado\s+para|pagamento\s+realizado/i.test(t) && !/recebido\s+de/i.test(t)) return false;
       var pg = pagadorDe(t);   // se quem pagou é a própria AGE, não é recebimento
