@@ -1103,7 +1103,7 @@
           seloFeriado(o) +
           (o.telefone || o.email ? '<div class="peq mudo">' + (o.telefone ? "📞 " + esc(o.telefone) + " " : "") + (o.email ? "✉ " + esc(o.email) : "") + "</div>" : "") +
           partes.map(function (s) {
-            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
+            return '<div class="parte ' + s.categoria + '" data-serv="' + s.id + '" role="button" tabindex="0"><div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + (o.prefeitura_id ? "" : seloEtapa(s)) + seloVolta(s) + seloSemMaterial(s) + seloRetorno(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
               (s.status === "aguardando" ? '<button class="peq bom" data-aprovar="' + s.id + '" title="O cliente aprovou o orçamento">✅ Aprovado → executar</button>' : "") +
               (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe</span>' : "") +
               '<span class="peq">' + (s.funcionario_id ? "👷 " + esc(nomeFunc(s.funcionario_id)) : '<span class="selo critico">sem funcionário</span>') + "</span>" +
@@ -1484,6 +1484,19 @@
     var atras = v.data < A.isoLocal(new Date());
     return '<span class="selo ' + (atras ? "critico" : "atencao") + '" title="' + esc(v.falta || "") + '">↩️ ' + (atras ? "voltar (atrasado): " : "voltar em ") + esc(A.dataSimples(v.data)) + "</span>";
   }
+  // 📦 aguardando material (sem SQL novo): linha "📦 dd/mm/aaaa: AGUARDANDO MATERIAL: …" na descrição do serviço aberto;
+  // vale até o dono registrar "✔ dd/mm/aaaa: material disponível — retomar". O serviço e o chamado continuam abertos.
+  var RE_SEMMAT = /^📦 (\d{2}\/\d{2}\/\d{4}): AGUARDANDO MATERIAL(?:: (.*))?$/, RE_MATOK = /^✔ \d{2}\/\d{2}\/\d{4}: material disponível/;
+  function semMaterial(s) {
+    if (!s || (s.status !== "aberto" && s.status !== "em_andamento")) return null;
+    var r = null;
+    String(s.descricao || "").split("\n").forEach(function (l) { var m = l.match(RE_SEMMAT); if (m) r = { data: m[1], falta: m[2] || "" }; else if (RE_MATOK.test(l)) r = null; });
+    return r;
+  }
+  // 🔁 RETORNO: novo serviço na mesma obra/loja para reparar serviço já feito que o cliente reclamou (1ª linha da descrição começa com "🔁 RETORNO")
+  function ehRetorno(s) { return !!(s && /^🔁 RETORNO/.test(String(s.descricao || "").split("\n")[0])); }
+  function seloRetorno(s) { return ehRetorno(s) ? '<span class="selo critico" title="Retorno: reparo de serviço já feito">🔁 retorno</span>' : ""; }
+  function seloSemMaterial(s) { var m = semMaterial(s); return m ? '<span class="selo critico" title="' + esc(m.falta) + '">📦 aguardando material · ' + esc(m.data.slice(0, 5)) + "</span>" : ""; }
   // 🚨 URGENTE: marca na 1ª linha da descrição do serviço (sem SQL novo). O dono marca/tira na caixa de chamados ou na janela do serviço.
   var RE_URG = /🚨 URGENTE/;
   function ehUrgente(s) { return !!(s && s.status !== "concluido" && s.status !== "cancelado" && RE_URG.test(String(s.descricao || "").split("\n")[0])); }
@@ -1505,6 +1518,8 @@
     var semFunc = abertos.filter(function (x) { return !x.funcionario_id; });
     var r = function (txt, cor, x) { return { obra: o, serv: x || sv[0], txt: txt, cor: cor }; };
     var comVolta = abertos.filter(function (x) { return voltaDe(x); })[0];
+    var comSemMat = abertos.filter(function (x) { return semMaterial(x); })[0];
+    if (comSemMat && !problemaPortal(p) && !comVolta) { var sm = semMaterial(comSemMat); return r("📦 aguardando material (" + sm.data.slice(0, 5) + ")" + (sm.falta ? ": " + sm.falta : "") + " — não finalize o chamado", "atencao", comSemMat); }
     if (comVolta && !problemaPortal(p)) { var vv = voltaDe(comVolta); return r("↩️ não terminado: voltar em " + A.dataSimples(vv.data) + (vv.falta ? " (falta: " + vv.falta + ")" : "") + " — não finalize o chamado", vv.data < A.isoLocal(new Date()) ? "critico" : "atencao", comVolta); }
     if (p.outroPrest && (abertos.length || aguard.length)) return r("✖ não pertence à AGE (" + p.outroPrest + "): cancele o serviço", "critico", abertos[0] || aguard[0]);
     if (/cancel/i.test(st) && (abertos.length || aguard.length)) return r("✖ chamado cancelado no portal: cancele o serviço no app", "critico", abertos[0] || aguard[0]);
@@ -2162,7 +2177,7 @@
           var d = String(x.descricao || ""), l1 = /^Chamado nº/.test(d) ? d.split("\n")[0] : "Chamado nº " + c.numero + (c.data ? " (aberto em " + c.data + ")" : "");
           if (c.urgente === true || c.urgente === false) l1 = comUrgencia(l1, c.urgente);   // só mexe se o dono marcou/desmarcou na caixa
           var corpo = !c.desc || (/Histórico:/.test(d) && !/Histórico:/.test(c.desc)) ? d.split("\n").slice(/^Chamado nº/.test(d) ? 1 : 0).join("\n") : c.desc;
-          var colLn = d.split("\n").filter(function (z) { return /^(📦 MATERIAL LIBERADO|✔ Material coletado)/.test(z) && corpo.indexOf(z) < 0; });   // avisos de coleta de material não se perdem
+          var colLn = d.split("\n").filter(function (z) { return /^(📦 MATERIAL LIBERADO|✔ Material coletado|📦 \d{2}\/\d{2}\/\d{4}: AGUARDANDO MATERIAL|✔ \d{2}\/\d{2}\/\d{4}: material disponível)/.test(z) && corpo.indexOf(z) < 0; });   // avisos de coleta de material não se perdem
           var dados = { descricao: l1 + "\n" + corpo + (colLn.length ? "\n" + colLn.join("\n") : "") };
           // finalizado no portal: o serviço que ainda estava aberto no app passa a concluído
           if (pv && (/finaliz/i.test(pv.status || "") || /finaliz/i.test(pv.osSit || "")) && !problemaPortal(pv) && x.status !== "concluido" && x.status !== "cancelado") {
@@ -2304,7 +2319,7 @@
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
-      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + seloVolta(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
+      '<div class="linha">' + A.seloCategoria(s.categoria) + A.seloStatus(s.status) + seloNum(s) + seloUrgente(s) + seloVolta(s) + seloSemMaterial(s) + seloRetorno(s) + (window.AGE_COLETA ? window.AGE_COLETA.selo(s) : "") +
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
       "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
@@ -2327,7 +2342,7 @@
       (o.prefeitura_id || S.semEtapa ? "<div></div>" : '<div><label for="es-etapa">Etapa (o que o funcionário vai fazer)</label><select id="es-etapa"><option value="orcamento">📐 Orçamento — visita, fotos do local e medidas</option><option value="servico">🔧 Serviço — executar (fecha só com foto do serviço feito)</option></select></div>') + "</div>" +
       '<label for="es-desc">O que fazer</label><textarea id="es-desc" rows="4">' + esc(s.descricao || "") + "</textarea>" +
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="es-assin"' + (s.pede_assinatura ? " checked" : "") + '> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label>' +
-      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
+      '<div class="acoes"><button class="prim" id="es-salvar">Salvar</button><span id="es-zap">' + botaoZap(s) + '</span><button id="es-comp">📤 Compartilhar</button><button id="es-voltar" title="Fui à loja, não terminei: o serviço e o chamado continuam abertos, com a data de volta">↩️ Não terminei: voltar</button><button id="es-retorno" title="Abre um novo serviço nesta mesma obra/loja para reparar o que o cliente reclamou (pode ser o mesmo funcionário ou outro)">🔁 Abrir retorno (reparo)</button><button id="es-semmat" class="' + (semMaterial(s) ? "" : "perigo") + '" title="Serviço aguardando material: ele e o chamado continuam abertos, com o aviso">' + (semMaterial(s) ? "✔ Material chegou: retomar" : "📦 Aguardando material") + '</button><button id="es-laudo" title="Monta o texto da Descrição (laudo técnico) para colar no portal do cliente">📝 Laudo para o portal</button><button class="perigo" id="es-apagar">Apagar parte</button></div>' +
       (s.status === "concluido" || s.status === "cancelado" ? "" : '<div class="acoes"><button id="es-urg" class="' + (ehUrgente(s) ? "" : "perigo") + '">' + (ehUrgente(s) ? "✔ Tirar a marca de urgente" : "🚨 Marcar como URGENTE") + "</button></div>") +
       '<hr class="sep"><h3>Registros de ponto neste serviço</h3><div id="es-pontos">' + carregando() + "</div>" +
       '<hr class="sep"><h3>Relatórios</h3><div id="es-rels"></div>',
@@ -2397,6 +2412,42 @@
           $("#es-desc", el).value = n.descricao || ""; $("#es-data", el).value = n.data_prevista || ""; $("#es-st", el).value = n.status;
           A.avisar("Registrado: o serviço continua aberto e volta em " + br(volta).slice(0, 5) + ".", "ok"); rota();
         }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    };
+    // 🔁 retorno: novo serviço na mesma obra, mesma área, já com o mesmo funcionário (dá para trocar) e a descrição do que o cliente reclamou
+    $("#es-retorno", el).onclick = function () {
+      var quando = s.concluido_em ? A.data(s.concluido_em) : A.data(s.criado_em), chamado = String(s.descricao || "").split("\n")[0].match(/^Chamado nº (\S+)/);
+      j.fechar();
+      novoServico(o.id, { cat: s.categoria, func: s.funcionario_id || "", end: o.endereco || "",
+        desc: "🔁 RETORNO — reparo de serviço já feito (" + (s.concluido_em ? "concluído em " : "criado em ") + quando + (chamado ? ", chamado nº " + chamado[1] : "") + ").\nO que o cliente reclamou: " });
+    };
+    // 📦 aguardando material (o serviço NÃO é concluído nem cancelado; o chamado continua aberto)
+    $("#es-semmat", el).onclick = function () {
+      var br = function (iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); }, hojeIso = A.isoLocal(new Date());
+      function gravarLinha(linha, extra, aviso, jj) {
+        var dados = Object.assign({ status: "em_andamento", concluido_em: null, descricao: ((s.descricao || "").trim() ? (s.descricao || "").trim() + "\n" : "") + linha }, extra || {});
+        return q(sb.from("servicos").update(dados).eq("id", id).select().single()).then(function (n) {
+          trocar(S.serv, n); s = n; if (jj) jj.fechar(); j.fechar(); A.avisar(aviso, "ok"); rota(); abrirServico(s.id);
+        });
+      }
+      if (semMaterial(s)) {
+        if (!A.confirmar("O material chegou? Isso tira o aviso de falta de material e o serviço volta a ser executado.")) return;
+        var bt = this; A.ocupado(bt, true, "Salvando...");
+        gravarLinha("✔ " + br(hojeIso) + ": material disponível — retomar o serviço.", null, "✔ Registrado: material disponível.").catch(function (e) { A.ocupado(bt, false); falhou(e); });
+        return;
+      }
+      var jm = A.janela('<p class="mudo peq" style="margin-top:0">Use quando o serviço está <b>aguardando material</b> (não deu para fazer por falta dele). O serviço continua <b>aberto</b> (não conclui, não cancela e o chamado não deve ser finalizado no portal) e fica com o aviso 📦.</p>' +
+        '<div class="duas"><div><label for="sm-dia">Dia</label><input type="date" id="sm-dia" value="' + hojeIso + '"></div><div><label for="sm-volta">Voltar em <span class="peq mudo">(se já souber)</span></label><input type="date" id="sm-volta"></div></div>' +
+        '<label for="sm-falta">Que material falta *</label><textarea id="sm-falta" rows="3" placeholder="ex.: disjuntor 20 A, 30 m de cabo 2,5 mm"></textarea>' +
+        '<div class="acoes"><button class="prim" id="sm-ok">💾 Registrar e manter aberto</button><button id="sm-x">Cancelar</button></div>', { titulo: "📦 Aguardando material" });
+      $("#sm-x", jm.el).onclick = function () { jm.fechar(); };
+      $("#sm-ok", jm.el).onclick = function () {
+        var b = this, dia = $("#sm-dia", jm.el).value, volta = $("#sm-volta", jm.el).value, falta = $("#sm-falta", jm.el).value.trim().replace(/\s*\n+\s*/g, " ");
+        if (!dia) { A.avisar("Informe o dia.", "erro"); return; }
+        if (!falta) { A.avisar("Escreva que material falta.", "erro"); return; }
+        if (volta && volta < dia) { A.avisar("A data de volta não pode ser antes do dia.", "erro"); return; }
+        A.ocupado(b, true, "Salvando...");
+        gravarLinha("📦 " + br(dia) + ": AGUARDANDO MATERIAL: " + falta + (volta ? ". Voltar em " + br(volta) + "." : ""), volta ? { data_prevista: volta } : null, "📦 Registrado: aguardando material (o serviço continua aberto).", jm).catch(function (e) { A.ocupado(b, false); falhou(e); });
       };
     };
     $("#es-comp", el).onclick = function () { A.compartilhar({ titulo: "Serviço · " + (o.cliente || ""), texto: msgServico(s, null, true) }); };
