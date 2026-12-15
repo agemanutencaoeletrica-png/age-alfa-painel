@@ -25,11 +25,9 @@ Sem isto o alarme só toca com o app aberto. Passo a passo completo: `servicos/l
 6. Em cada celular: ⏰ Lembretes → "📲 Avisos com o app fechado". iPhone: instalar o app na tela de início (iOS 16.4+).
 Não foi testado com servidor/celular reais (só a lógica e a geração das chaves). Teste primeiro com um lembrete para daqui a 2 minutos.
 
-## 3) Perguntas para você responder (eu assumi o que está escrito)
-- Nº do funcionário: assumi **sequência automática** (1, 2, 3…). Quer outro número (matrícula) editável?
-- Nº de serviço externo: assumi que o primeiro é **0001**.
-- Contas comuns da casa: assumi divisão **50/50** (botão "Divisão padrão" muda).
-- Receitas: o app troca sozinho a "receita do dia" e o cardápio da semana dentro do catálogo (39 receitas) e aceita as da família. Receitas novas vindas da internet/IA não foram feitas (teriam custo e chave).
+## 3) Decisões confirmadas pelo dono (15/12/2026)
+Nº do funcionário sequencial automático; primeiro serviço externo = Nº 0001; contas comuns 50/50. SQLs `km-combustivel`, `numero-funcionario` e `agenda-iniciar` rodados e testados.
+Lembretes do app da casa: o alarme só toca com o app aberto, a não ser que o servidor de avisos (bloco 2b) seja ligado em cada projeto.
 
 ## 4) Coisas que dependem de você ou de terceiros
 - **Testar no celular real** (nada foi testado em aparelho real): app do funcionário, KM/combustível, agenda com rota, lista de compras, lembretes com som.
