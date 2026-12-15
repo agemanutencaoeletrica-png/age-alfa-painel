@@ -310,7 +310,8 @@
       '<button class="prim" data-ponto="servico"><span class="ic">📷</span>Foto do serviço</button>' +
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
-      ((D.veiculos || []).length ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") + "</div>";
+      ((D.veiculos || []).length ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
+      ((D.veiculos || []).length ? '<button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
 
     h += htmlAgenda();
 
@@ -350,6 +351,7 @@
       bt.onclick = function () { var e = (D.agenda || []).filter(function (x) { return x.id === bt.dataset.agIniciar; })[0]; if (e) iniciarAgenda(e); };
     });
     if ($("#b-km")) $("#b-km").onclick = function () { fluxoKm(); };
+    if ($("#b-ocor")) $("#b-ocor").onclick = function () { fluxoOcorrencia(); };
     $$("[data-ponto]").forEach(function (b) { b.onclick = function () { fluxoPonto(b.dataset.ponto, b.dataset.serv || null); }; });
     $$("[data-relatorio]").forEach(function (b) { b.onclick = function () { fluxoRelatorio(b.dataset.relatorio || null); }; });
     $$("[data-comp]").forEach(function (b) {
@@ -699,6 +701,80 @@
           (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : ""), semComb ? "erro" : "ok");
         carregar().then(function () { if (op.depois) op.depois(); });
       }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(A.msgErro(e)); });
+    };
+  }
+
+  // 🛠 Problema mecânico, batida ou outra ocorrência com o veículo: descrição + fotos do local + GPS (servicos/ocorrencias-veiculo.sql)
+  function fluxoOcorrencia() {
+    var fotos = [], melhor = null, vigia = null, aberto = Date.now();
+    var u = ultimoKmHoje(null), vid = u ? u.veiculo_id : (D.veiculos.length === 1 ? D.veiculos[0].id : "");
+    var j = A.janela(
+      '<p class="peq mudo" style="margin-top:0">Use para avisar o responsável de <b>problema no carro</b> ou <b>batida</b>. Se puder, tire fotos do local e do dano.</p>' +
+      '<label for="fo-veic">Veículo</label><select id="fo-veic"><option value="">Escolha a placa</option>' +
+      D.veiculos.map(function (v) { return '<option value="' + v.id + '">' + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
+      '<label>O que aconteceu?</label><div class="duas"><label class="marca-linha" style="margin:0"><input type="radio" name="fo-tipo" value="mecanico"> 🔧 Problema mecânico</label>' +
+      '<label class="marca-linha" style="margin:0"><input type="radio" name="fo-tipo" value="batida"> 💥 Batida / colisão</label>' +
+      '<label class="marca-linha" style="margin:0"><input type="radio" name="fo-tipo" value="outro"> ⚠️ Outro</label></div>' +
+      '<label for="fo-desc">Descreva *</label><textarea id="fo-desc" rows="4" maxlength="2000" placeholder="Ex.: barulho no freio / bati na traseira de outro carro na Av. Cristiano Machado, sem feridos"></textarea>' +
+      '<label for="fo-pode">Dá para continuar dirigindo?</label><select id="fo-pode"><option value="sim">Sim</option><option value="cuidado">Com cuidado</option><option value="nao">NÃO — o carro está parado</option></select>' +
+      '<label for="fo-km">KM do painel (se souber)</label><input id="fo-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456">' +
+      '<div id="fo-gps" class="aviso">📡 Procurando sua localização...</div>' +
+      '<input type="file" accept="image/*" capture="environment" id="fo-arq" class="oculto">' +
+      '<div id="fo-prev" class="previa"></div><div id="fo-erro"></div>' +
+      '<div class="acoes"><button class="prim grande" id="fo-foto">📷 Tirar foto do local / dano</button><button class="bom grande" id="fo-enviar">✔ Enviar aviso</button></div>',
+      { titulo: "🛠 Problema ou batida no veículo", fixa: true, aoFechar: pararGps });
+    var el = j.el;
+    $("#fo-veic", el).value = vid;
+    function pararGps() { if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
+    if (navigator.geolocation) {
+      vigia = navigator.geolocation.watchPosition(function (p) {
+        if (!melhor || p.coords.accuracy <= melhor.coords.accuracy) melhor = p;
+        var c = $("#fo-gps", el); if (c) { c.className = "aviso ok"; c.textContent = "📍 Localização encontrada (precisão de " + Math.round(melhor.coords.accuracy) + " m)"; }
+      }, function () { var c = $("#fo-gps", el); if (c && !melhor) { c.className = "aviso"; c.textContent = "Sem GPS: o aviso vai sem a localização (descreva onde você está)."; } },
+      { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+    } else { $("#fo-gps", el).textContent = "Este celular não informa a localização: descreva onde você está."; }
+    function erro(m) { $("#fo-erro", el).innerHTML = m ? '<div class="aviso erro">' + esc(m) + "</div>" : ""; }
+    function previa() {
+      $("#fo-prev", el).innerHTML = fotos.map(function (f, n) { return '<div style="position:relative;display:inline-block"><img alt="Foto ' + (n + 1) + '" src="' + f.url + '"><button type="button" class="peq perigo" data-fo-x="' + n + '" style="position:absolute;top:2px;right:2px">✕</button></div>'; }).join("");
+      $$("[data-fo-x]", el).forEach(function (b) { b.onclick = function () { var f = fotos.splice(Number(b.dataset.foX), 1)[0]; if (f && f.url) URL.revokeObjectURL(f.url); previa(); }; });
+      $("#fo-foto", el).innerHTML = fotos.length ? "📷 Tirar mais uma foto (" + fotos.length + ")" : "📷 Tirar foto do local / dano";
+    }
+    var arq = $("#fo-arq", el);
+    $("#fo-foto", el).onclick = function () {
+      if (fotos.length >= 8) { erro("No máximo 8 fotos."); return; }
+      erro(""); arq.value = ""; arq.click();
+    };
+    arq.onchange = function () {
+      var f = arq.files && arq.files[0]; erro(""); if (!f) return;
+      var v = veiculoPorId($("#fo-veic", el).value), quando = new Date(), pos = melhor, tipo = ($('[name="fo-tipo"]:checked', el) || {}).value;
+      var linhas = ["AGE · OCORRÊNCIA " + (tipo === "batida" ? "BATIDA" : tipo === "mecanico" ? "MECÂNICA" : "VEÍCULO") + (v ? " · " + v.placa : ""), D.funcionario.nome, quando.toLocaleString("pt-BR"),
+        pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS"];
+      var b = $("#fo-foto", el); A.ocupado(b, true, "Preparando foto...");
+      A.prepararFoto(f, linhas).then(function (blob) {
+        fotos.push({ blob: blob, url: URL.createObjectURL(blob), caminho: TOKEN + "/" + A.isoLocal(quando) + "/ocorrencia-" + A.uuid() + ".jpg", enviada: false });
+        A.ocupado(b, false); previa();
+      }).catch(function (e) { A.ocupado(b, false); previa(); erro(A.msgErro(e)); });
+    };
+    $("#fo-enviar", el).onclick = function () {
+      var b = this, v = veiculoPorId($("#fo-veic", el).value), tipo = ($('[name="fo-tipo"]:checked', el) || {}).value, desc = $("#fo-desc", el).value.trim();
+      var kmT = A.soDigitos($("#fo-km", el).value), km = kmT ? parseInt(kmT, 10) : null;
+      if (!v) { erro("Escolha o veículo."); return; }
+      if (!tipo) { erro("Marque o que aconteceu: problema mecânico, batida ou outro."); return; }
+      if (desc.length < 5) { erro("Descreva o que aconteceu."); $("#fo-desc", el).focus(); return; }
+      if (!fotos.length && !A.confirmar("Sem fotos. Enviar o aviso mesmo assim?")) return;
+      var pos = melhor;
+      A.ocupado(b, true, "Enviando...");
+      fotos.reduce(function (p, f) { return p.then(function () { return enviarFoto(f); }); }, Promise.resolve()).then(function () {
+        return sb.rpc("registrar_ocorrencia_veiculo", { p_token: TOKEN, p_veiculo_id: v.id, p_tipo: tipo, p_descricao: desc, p_pode_dirigir: $("#fo-pode", el).value, p_km: km,
+          p_fotos: fotos.map(function (f) { return f.caminho; }), p_lat: pos ? pos.coords.latitude : null, p_lng: pos ? pos.coords.longitude : null, p_precisao: pos ? pos.coords.accuracy : null });
+      }).then(function (r) {
+        if (r.error) throw r.error;
+        pararGps(); j.fechar();
+        A.avisar("✔ Aviso enviado ao responsável às " + A.hora(r.data.criado_em) + ". Se for urgente, ligue também.", "ok");
+      }).catch(function (e) {
+        A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo";
+        var m = A.msgErro(e); erro(/registrar_ocorrencia_veiculo|schema cache|could not find/i.test(m) ? "Este aviso ainda não foi liberado no sistema. Avise o responsável por telefone." : m);
+      });
     };
   }
 
