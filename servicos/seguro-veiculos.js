@@ -16,7 +16,7 @@
     ["tipo_cob", "Tipo de cobertura (ex.: compreensiva, terceiros)", "text"], ["franquia", "Franquia (R$)", "text"],
     ["tel_sinistro", "📞 Telefone para ACIONAR (sinistro / assistência 24h)", "tel"], ["tel_assist", "Outro telefone (guincho, vidros, reboque)", "tel"],
     ["zap_seguradora", "WhatsApp da seguradora (se tiver)", "tel"], ["email_seguradora", "E-mail da seguradora (se tiver)", "email"],
-    ["corretor", "Corretor", "text"], ["corretor_tel", "Telefone / WhatsApp do corretor", "tel"], ["coberturas", "Coberturas e assistências contratadas", "area"],
+    ["cnpj_seguradora", "CNPJ da seguradora / associação", "text"], ["mensalidade", "Mensalidade do seguro (R$)", "text"], ["corretor", "Corretor", "text"], ["corretor_tel", "Telefone / WhatsApp do corretor", "tel"], ["coberturas", "Coberturas e assistências contratadas", "area"],
     ["proprietario", "Proprietário / segurado", "text"], ["doc_prop", "CNPJ / CPF do proprietário", "text"],
     ["chassi", "Chassi", "text"], ["renavam", "RENAVAM", "text"], ["ano", "Ano fabricação / modelo", "text"], ["cor", "Cor", "text"], ["obs", "Observações", "area"]
   ];
@@ -50,6 +50,22 @@
     });
     var sin = fones.filter(function (f) { return /sinistro|assist[êe]ncia|24\s*h|guincho/i.test(f.l); })[0];
     if (sin) r.tel_sinistro = sin.n; else if (fones[0] && r.seguradora) r.tel_sinistro = fones[0].n;
+    // boleto da mensalidade (proteção veicular / seguro): beneficiário = seguradora, CNPJ, telefone, placa, coberturas, valor
+    var bol = flat.match(/benefici[áa]rio final\s*:\s*([A-Za-zÀ-ú0-9 .&\-]{2,50}?)\s+CNPJ\s*:?\s*([\d.\/\-]{14,18})/i);
+    if (bol && /prote[çc][ãa]o veicular|prote[çc][ãa]o de terceiro|assist[êe]ncia 24\s*h|associado|mensalidade|ve[íi]culo/i.test(flat)) {
+      r.seguradora = bol[1].trim().replace(/\s+/g, " ").toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); });
+      var cn = dig(bol[2]); if (cn.length === 14) r.cnpj_seguradora = cn.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+      var tel = flat.match(/(?:dispos[ií][çc][ãa]o|contato|telefone|fone|central)[^()\n]{0,25}(\(?\d{2}\)?\s?\d{4,5}[\s\-]\d{4}|0800[\s.\-]?\d{3}[\s.\-]?\d{3,4})/i);
+      if (tel) r.tel_sinistro = tel[1].trim();
+      var vl = flat.match(/Valor documento[\s\S]{0,400}?\b(\d{1,3}(?:\.\d{3})*,\d{2})\b/i) || flat.match(/\(=\)\s*Valor documento\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+      var ven = flat.match(/VENCIMENTO\s*:\s*(\d{2}\/\d{2}\/\d{4})/) || flat.match(/Data vencimento[\s\S]{0,200}?\d{2}\/\d{2}\/\d{4}[^\d]{1,40}(\d{2}\/\d{2}\/\d{4})/i), ref = flat.match(/Referente a\s*:?\s*([^\n]{3,60})/i), ndoc = flat.match(/N[úu]mero do documento[\s\S]{0,100}?\b(\d{5,10})\b/i);
+      if (vl) r.mensalidade = vl[1];
+      var pl = t.match(/Placa\s*:\s*[A-Z0-9\-]{7,8}[^\n]*\n((?:[ \t]+\S[^\n]*\n){1,8})/);
+      if (pl) r.coberturas = pl[1].split("\n").map(function (x) { return x.trim(); }).filter(Boolean).join("; ");
+      var cota = flat.match(/COTA\s*([\d,]+)\s*\(([^)]{5,60})\)/i);
+      r.tipo_cob = "Proteção veicular (associação)" + (cota ? " — cota de participação " + cota[1] + " (" + cota[2].replace(/\s+/g, " ") + ")" : "");
+      r.obs = ["Boleto" + (ref ? " — " + ref[1].trim() : ""), ndoc ? "documento " + ndoc[1] : "", ven ? "venc. " + ven[1] : "", vl ? "R$ " + vl[1] : ""].filter(Boolean).join(" · ");
+    }
     var corr = flat.match(/corretor[a]?\s*[:\-]?\s*([A-ZÀ-Ú][A-Za-zÀ-ú .&]{4,60})/);
     if (corr) r.corretor = corr[1].trim();
     return r;
@@ -77,6 +93,7 @@
   }
   function dadosDe(v) { return cfg.dados[v.id] || {}; }
   function vigencia(d) {
+    if (!d.vig_fim && !d.apolice && d.seguradora) return { t: "cadastrado: " + d.seguradora + " (sem vigência)", c: "atencao" };
     if (!d.vig_fim) return d.apolice ? { t: "vigência não informada", c: "atencao" } : { t: "sem seguro cadastrado", c: "critico" };
     var dias = Math.ceil((new Date(d.vig_fim + "T23:59:59") - new Date()) / 86400000);
     if (dias < 0) return { t: "⚠️ VENCIDO há " + (-dias) + " dia(s)", c: "critico" };
@@ -89,7 +106,7 @@
     if (cfg === null) { c.innerHTML = '<div class="cartao vazio">Carregando...</div>'; carregar(P, function () { ver(c, P); }); return; }
     var vs = (P.S.veic || []).filter(function (v) { return v.ativo; });
     var abertos = cfg.sinistros.filter(function (s) { return s.status !== "fechado" && s.status !== "pago" && s.status !== "negado"; });
-    c.innerHTML = '<div class="cab-secao"><h2>🛡 Seguro dos veículos</h2><button class="prim" id="sg-acionar">🚨 Acionar seguradora</button></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🛡 Seguro dos veículos</h2><span><button id="sg-boleto">📄 Ler boleto / apólice</button> <button class="prim" id="sg-acionar">🚨 Acionar seguradora</button></span><input type="file" id="sg-barq" accept="application/pdf,image/*" hidden multiple></div>' +
       '<p class="mudo peq" style="margin-top:0">Dados do seguro de cada veículo e a mensagem pronta para <b>acionar a seguradora</b> com tudo: segurado, apólice, veículo, condutor, local, fotos. Em caso de acidente, <b>chame a polícia/SAMU se houver feridos</b> e não assuma culpa no local.</p>' +
       (vs.length ? vs.map(function (v) {
         var d = dadosDe(v), vg = vigencia(d);
@@ -101,6 +118,8 @@
       }).join("") : '<div class="cartao vazio">Cadastre os veículos em 🚗 Veículos primeiro.</div>') +
       '<h3 style="margin:14px 0 6px">📂 Acionamentos (' + abertos.length + " em aberto)</h3>" +
       (cfg.sinistros.length ? cfg.sinistros.slice().sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); }).map(function (s) { return cartaoSin(P, s); }).join("") : '<div class="cartao vazio">Nenhum acionamento registrado.</div>');
+    $("#sg-boleto", c).onclick = function () { $("#sg-barq", c).value = ""; $("#sg-barq", c).click(); };
+    $("#sg-barq", c).onchange = function () { lerEAbrir(P, Array.prototype.slice.call(this.files || []).slice(0, 4), vs, function () { ver(c, P); }); };
     $("#sg-acionar", c).onclick = function () { acionar(P, null, null, function () { ver(c, P); }); };
     $$("[data-sg-ac]", c).forEach(function (b) { b.onclick = function () { acionar(P, b.dataset.sgAc, null, function () { ver(c, P); }); }; });
     $$("[data-sg-ed]", c).forEach(function (b) { b.onclick = function () { editar(P, b.dataset.sgEd, function () { ver(c, P); }); }; });
@@ -122,7 +141,21 @@
   }
 
   // ---------- dados do seguro (+ ler apólice) ----------
-  function editar(P, vid, depois) {
+  // lê o boleto/apólice, acha o carro pela placa e abre o cadastro já preenchido (confira antes de salvar)
+  function lerEAbrir(P, fs, vs, depois) {
+    if (!fs.length) return;
+    var txt = "";
+    A.avisar("📖 Lendo... (foto pode levar até 1 minuto)", "ok");
+    fs.reduce(function (pr, f) { return pr.then(function () { return window.AGE_PAG.lerArquivo(f).then(function (r) { txt += "\n" + (r.texto || ""); }); }); }, Promise.resolve()).then(function () {
+      var r = lerDoc(txt), campos = Object.keys(r).filter(function (k) { return k !== "placa" && r[k]; });
+      if (!campos.length) { A.avisar("Não consegui ler dados neste arquivo. Use \"Dados do seguro\" e digite à mão.", "erro"); return; }
+      var pl = String(r.placa || "").toUpperCase(), v = vs.filter(function (x) { return String(x.placa).toUpperCase().replace(/[^A-Z0-9]/g, "") === pl; })[0];
+      if (!v && vs.length === 1) v = vs[0];
+      if (!v) { A.avisar("Li o documento" + (pl ? " (placa " + pl + ")" : "") + ", mas não achei o veículo. Abra \"Dados do seguro\" do carro certo e use \"Ler apólice\".", "erro"); return; }
+      editar(P, v.id, depois, r);
+    }).catch(function (e) { A.avisar(A.msgErro(e), "erro"); });
+  }
+  function editar(P, vid, depois, pre) {
     var v = P.porId(P.S.veic, vid); if (!v) return;
     var d = Object.assign({ proprietario: (A.CFG.EMPRESA || {}).nome || "", doc_prop: (A.CFG.EMPRESA || {}).documento || "" }, dadosDe(v));
     var h = '<p class="peq mudo" style="margin-top:0">Preencha uma vez; vale para os acionamentos. Dá para <b>ler a apólice ou o documento do carro (CRLV)</b> em PDF ou foto: os dados entram nos campos e você <b>confere antes de salvar</b> (o arquivo não é guardado; foto depende da qualidade da imagem).</p>' +
@@ -133,6 +166,11 @@
     h += '<div class="acoes"><button class="prim" id="sg-salvar">💾 Salvar</button><button id="sg-x">Cancelar</button></div>';
     var j = A.janela(h, { titulo: "🛡 Seguro — " + v.placa, larga: true }), el = j.el;
     DADOS.forEach(function (f) { $("#sg-" + f[0], el).value = d[f[0]] || ""; });
+    if (pre) {
+      var np = 0; DADOS.forEach(function (f) { if (pre[f[0]]) { var inp = $("#sg-" + f[0], el); if (inp.value !== pre[f[0]]) { inp.value = pre[f[0]]; inp.style.background = "rgba(255,200,0,.25)"; np++; } } });
+      var av = pre.placa && String(v.placa).toUpperCase().replace(/[^A-Z0-9]/g, "") !== pre.placa ? "<br>⚠️ A placa lida (" + esc(pre.placa) + ") é diferente da deste veículo (" + esc(v.placa) + "): confira." : "";
+      $("#sg-st", el).innerHTML = "✔ " + np + " campo(s) preenchido(s) pelo documento (em amarelo). <b>Confira antes de salvar.</b>" + av;
+    }
     $("#sg-x", el).onclick = function () { j.fechar(); };
     $("#sg-ler", el).onclick = function () { $("#sg-arq", el).value = ""; $("#sg-arq", el).click(); };
     $("#sg-arq", el).onchange = function () {
