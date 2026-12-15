@@ -131,8 +131,8 @@
     var h = '<div class="cab-secao"><h2>🛒 Lista de compras</h2><span class="mudo peq" id="lc-cont">' + nf + " item(ns) faltando</span></div>" +
       '<div class="cartao"><p class="peq mudo" style="margin-top:0">Toque no item que está <b>faltando</b> (e escreva a quantidade, se quiser). Depois copie, compartilhe ou imprima só o que falta. Também dá para imprimir a lista completa e marcar à mão no mercado.</p>' +
       '<div class="acoes" style="margin:0"><button class="bom" id="lc-merc">🛍 Estou no mercado</button><button class="prim" id="lc-cop">📋 Copiar o que falta</button><button id="lc-comp">📤 Compartilhar</button><button id="lc-imp">🖨 Imprimir o que falta</button><button id="lc-imp-t">🖨 Imprimir lista completa</button><button class="perigo" id="lc-limpar">Limpar marcados</button></div></div>' +
-      '<div class="filtros"><input id="lc-busca" type="search" placeholder="Buscar item (ex.: arroz, sabão)" value="' + esc(busca) + '">' +
-      '<input id="lc-novo" maxlength="80" placeholder="Acrescentar item que não está na lista"><select id="lc-novo-cat">' + CAT.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[0]) + "</option>"; }).join("") + '</select><button id="lc-add">+ Acrescentar</button></div>' +
+      '<div class="filtros"><input id="lc-busca" type="search" placeholder="Buscar item" value="' + esc(busca) + '">' +
+      '<input id="lc-novo" maxlength="80" placeholder="Item novo"><select id="lc-novo-cat">' + CAT.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[0]) + "</option>"; }).join("") + '</select><button id="lc-add">+ Acrescentar</button></div>' +
       '<div id="lc-lista">' + CAT.map(function (cat) {
         var its = itensDe(cat).filter(function (n, i, a) { return a.indexOf(n) === i && (!q || norm(n).indexOf(q) >= 0); });
         if (!its.length) return "";
