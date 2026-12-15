@@ -388,7 +388,7 @@
   // ---------- entrada ----------
   function iniciar() {
     if (!A.configurado()) { A.telaSemConfig(app); return; }
-    try { sb = A.cliente(window.AGE_APAR ? { global: { headers: window.AGE_APAR.cabecalho() } } : undefined); if (window.AGE_LIXO) window.AGE_LIXO.ligar(sb); } catch (e) { app.innerHTML = '<div class="entrada"><div class="aviso erro">' + esc(A.msgErro(e)) + "</div></div>"; return; }
+    try { sb = A.cliente(window.AGE_APAR ? { global: { headers: window.AGE_APAR.cabecalho() } } : undefined); if (window.AGE_LIXO) window.AGE_LIXO.ligar(sb); if (window.AGE_DESF) window.AGE_DESF.ligar(sb); } catch (e) { app.innerHTML = '<div class="entrada"><div class="aviso erro">' + esc(A.msgErro(e)) + "</div></div>"; return; }
     sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT" && !window.__aparelhoBloqueado) telaLogin(); });
     sb.auth.getSession().then(function (r) {
       if (r.data && r.data.session) { if (travaAtiva()) bloquear(verificarAdmin); else verificarAdmin(); }
@@ -710,11 +710,17 @@
       '<div class="dir"><button class="leve peq" id="b-lerarq" aria-label="Ler arquivo" title="Ler qualquer arquivo: o app reconhece e manda para o lugar certo (contas, acordos, documentos...)">📥<span class="so-larga"> Ler arquivo</span></button><button class="leve peq" id="b-calc" aria-label="Calculadora" title="Calculadora">🧮</button><button class="leve peq oculto" id="b-instalar">📲 Instalar app</button><a class="botao leve peq" href="suporte.html" target="_blank" rel="noopener" id="b-suporte" title="Suporte aos clientes do GEDia e dos Parceiros SuperMec-BH (abre em outra aba)" aria-label="Suporte GEDia e Parceiros SuperMec-BH">🛟<span class="so-larga"> Suporte GEDia · SuperMec-BH ↗</span></a><button class="leve peq" id="b-trava" aria-label="Conta: trava com digital e senha">⚙</button>' +
       '<button class="leve peq" id="b-recarregar" aria-label="Atualizar">↻</button><button class="leve peq" id="b-sair">Sair</button></div></div>' +
       '<div class="menu-wrap" id="menu-wrap"><div class="barra-menu" id="barra-menu"><button class="prim peq" id="b-menu" aria-expanded="false" aria-controls="abas">☰ Menu<span class="cont" id="menu-cont" hidden></span></button><b id="menu-atual"></b>' +
-      '<button class="leve peq dir" id="b-busca" aria-label="Buscar no menu" title="Localizar rápido uma função do menu">🔍<span class="so-larga"> Buscar</span></button><button class="texto peq" id="b-fixar"></button></div><nav class="abas" id="abas"></nav></div><main id="conteudo"></main>';
+      '<button class="leve peq dir" id="b-voltar" aria-label="Voltar para a tela anterior" title="Voltar para a aba em que você estava">🔙<span class="so-larga"> Voltar</span></button><button class="leve peq" id="b-desfazer" aria-label="Desfazer alteração" title="Desfazer alterações já salvas">↩️<span class="so-larga"> Desfazer</span></button><button class="leve peq" id="b-busca" aria-label="Buscar no menu" title="Localizar rápido uma função do menu">🔍<span class="so-larga"> Buscar</span></button><button class="texto peq" id="b-fixar"></button></div><nav class="abas" id="abas"></nav></div><main id="conteudo"></main>';
     window.AGE_AGENDA.relogio();
     ligarMenu();
     A.ligarInstalar($("#b-instalar"));
     $("#b-sair").onclick = function () { sb.auth.signOut(); };
+    $("#b-desfazer").onclick = function () { if (window.AGE_DESF) window.AGE_DESF.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
+    if (window.AGE_DESF) window.AGE_DESF.contador();
+    $("#b-voltar").onclick = function () {
+      if (!pilhaAbas.length) { A.avisar("Não há tela anterior."); return; }
+      voltando = true; location.hash = "#" + pilhaAbas.pop();
+    };
     $("#b-lerarq").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-calc").onclick = function () { window.AGE_CALCR.abrir(); };
     if (A.CFG.MODO === "parceiro-bh" && $("#b-suporte")) $("#b-suporte").style.display = "none";   // suporte do GEDia é só da AGE
@@ -843,7 +849,7 @@
     contarMenu();
   }
 
-  var ultimaAba = null;
+  var ultimaAba = null, pilhaAbas = [], voltando = false;
   function segurarRolagem(y) { window.AGE_ROLAGEM(y); }   // (comum.js) segura a rolagem no lugar até a tela voltar a ter altura
   function rota() {
     var aba = location.hash.slice(1) || "hoje";
@@ -853,7 +859,9 @@
     var c = $("#conteudo");
     if (!c) return;
     // trocou de aba: começa no topo. Mesma aba (salvou, atualizou sozinho...): a tela fica onde você está.
-    var mudouAba = aba !== ultimaAba; ultimaAba = aba;
+    var mudouAba = aba !== ultimaAba;
+    if (mudouAba && ultimaAba && !voltando) { pilhaAbas.push(ultimaAba); if (pilhaAbas.length > 20) pilhaAbas.shift(); }
+    voltando = false; ultimaAba = aba;
     var yAntes = window.pageYOffset || 0;
     if (mudouAba) window.scrollTo(0, 0);
     (/^x-/.test(aba) ? function (c2) { window.AGE_CONF.verAba(c2, P, aba.slice(2)); } : ({ config: function (c2) { window.AGE_CONF.ver(c2, P); }, hoje: verHoje, agenda: function (c2) { window.AGE_AGENDA.ver(c2, P); }, servicos: verServicos, avisosbh: function (c2) { window.AGE_BH.ver(c2, P); }, executados: verExecutados, arqfotos: function (c2) { window.AGE_ARQFOTOS.ver(c2, P); }, prefeitura: function (c2) { window.AGE_PREF.ver(c2, P); }, cadcaixa: function (c2) { window.AGE_PREF.cadastroCaixa(c2, P); }, rotas: verRotas, lojas: verLojas, ponto: verPonto, pagamentos: function (c2) { window.AGE_PAG.ver(c2, P); }, casa: function (c2) { window.AGE_CASA.ver(c2, P); }, comuns: function (c2) { window.AGE_COMUNS.ver(c2, P); }, compras: function (c2) { window.AGE_COMPRAS.ver(c2, P); }, orclojas: function (c2) { window.AGE_ORCLOJA.ver(c2, P); }, faturamento: function (c2) { window.AGE_FAT.ver(c2, P); }, caixaserv: function (c2) { window.AGE_CXS.ver(c2, P); }, reserva: function (c2) { window.AGE_RESERVA.ver(c2, P); }, ficha: function (c2) { window.AGE_FICHA.ver(c2, P); }, impostos: function (c2) { window.AGE_IMP.ver(c2, P); }, prospeccao: function (c2) { window.AGE_PROSP.ver(c2, P); }, veiculos: verVeiculos, seguro: function (c2) { window.AGE_SEGURO.ver(c2, P); }, relatorios: verRelatorios, clientes: function (c2) { window.AGE_CLI.ver(c2, P); }, orcamentos: verOrcamentos, propostas: function (c2) { window.AGE_PROP.ver(c2, P); }, contratos: function (c2) { window.AGE_CONTR.ver(c2, P); }, parceiros: function (c2) { window.AGE_PARC.ver(c2, P); }, empresa: function (c2) { window.AGE_EMPRESA.ver(c2, P); }, docs: function (c2) { window.AGE_DOCS.ver(c2, P); }, adiantamentos: function (c2) { window.AGE_ADIANT.ver(c2, P); }, aparelhos: function (c2) { window.AGE_APAR.ver(c2, P); }, testes: function (c2) { window.AGE_TESTES.ver(c2, P); }, lixeira: function (c2) { window.AGE_LIXO.ver(c2, P); }, videos: function (c2) { window.AGE_VIDEOS.ver(c2, P); }, socios: function (c2) { window.AGE_SOC.ver(c2, P); }, ferramentas: function (c2) { window.AGE_FERR.ver(c2, P); }, precos: function (c2) { window.AGE_PRECOS.ver(c2, P); }, calculadora: function (c2) { window.AGE_CALC.ver(c2, P); }, custos: function (c2) { window.AGE_CUSTOS.ver(c2, P); }, lavajato: function (c2) { window.AGE_LJ.ver(c2, P); }, equipe: verEquipe, listacompras: function (c2) { window.AGE_LISTA.ver(c2, P); }, receitas: function (c2) { window.AGE_RECEITAS.ver(c2, P); }, lembretes: function (c2) { window.AGE_LEMBRETES.ver(c2, P); }, orccasa: function (c2) { window.AGE_CASAX.orcamento(c2, P); }, manutcasa: function (c2) { window.AGE_CASAX.manutencao(c2, P); }, metascasa: function (c2) { window.AGE_CASAX.metas(c2, P); }, docscasa: function (c2) { window.AGE_CASAX.docs(c2, P); } })[aba])(c);

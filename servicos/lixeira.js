@@ -120,5 +120,5 @@
       });
   }
 
-  window.AGE_LIXO = { ligar: ligar, ver: ver };
+  window.AGE_LIXO = { ligar: ligar, ver: ver, tabelas: TABELAS };
 })();
