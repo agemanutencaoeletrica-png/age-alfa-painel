@@ -943,7 +943,9 @@
       $("#fr-antes-caixa", el).classList.toggle("oculto", !pref);
       $("#fr-antes-ok", el).classList.toggle("oculto", !(pref && s.tem_fotos_antes));
       $("#fr-fotos-r", el).textContent = pref ? "🏛️ Fotos DEPOIS (serviço pronto, até 6)" : $("#fr-orc", el) && $("#fr-orc", el).checked ? "📐 Fotos do ORÇAMENTO (local, medidas — até 6)" : "🔧 Fotos do SERVIÇO REALIZADO (até 6)";
-      $("#fr-add-foto", el).textContent = pref ? "📷 Fotos de DEPOIS" : "📷 Adicionar fotos";
+      var ret = /^🔁 RETORNO/.test(String(s.descricao || "").split("\n")[0]);   // retorno (reparo): a foto de ANTES o responsável já tem; aqui vai o DEPOIS
+      if (ret && !pref) $("#fr-fotos-r", el).textContent = "🔁 RETORNO — fotos do DEPOIS do reparo (obrigatórias para concluir, até 6)";
+      $("#fr-add-foto", el).textContent = pref ? "📷 Fotos de DEPOIS" : ret ? "📷 Fotos de DEPOIS do reparo" : "📷 Adicionar fotos";
       $("#fr-assin-tit", el).textContent = pref ? "✍️ Assinatura do fiscal da prefeitura" : "✍️ Assinatura do responsável no local";
       $("#fr-assin-txt", el).textContent = pref ? "Peça ao fiscal da prefeitura para assinar com o dedo." : "Peça ao gerente (ou ao cliente) para assinar com o dedo.";
       $("#fr-assin-nome", el).placeholder = pref ? "Nome do fiscal" : "Ex.: Carlos (gerente da loja)";
