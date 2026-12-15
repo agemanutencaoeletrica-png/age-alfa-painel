@@ -278,6 +278,23 @@
     if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
     return t;
   }
+  // 📦 aviso do BH: material liberado para coleta (linha gravada pelo dono na descrição; sem SQL novo)
+  function coletaPend(s) {
+    var ls = String(s.descricao || "").split("\n"), feitos = {}, ab = [];
+    ls.forEach(function (l) { var m = l.match(/^✔ Material coletado em \d{2}\/\d{2}\/\d{4} — pedido (\S+)/); if (m) feitos[m[1]] = 1; });
+    ls.forEach(function (l) { var m = l.match(/^📦 MATERIAL LIBERADO PARA COLETA — pedido (\S+)/); if (m && !feitos[m[1]]) ab.push(m[1]); });
+    return ab;
+  }
+  function htmlColeta(s) {
+    var p = coletaPend(s);
+    return p.length ? '<div class="aviso" style="margin:8px 0 0;border-left-color:var(--critico,#c62828)">📦 <b>MATERIAL LIBERADO PARA COLETA</b> (pedido ' + esc(p.join(", ")) + '). Pode ir buscar no BH: <b>Coleta AGE</b>.</div>' : "";
+  }
+  function htmlFaixaColeta() {
+    var l = (D.servicos || []).filter(function (s) { return coletaPend(s).length; });
+    if (!l.length) return "";
+    return '<div class="aviso estado" style="margin-top:10px;border-left-color:var(--critico,#c62828)">📦 <b>Material liberado para coleta (' + l.length + ')</b>' + l.map(function (s) {
+      return '<div class="peq" style="margin-top:3px">' + esc(s.cliente || "") + " · pedido " + esc(coletaPend(s).join(", ")) + "</div>"; }).join("") + "</div>";
+  }
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
@@ -285,7 +302,7 @@
       (D.numero_func || (D.telefone_func && A.soDigitos(D.telefone_func)) ? '<div class="sub ident">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b>" : "") + (D.numero_func && D.telefone_func && A.soDigitos(D.telefone_func) ? " · " : "") + (D.telefone_func && A.soDigitos(D.telefone_func) ? '<a href="tel:' + esc(A.soDigitos(D.telefone_func)) + '" style="color:inherit;text-decoration:none">📞 ' + esc(fmtTel(D.telefone_func)) + "</a>" : "") + "</div>" : "") +
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
-    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlBusca() + avisoFeriado();
+    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';
     if (D.cnh_vencida) h += '<div class="aviso erro">🚗 Sua CNH está vencida: o veículo da empresa fica bloqueado até a renovação. Avise o responsável.</div>';
     h += '<div class="botoes-ponto">' +
@@ -373,6 +390,7 @@
       (s.referencia ? '<div class="peq">🔖 ' + esc(s.referencia) + "</div>" : "") +
       (s.endereco ? '<div class="peq"><a href="' + A.linkEndereco(s.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(s.endereco) + "</a></div>" : "") +
       (s.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s.telefone)) + '">📞 ' + esc(s.telefone) + "</a></div>" : "") +
+      htmlColeta(s) +
       (s.descricao ? '<p style="white-space:pre-wrap;margin:8px 0 0">' + esc(s.descricao) + "</p>" : "") +
       (s.observacoes && !/^Criado por .* pelo app$/.test(s.observacoes) ? '<p class="mudo peq" style="white-space:pre-wrap;margin:6px 0 0">Obs.: ' + esc(s.observacoes) + "</p>" : "") +
       '<div class="acoes">' + (cheg ? '<span class="selo bom" title="A chegada vale para todos os chamados desta loja">✔ Chegada ' + A.hora(cheg.criado_em) + "</span>" +
