@@ -889,7 +889,7 @@
       var aguard = S.orc.filter(function (o) { return o.status === "enviado"; });
       var visitasOrc = S.serv.filter(function (s) { return s.status === "aguardando"; }).length;
       var probl = S.obras.filter(function (o) { return problemaPortal(o.portal); }), reprov = probl.length, pend = pendencias();
-      var h = '<div id="fer-aviso"></div><div id="oc-aviso"></div><div id="sg-aviso"></div><div id="col-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div><div id="pf-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
+      var h = '<div id="fer-aviso"></div><div id="oc-aviso"></div><div id="sg-aviso"></div><div id="mv-aviso"></div><div id="col-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div><div id="pf-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
           var pr = o.portal.reprovado || o.portal.reclamacao, sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0];
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
@@ -942,6 +942,7 @@
       if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso", c), P);
       if (window.AGE_OCVEIC) window.AGE_OCVEIC.aviso($("#oc-aviso", c), P);
       if (window.AGE_SEGURO) window.AGE_SEGURO.aviso($("#sg-aviso", c), P);
+      if (window.AGE_MANVEIC) window.AGE_MANVEIC.aviso($("#mv-aviso", c), P);
       if (window.AGE_COLETA) window.AGE_COLETA.aviso($("#col-aviso", c), P);
       if (window.AGE_BH) window.AGE_BH.aviso($("#bh-aviso", c), P);
       if (window.AGE_BOLETOS) window.AGE_BOLETOS.aviso($("#bl-aviso", c), P);
@@ -2758,8 +2759,9 @@
       '<div class="filtros"><input type="date" id="fv-de" aria-label="De"><input type="date" id="fv-ate" aria-label="Até">' +
       '<select id="fv-veic" aria-label="Veículo"><option value="">Todos os veículos</option>' + S.veic.map(function (v) { return '<option value="' + v.id + '">' + esc(v.placa) + "</option>"; }).join("") + "</select>" +
       '<select id="fv-func" aria-label="Funcionário"><option value="">Todos os funcionários</option>' + S.func.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
-      '<button id="bv-csv">⬇ Planilha (Excel)</button></div><div id="oc-lista"></div><div id="lista-km">' + carregando() + "</div>";
+      '<button id="bv-csv">⬇ Planilha (Excel)</button></div><div id="oc-lista"></div><div id="mv-lista"></div><div id="lista-km">' + carregando() + "</div>";
     if (window.AGE_OCVEIC) window.AGE_OCVEIC.secao($("#oc-lista", c), P);
+    if (window.AGE_MANVEIC) window.AGE_MANVEIC.secao($("#mv-lista", c), P);
     $("#fv-de").value = F.de; $("#fv-ate").value = F.ate; $("#fv-veic").value = F.veic; $("#fv-func").value = F.func;
     ["#fv-de", "#fv-ate", "#fv-veic", "#fv-func"].forEach(function (s) { $(s).onchange = function () { F.de = $("#fv-de").value; F.ate = $("#fv-ate").value; F.veic = $("#fv-veic").value; F.func = $("#fv-func").value; carregar(); }; });
     $("#bv-novo").onclick = function () { editarVeiculo(null); };
