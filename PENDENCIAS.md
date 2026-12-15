@@ -15,7 +15,7 @@ Anuncia Aí (projeto Supabase **`anuncia-ai`**, repositório `anuncia-ai`): `sup
 O app da casa (#316) **não precisa de SQL novo** no seu projeto. No projeto de cada família rodam-se `supabase.sql` e `contas-comuns.sql` (ver `casa-app/README.md`).
 
 
-## 2b) Avisos dos lembretes com o app FECHADO (pedido do dono; precisa de você, uma vez por projeto Supabase)
+## 2b) Avisos dos lembretes com o app FECHADO — **ligar primeiro na AGE** (projeto `age-servicos`; pedido do dono em 15/12/2026; a aba ⏰ Lembretes passou a existir também no painel da AGE) (pedido do dono; precisa de você, uma vez por projeto Supabase)
 Sem isto o alarme só toca com o app aberto. Passo a passo completo: `servicos/lembretes-funcoes/LEIA-ME.md`. Resumo:
 1. Abrir `servicos/gerar-chaves-push.html` → "Gerar as chaves" (a chave privada só vai nos segredos do Supabase, nunca em arquivo nem para mim).
 2. **Rodar o `servicos/lembretes-push.sql`**: Supabase → projeto do app → SQL Editor → New query → colar → Run. Sem ele os celulares não conseguem se cadastrar para receber o aviso.

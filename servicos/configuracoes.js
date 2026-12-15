@@ -5,7 +5,7 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var P = null, semTab = false, ocultas = [], ordem = [], travada = false, abas = [], confExiste = {}, regs = [], filtro = "";
-  var SO_CASA = { listacompras: 1, receitas: 1, lembretes: 1, orccasa: 1, manutcasa: 1, metascasa: 1, docscasa: 1 };   // só no app doméstico
+  var SO_CASA = { listacompras: 1, receitas: 1, orccasa: 1, manutcasa: 1, metascasa: 1, docscasa: 1 };   // só no app doméstico (⏰ Lembretes também aparece no painel da AGE)
   var FIXAS = { hoje: 1, config: 1 };       // estas abas não podem ser escondidas
   var TIPOS = [["texto", "Texto"], ["numero", "Número"], ["valor", "Valor em R$"], ["data", "Data"], ["simnao", "Sim ou não"], ["lista", "Escolha de uma lista"]];
   var MODELOS = [
