@@ -1,0 +1,139 @@
+// 🧪 Testes do app: lista de verificação para a fase de testes (a partir de 16/12/2026). Sem SQL novo.
+// Cada item: ⬜ não testado · ✅ aprovado · ❌ precisa de reparo (com anotação). Estado em app_config "testes_app" + cópia no aparelho.
+// "📋 Copiar o que precisa de reparo" monta o texto para colar na conversa com o assistente (ele não lê o seu banco).
+(function () {
+  "use strict";
+  var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
+  var CH = "testes_app", LOCAL = "age_testes_app";
+  // [id, grupo, título, como testar, aba do painel (opcional), PR]
+  var ITENS = [
+    ["f-passos", "📱 App do funcionário (celular)", "Passo a passo do dia", "Abrir o app do funcionário: o cartão 🧭 mostra o próximo passo certo (saída do veículo → destino → chegada → foto → relatório → saída → volta à empresa).", "", "#342"],
+    ["f-saida-carro", "📱 App do funcionário (celular)", "Saída do veículo com foto do painel (KM + combustível)", "Registrar a saída do carro: pede KM e nível de combustível; aparece no painel (Hoje / 🚗 Veículos).", "veiculos", ""],
+    ["f-destino", "📱 App do funcionário (celular)", "Para onde agora? e rota (Maps/Waze)", "Depois da saída: escolher outra loja da rota ou 🏢 Voltar para a empresa (Rua das Canárias, 249); testar os botões de rota.", "", "#340"],
+    ["f-chegada", "📱 App do funcionário (celular)", "Chegada na loja sem duplicar", "Registrar chegada com foto; tentar registrar de novo na mesma loja: deve recusar.", "ponto", ""],
+    ["f-relatorio", "📱 App do funcionário (celular)", "Relatório: concluir, “não terminei” e só orçamento", "Enviar um relatório de cada tipo; conferir o aviso “CONTINUA EM ANDAMENTO” e o botão “Concluir agora”.", "relatorios", "#340"],
+    ["f-saida-loja", "📱 App do funcionário (celular)", "Saída da loja com KM e combustível", "Registrar a saída; KM do trecho aparece no painel (ponto a ponto).", "veiculos", ""],
+    ["f-pendencias", "📱 App do funcionário (celular)", "📋 Pendências para fechar", "Sair da loja sem relatório: a faixa aparece com botão; enviar o relatório e ela some. (Em outro celular só vale depois do SQL relatorios-hoje.)", "", "#341/#343"],
+    ["f-cartao-loja", "📱 App do funcionário (celular)", "Um cartão por loja (vários chamados)", "Loja com 2+ chamados (ex.: Loja 175): um cartão só, chegada/saída uma vez, cada chamado com foto e relatório.", "", "#344"],
+    ["f-registros", "📱 App do funcionário (celular)", "Registros de hoje mostram o nome do local", "Concluir um serviço e conferir que o registro do dia ainda mostra o nome da loja.", "", "#347"],
+    ["f-busca", "📱 App do funcionário (celular)", "Busca no topo", "Buscar por nº da loja, nº do chamado, cliente e endereço.", "", ""],
+    ["f-agenda", "📱 App do funcionário (celular)", "Minha agenda: rota e Iniciar atendimento", "Compromisso com responsável aparece no app; “Ir agora” abre a rota; “Iniciar atendimento” cria o serviço e a chegada.", "agenda", ""],
+    ["f-numeros", "📱 App do funcionário (celular)", "Nº do funcionário e Nº do serviço externo", "Aparecem “Nº 07” no topo e “Nº 0001” nos serviços sem chamado/loja (precisa dos SQLs numero-*.sql).", "equipe", ""],
+    ["f-ocorrencia", "📱 App do funcionário (celular)", "Problema ou batida no veículo", "Registrar uma ocorrência com foto; aparece em vermelho na tela Hoje (SQL ocorrencias-veiculo.sql).", "veiculos", ""],
+    ["f-coleta", "📱 App do funcionário (celular)", "Material liberado para coleta", "Chamado com aviso do BH mostra a faixa 📦 no app do funcionário.", "", ""],
+
+    ["p-hoje", "🖥️ Painel do dono", "Tela Hoje: contagem de chamados e pendências", "Quadros de chamados abertos/concluídos conferem com Serviços BH; faixa de pendências dos chamados.", "hoje", ""],
+    ["p-veic-manut", "🖥️ Painel do dono", "Manutenção do carro e combustível", "Lançar a etiqueta de troca; alerta na Hoje quando faltar ≤ 1.000 km; combustível reserva/1/4 vem do app do funcionário.", "veiculos", "#339"],
+    ["p-historico", "🖥️ Painel do dono", "📅 Histórico de visitas por loja", "Abrir um serviço da Loja 175 → Histórico de visitas: dias, quem foi, chegada, saída, chamados e relatórios batem com o real.", "servicos", "#345"],
+    ["p-osvalor", "🖥️ Painel do dono", "💲 OS e valor aprovado", "Gravar OS 42271 / R$ 600,00 e OS 43921 / R$ 1.200,00; depois atualizar chamados pelo portal e conferir que a linha continua.", "servicos", "#345"],
+    ["p-caixa", "🖥️ Painel do dono", "Colar chamados do portal, caixa e lançamento", "Colar lista do portal, lançar, conferir mesmo funcionário por loja, urgente e finalizados automáticos.", "servicos", ""],
+    ["p-material", "🖥️ Painel do dono", "Aguardando material / Não terminei / Retorno", "Testar os três botões na janela do serviço (e as fotos antes/depois do retorno).", "servicos", ""],
+    ["p-coord", "🖥️ Painel do dono", "Orçamentos por coordenador e mensagem", "Filtro de coordenador e botão “📋 Coordenador” montam a mensagem certa.", "servicos", ""],
+    ["p-agenda", "🖥️ Painel do dono", "Agenda: tipos, endereço automático, enviar ao app, virar serviço", "Criar tipo “Retorno”; digitar “Retorno na Primax Betim” e ver o endereço; “Salvar e enviar ao app”; “Virar serviço”.", "agenda", ""],
+    ["p-desfazer", "🖥️ Painel do dono", "↩ Desfazer e 🔙 voltar de tela", "Editar/apagar algo e desfazer; voltar para a aba anterior (PR #336 precisa estar mesclada).", "", "#336"],
+    ["p-empresa", "🖥️ Painel do dono", "Dados da empresa no celular", "Linhas legíveis, valor com largura toda, copiar e compartilhar funcionam.", "empresa", "#338"],
+    ["p-aparelhos", "🖥️ Painel do dono", "📱 Aparelhos: bloquear e liberar", "Rodar aparelhos.sql; entrar com um celular de teste; bloquear pelo computador; conferir que ele cai na tela de bloqueio em até 1 minuto; liberar.", "aparelhos", "#346"],
+    ["p-esposa", "🖥️ Painel do dono", "Login da esposa com acesso total", "Criar o login no Supabase, adicionar em 📱 Aparelhos → Pessoas com acesso total, instalar no celular dela e entrar.", "aparelhos", "#346"],
+    ["p-orc-previa", "🖥️ Painel do dono", "Prévia do orçamento e laudo para o portal", "Abrir a prévia em PDF antes de enviar; gerar o laudo (300 caracteres).", "orcamentos", ""],
+
+    ["l-contas", "📄 Leitura de arquivos reais (foto/PDF)", "Contas de casa: fatura, boleto, Cemig, Detran", "Ler 1 conta de cada tipo com foto/PDF real; conferir valor, vencimento e nome.", "casa", ""],
+    ["l-acordo", "📄 Leitura de arquivos reais (foto/PDF)", "Acordo de dívida (Inter)", "Ler o print/PDF real do acordo; conferir as parcelas.", "casa", ""],
+    ["l-pix", "📄 Leitura de arquivos reais (foto/PDF)", "Comprovante de Pix: saída, de conta da casa e recebido", "Ler um de cada; o recebido dá baixa na nota (ex.: Primax).", "pagamentos", "#335/#337"],
+    ["l-nota", "📄 Leitura de arquivos reais (foto/PDF)", "NFS-e e boleto da AGE", "Ler a nota real (PDF/Word) e o boleto ligado a ela.", "faturamento", ""],
+    ["l-docs", "📄 Leitura de arquivos reais (foto/PDF)", "CNH, Cartão CNPJ e certidões", "Ler os documentos reais; conferir os campos.", "docs", ""],
+    ["l-bh", "📄 Leitura de arquivos reais (foto/PDF)", "Avisos do BH: despesa (SAS), coleta de material, PDF do chamado", "Ler cada tipo com arquivo real.", "avisosbh", ""],
+    ["l-seguro", "📄 Leitura de arquivos reais (foto/PDF)", "Apólice e CRLV (seguro dos veículos)", "Ler a apólice real; conferir vigência e telefones.", "seguro", ""],
+
+    ["a-push", "🔔 Avisos e Telegram", "Lembretes com o app fechado (push)", "Seguir servicos/lembretes-funcoes/LEIA-ME.md; lembrete para daqui a 2 minutos com o app fechado.", "lembretes", ""],
+    ["a-telegram", "🔔 Avisos e Telegram", "Telegram: impostos, chamados 08h/14h, agenda e carro", "Rodar cada fluxo em GitHub → Actions → Run workflow e ver se a mensagem chega (carro: manutencao-telegram.sql primeiro).", "", "#339"],
+    ["a-videos", "🔔 Avisos e Telegram", "Vídeos da aba Como usar e página de apresentação", "Ver os vídeos com som; conferir a legenda e o link público.", "videos", ""],
+  ];
+  var cfg = { itens: {}, extras: [] }, P = null, existe = false, filtro = "pend";
+
+  function carregar(depois) {
+    Promise.resolve(P.sb.from("app_config").select("*").eq("chave", CH)).then(function (r) {
+      var c = !r.error && r.data && r.data[0]; existe = !!c;
+      if (c && c.valor && typeof c.valor === "object") cfg = c.valor;
+      else { try { cfg = JSON.parse(localStorage.getItem(LOCAL) || "null") || cfg; } catch (e) { /* sem cópia */ } }
+    }).catch(function () { try { cfg = JSON.parse(localStorage.getItem(LOCAL) || "null") || cfg; } catch (e) { /* sem cópia */ } }).then(function () {
+      cfg.itens = cfg.itens || {}; cfg.extras = cfg.extras || []; depois();
+    });
+  }
+  function gravar() {
+    try { localStorage.setItem(LOCAL, JSON.stringify(cfg)); } catch (e) { /* sem armazenamento */ }
+    var reg = { chave: CH, valor: cfg, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(P.sb.from("app_config").upsert(reg, { onConflict: "chave" })).then(function (r) { if (r && r.error) throw r.error; existe = true; })
+      .catch(function (e) { A.avisar("Não salvou no servidor (ficou só neste aparelho): " + A.msgErro(e), "erro"); });
+  }
+  function todos() {
+    return ITENS.concat((cfg.extras || []).map(function (x) { return [x.id, "➕ Itens meus", x.t, x.c || "", "", ""]; }));
+  }
+  function est(id) { return cfg.itens[id] || { s: "" }; }
+  function txtItem(it) {
+    var e = est(it[0]);
+    return (e.s === "ok" ? "✅ " : e.s === "ruim" ? "❌ " : "⬜ ") + it[2] + (it[5] ? " [" + it[5] + "]" : "") + (e.nota ? "\n   Anotação: " + e.nota : "") + (e.em ? "  (" + e.em.slice(8, 10) + "/" + e.em.slice(5, 7) + ")" : "");
+  }
+  function relatorio(so) {
+    var ls = todos().filter(function (it) { var s = est(it[0]).s; return so === "ruim" ? s === "ruim" : so === "pend" ? s !== "ok" : true; });
+    if (!ls.length) return "";
+    var gr = {}, ordem = [];
+    ls.forEach(function (it) { if (!gr[it[1]]) { gr[it[1]] = []; ordem.push(it[1]); } gr[it[1]].push(it); });
+    var tot = todos(), ok = tot.filter(function (it) { return est(it[0]).s === "ok"; }).length, ruim = tot.filter(function (it) { return est(it[0]).s === "ruim"; }).length;
+    return "🧪 Testes do app AGE — " + ok + " aprovados, " + ruim + " para reparo, " + (tot.length - ok - ruim) + " sem testar (de " + tot.length + ")\n\n" +
+      ordem.map(function (g) { return g + "\n" + gr[g].map(txtItem).join("\n"); }).join("\n\n");
+  }
+  function copiar(t) {
+    if (!t) { A.avisar("Nada para copiar com este filtro.", "erro"); return; }
+    var fim = function () { A.avisar("📋 Copiado. Cole na conversa com o assistente.", "ok"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(fim, function () { A.compartilhar({ titulo: "Testes do app", texto: t }); });
+    else A.compartilhar({ titulo: "Testes do app", texto: t });
+  }
+
+  function desenhar(c) {
+    var tot = todos(), ok = tot.filter(function (it) { return est(it[0]).s === "ok"; }).length, ruim = tot.filter(function (it) { return est(it[0]).s === "ruim"; }).length;
+    var pct = tot.length ? Math.round(ok * 100 / tot.length) : 0;
+    var vis = tot.filter(function (it) { var s = est(it[0]).s; return filtro === "todos" || (filtro === "pend" && s !== "ok") || (filtro === "ruim" && s === "ruim") || (filtro === "ok" && s === "ok"); });
+    var gr = {}, ordem = [];
+    vis.forEach(function (it) { if (!gr[it[1]]) { gr[it[1]] = []; ordem.push(it[1]); } gr[it[1]].push(it); });
+    c.innerHTML = '<div class="cartao"><h3 style="margin-top:0">🧪 Testes do app</h3>' +
+      '<p class="mudo peq" style="margin-top:0">Marque cada item depois de testar: <b>✅ Aprovado</b> ou <b>❌ Precisa de reparo</b> (anote o que deu errado). O assistente <b>não vê</b> o seu banco: para ele corrigir, toque em <b>📋 Copiar o que precisa de reparo</b> e cole na conversa (junto com prints, se puder).</p>' +
+      '<div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo bom">✅ ' + ok + ' aprovados</span><span class="selo critico">❌ ' + ruim + ' para reparo</span><span class="selo">⬜ ' + (tot.length - ok - ruim) + ' sem testar</span><b class="dir">' + pct + "%</b></div>" +
+      '<div style="height:8px;background:var(--borda);border-radius:6px;margin:8px 0"><div style="height:8px;width:' + pct + '%;background:var(--bom,#15803d);border-radius:6px"></div></div>' +
+      '<div class="acoes"><select id="ts-f"><option value="pend">Falta testar / reparo</option><option value="ruim">Só os que precisam de reparo</option><option value="ok">Só os aprovados</option><option value="todos">Todos</option></select>' +
+      '<button class="prim" id="ts-rep">📋 Copiar o que precisa de reparo</button><button id="ts-pend">📋 Copiar o que falta</button><button id="ts-todos">📋 Copiar tudo</button><button id="ts-comp">📤 Compartilhar</button></div></div>' +
+      (ordem.length ? ordem.map(function (g) {
+        return '<div class="cartao"><h3 style="margin-top:0">' + esc(g) + "</h3>" + gr[g].map(function (it) {
+          var e = est(it[0]), cor = e.s === "ok" ? "var(--bom,#15803d)" : e.s === "ruim" ? "var(--critico,#b91c1c)" : "var(--borda)";
+          return '<div style="border-left:4px solid ' + cor + ';padding:6px 10px;margin:8px 0;background:var(--fundo2,transparent)"><div><b>' + esc(it[2]) + "</b>" + (it[5] ? ' <span class="selo">' + esc(it[5]) + "</span>" : "") + "</div>" +
+            (it[3] ? '<div class="peq mudo">' + esc(it[3]) + "</div>" : "") +
+            '<div class="acoes" style="margin-top:6px"><button class="peq ' + (e.s === "ok" ? "bom" : "") + '" data-ts="ok|' + esc(it[0]) + '">✅ Aprovado</button><button class="peq ' + (e.s === "ruim" ? "perigo" : "") + '" data-ts="ruim|' + esc(it[0]) + '">❌ Precisa de reparo</button>' +
+            (e.s ? '<button class="peq" data-ts="|' + esc(it[0]) + '">⬜ Limpar</button>' : "") + (it[4] ? '<a class="botao peq" href="#' + esc(it[4]) + '">Abrir a aba</a>' : "") + "</div>" +
+            '<input class="peq" data-tn="' + esc(it[0]) + '" placeholder="O que deu errado / observação" value="' + esc(e.nota || "") + '" style="width:100%;margin-top:4px"></div>';
+        }).join("") + "</div>";
+      }).join("") : '<div class="cartao vazio">Nada neste filtro.</div>') +
+      '<div class="cartao"><h3 style="margin-top:0">➕ Item meu</h3><div class="acoes"><input id="ts-novo" placeholder="O que testar (ex.: botão X no celular da esposa)" style="min-width:260px"><button id="ts-add">Adicionar</button></div></div>';
+    $("#ts-f", c).value = filtro;
+    $("#ts-f", c).onchange = function () { filtro = this.value; desenhar(c); };
+    $("#ts-rep", c).onclick = function () { copiar(relatorio("ruim")); };
+    $("#ts-pend", c).onclick = function () { copiar(relatorio("pend")); };
+    $("#ts-todos", c).onclick = function () { copiar(relatorio("todos")); };
+    $("#ts-comp", c).onclick = function () { var t = relatorio("pend"); if (t) A.compartilhar({ titulo: "Testes do app AGE", texto: t }); };
+    $$("[data-ts]", c).forEach(function (b) {
+      b.onclick = function () {
+        var p = b.dataset.ts.split("|"), id = p[1], e = cfg.itens[id] || {};
+        if (!p[0]) delete cfg.itens[id];
+        else { e.s = p[0]; e.em = A.isoLocal(new Date()); cfg.itens[id] = e; }
+        var pos = window.scrollY; gravar().then(function () { desenhar(c); window.scrollTo(0, pos); });
+      };
+    });
+    $$("[data-tn]", c).forEach(function (i) {
+      i.onchange = function () { var id = i.dataset.tn, e = cfg.itens[id] || { s: "" }; e.nota = i.value.trim(); if (!e.em) e.em = A.isoLocal(new Date()); cfg.itens[id] = e; gravar(); };
+    });
+    $("#ts-add", c).onclick = function () {
+      var t = $("#ts-novo", c).value.trim(); if (!t) return;
+      cfg.extras.push({ id: "x-" + Date.now(), t: t }); gravar().then(function () { desenhar(c); });
+    };
+  }
+  function ver(c, ctx) { P = ctx; c.innerHTML = '<div class="cartao">Carregando...</div>'; carregar(function () { desenhar(c); }); }
+  window.AGE_TESTES = { ver: ver, itens: ITENS };
+})();

@@ -272,3 +272,21 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   padding: 10px 12px; box-shadow: 0 12px 24px rgba(0, 0, 0, .25); border-bottom: 1px solid var(--borda); }
 .menu-wrap .abas.suspenso.aberto { display: flex; }
 .barra-menu .cont[hidden] { display: none; }
+
+/* Dados da empresa: linha = nome | valor | botões; no celular o valor ocupa a largura toda e os botões ficam embaixo */
+.em-lista { padding: 4px 12px; }
+.em-lin { display: grid; grid-template-columns: minmax(90px, 30%) 1fr auto; gap: 6px 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--borda, #e5e7eb); }
+.em-lin:last-child { border-bottom: 0; }
+.em-val { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.em-bt { white-space: nowrap; }
+@media (max-width: 640px) {
+  .em-lin { grid-template-columns: 1fr; gap: 4px; }
+  .em-rot { font-size: 13px; opacity: .8; }
+  .em-bt { white-space: normal; }
+}
+/* celular: o topo quebra em duas linhas (marca + hora; botões embaixo) em vez de passar da tela */
+@media (max-width: 520px) {
+  .topo { flex-wrap: wrap; }
+  .topo .dir { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; margin-left: 0 !important; }
+  html, body { overflow-x: hidden; }
+}
