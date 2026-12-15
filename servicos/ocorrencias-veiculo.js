@@ -24,7 +24,7 @@
       '<p style="white-space:pre-wrap;margin:6px 0">' + esc(o.descricao) + "</p>" +
       ((o.fotos || []).length ? '<div class="fotos">' + o.fotos.map(function (f, n) { return P.htmlFoto(f, "Foto " + (n + 1)); }).join("") + "</div>" : '<div class="peq mudo">Sem fotos.</div>') +
       '<div class="acoes">' + (o.resolvido ? '<span class="selo bom">✔ Resolvido ' + (o.resolvido_em ? A.data(o.resolvido_em) : "") + '</span><button class="peq" data-oc-reab="' + o.id + '">Reabrir</button>' :
-        '<button class="peq bom" data-oc-ok="' + o.id + '">✔ Marcar como resolvido</button>') + "</div></div>";
+        '<button class="peq bom" data-oc-ok="' + o.id + '">✔ Marcar como resolvido</button>') + (window.AGE_SEGURO ? '<button class="peq perigo" data-oc-seg="' + o.id + '">🛡 Acionar seguradora</button>' : "") + "</div></div>";
   }
   function ligar(el, P, refazer) {
     var acha = function (id) { return (lista || []).filter(function (x) { return x.id === id; })[0]; };
@@ -37,6 +37,7 @@
       }).catch(function (e) { A.ocupado(b, false); P.falhou(e); });
     }
     $$("[data-oc-ok]", el).forEach(function (b) { b.onclick = function () { mudar(b, b.dataset.ocOk, true); }; });
+    $$("[data-oc-seg]", el).forEach(function (b) { b.onclick = function () { window.AGE_SEGURO.acionarDe(P, b.dataset.ocSeg); }; });
     $$("[data-oc-reab]", el).forEach(function (b) { b.onclick = function () { mudar(b, b.dataset.ocReab, false); }; });
   }
 
