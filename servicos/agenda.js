@@ -8,6 +8,39 @@
   var P = null, ev = [], semTabela = false, mes = null, sel = null, raiz = null, busca = null, vista = "mes";
   var AVISOS = [["", "Não avisar"], ["0", "Na hora"], ["30", "30 min antes"], ["60", "1 hora antes"], ["120", "2 horas antes"], ["1440", "1 dia antes"]];
   var TIPOS = { visita: ["🏠", "Visita"], reuniao: ["🤝", "Reunião"], servico: ["🔧", "Serviço"], prazo: ["⏰", "Prazo"], lembrete: ["🔔", "Lembrete"], outro: ["📌", "Outro"] };
+  // tipos de compromisso editáveis (sem SQL novo para a lista): app_config "agenda_tipos" = [{k, nome, ic, cor}] — k de fábrica (visita...) só muda nome/ícone; k "x_…" são seus.
+  var BASE = JSON.parse(JSON.stringify(TIPOS)), CORES_BASE = { visita: "#38e8ff", reuniao: "#b49bff", servico: "#5dff9c", prazo: "#ff6b8a", lembrete: "#ffcf6b", outro: "#9fb3c8" };
+  var CH_TIPOS = "age_agenda_tipos", tiposLista = null, tiposExiste = false;
+  function aplicarTipos(l) {
+    Object.keys(TIPOS).forEach(function (k) { delete TIPOS[k]; });
+    Object.keys(BASE).forEach(function (k) { TIPOS[k] = BASE[k].slice(); });
+    var css = "";
+    (l || []).forEach(function (t) {
+      if (!t || !t.k) return;
+      if (BASE[t.k]) { TIPOS[t.k] = [t.ic || BASE[t.k][0], t.nome || BASE[t.k][1]]; return; }
+      var cor = /^#[0-9a-fA-F]{6}$/.test(t.cor || "") ? t.cor : "#ff9f43";
+      TIPOS[t.k] = [t.ic || "📌", t.nome || t.k];
+      css += ".t-" + t.k + "{color:" + cor + "}.pt.t-" + t.k + "{background:" + cor + "}.ag-ci.t-" + t.k + "{border-left-color:" + cor + "}.ag-it.t-" + t.k + "{border-left-color:" + cor + "}\n";
+    });
+    var st = document.getElementById("ag-tipos-css");
+    if (!st) { st = document.createElement("style"); st.id = "ag-tipos-css"; document.head.appendChild(st); }
+    st.textContent = css;
+  }
+  function carregarTipos(depois) {
+    if (tiposLista !== null) { depois(); return; }
+    function local() { try { return JSON.parse(localStorage.getItem(CH_TIPOS) || "[]"); } catch (e) { return []; } }
+    Promise.resolve(P.sb.from("app_config").select("*").eq("chave", "agenda_tipos")).then(function (r) {
+      var c = !r.error && r.data && r.data[0]; tiposExiste = !!c;
+      tiposLista = c && c.valor && Array.isArray(c.valor.tipos) ? c.valor.tipos : local();
+    }).catch(function () { tiposLista = local(); }).then(function () { aplicarTipos(tiposLista); depois(); });
+  }
+  function gravarTipos(l) {
+    tiposLista = l; aplicarTipos(l);
+    try { localStorage.setItem(CH_TIPOS, JSON.stringify(l)); } catch (e) { /* sem armazenamento */ }
+    var d = { valor: { tipos: l }, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(tiposExiste ? P.sb.from("app_config").update(d).eq("chave", "agenda_tipos") : P.sb.from("app_config").insert(Object.assign({ chave: "agenda_tipos" }, d)))
+      .then(function (r) { if (r && r.error) throw r.error; tiposExiste = true; });
+  }
   var MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
   var DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"], DIAS_L = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 
@@ -108,7 +141,7 @@
     P = ctx; raiz = c; busca = null;
     var h = new Date(); mes = new Date(h.getFullYear(), h.getMonth(), 1); sel = iso(h);
     c.innerHTML = '<div class="cab-secao"><h2>📅 Agenda</h2></div><div class="cartao vazio">Carregando...</div>';
-    carregar(function () { desenhar(); iniciarAuto(); });
+    carregarTipos(function () { carregar(function () { desenhar(); iniciarAuto(); }); });
   }
   var auto = false;
   function vivo() { return raiz && document.body.contains(raiz) && $("#ag-grade", raiz); }
@@ -269,11 +302,40 @@
     });
     $$("[data-abrir]", raiz).forEach(function (b) { b.onclick = function () { var v = b.dataset.abrir; if (v.charAt(0) === "s") P.abrirServico(v.slice(2)); else location.hash = "#impostos"; }; });
   }
+  // ✏️ janela para criar / renomear / apagar tipos (os de fábrica não se apagam)
+  function editarTipos(depois) {
+    var lista = Object.keys(TIPOS).map(function (k) { var o = (tiposLista || []).filter(function (t) { return t.k === k; })[0] || {}; return { k: k, nome: TIPOS[k][1], ic: TIPOS[k][0], cor: o.cor || CORES_BASE[k] || "#ff9f43" }; });
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">Nomes e ícones dos tipos de compromisso. Os de fábrica só mudam de nome; os seus você pode apagar (compromissos já feitos com um tipo apagado aparecem como “Outro”).</p><div id="te-l"></div>' +
+      '<div class="acoes"><button class="peq" id="te-add">➕ Novo tipo</button></div><div class="acoes"><button class="prim" id="te-ok">💾 Salvar</button><button id="te-x">Cancelar</button></div>', { titulo: "✏️ Tipos de compromisso" });
+    function desenhar() {
+      $("#te-l", j.el).innerHTML = lista.map(function (t, i) {
+        return '<div class="linha" style="gap:6px;align-items:center;margin:4px 0"><input class="te-ic" data-i="' + i + '" value="' + esc(t.ic) + '" maxlength="4" style="width:56px;text-align:center"><input class="te-n" data-i="' + i + '" value="' + esc(t.nome) + '" maxlength="30" style="flex:1">' +
+          (BASE[t.k] ? "" : '<input type="color" class="te-c" data-i="' + i + '" value="' + esc(t.cor) + '" title="Cor no calendário" style="width:44px;padding:0"><button class="peq perigo" data-te-del="' + i + '" title="Apagar este tipo">✖</button>') + "</div>";
+      }).join("");
+      $$("[data-te-del]", j.el).forEach(function (b) { b.onclick = function () { lerCampos(); lista.splice(Number(b.dataset.teDel), 1); desenhar(); }; });
+    }
+    function lerCampos() {
+      $$(".te-n", j.el).forEach(function (x) { lista[Number(x.dataset.i)].nome = x.value.trim(); });
+      $$(".te-ic", j.el).forEach(function (x) { lista[Number(x.dataset.i)].ic = x.value.trim(); });
+      $$(".te-c", j.el).forEach(function (x) { lista[Number(x.dataset.i)].cor = x.value; });
+    }
+    desenhar();
+    $("#te-add", j.el).onclick = function () { lerCampos(); lista.push({ k: "x_" + A.uuid().slice(0, 8), nome: "", ic: "🔁", cor: "#ff9f43" }); desenhar(); var n = $$(".te-n", j.el); n[n.length - 1].focus(); };
+    $("#te-x", j.el).onclick = function () { j.fechar(); };
+    $("#te-ok", j.el).onclick = function () {
+      lerCampos();
+      if (lista.some(function (t) { return !t.nome; })) { A.avisar("Escreva o nome de todos os tipos.", "erro"); return; }
+      var b = this; A.ocupado(b, true, "Salvando...");
+      gravarTipos(lista).then(function () { j.fechar(); A.avisar("Tipos de compromisso salvos.", "ok"); if (depois) depois(); if (vivo()) desenhar2(); })
+        .catch(function (er) { A.ocupado(b, false); A.avisar("Salvei neste aparelho, mas não no servidor: " + (A.msgErro ? A.msgErro(er) : er.message), "erro"); if (depois) depois(); });
+    };
+  }
+  function desenhar2() { try { desenhar(); } catch (e) { /* tela já fechada */ } }
   function editar(e, dia) {
     var novo = !e; e = e || { tipo: "visita", data: dia || sel, hora_ini: "", hora_fim: "", titulo: "", onde: "", obs: "", funcionario_id: "", avisar_min: 60 };
     var mods = todosMods();
     var j = A.janela('<div class="ag-f">' + (novo ? '<label>📋 Modelo de compromisso <span class="peq mudo">(preenche o formulário; você ainda ajusta tudo)</span><select class="a-mod"><option value="">— sem modelo —</option>' + mods.map(function (m, i) { return '<option value="' + i + '">' + (m.meu ? "⭐ " : "") + esc(m.nome) + "</option>"; }).join("") + "</select></label>" : "") + '<label>O quê<input class="a-tit" maxlength="200" value="' + esc(e.titulo) + '" placeholder="Ex.: Visita técnica com as lojas de tinta"></label>' +
-      '<div class="linha" style="gap:8px"><label style="flex:1;min-width:140px">Tipo<select class="a-tipo">' + Object.keys(TIPOS).map(function (k) { return '<option value="' + k + '"' + (k === e.tipo ? " selected" : "") + ">" + TIPOS[k][0] + " " + TIPOS[k][1] + "</option>"; }).join("") + '</select></label>' +
+      '<div class="linha" style="gap:8px"><label style="flex:1;min-width:140px">Tipo <button type="button" class="peq texto" id="a-tipos" title="Criar, renomear ou apagar tipos de compromisso (ex.: Retorno)">✏️ editar tipos</button><select class="a-tipo">' + Object.keys(TIPOS).map(function (k) { return '<option value="' + k + '"' + (k === e.tipo ? " selected" : "") + ">" + TIPOS[k][0] + " " + TIPOS[k][1] + "</option>"; }).join("") + '</select></label>' +
       '<label style="flex:1;min-width:150px">Dia<input class="a-data" type="date" value="' + esc(e.data) + '"></label>' +
       '<label style="width:120px">Início<input class="a-ini" type="time" value="' + esc(String(e.hora_ini || "").slice(0, 5)) + '"></label><label style="width:120px">Fim<input class="a-fim" type="time" value="' + esc(String(e.hora_fim || "").slice(0, 5)) + '"></label></div>' +
       '<label>🔔 Avisar no Telegram<select class="a-av">' + AVISOS.map(function (x) { return '<option value="' + x[0] + '"' + (String(e.avisar_min === null || e.avisar_min === undefined ? "" : e.avisar_min) === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select><span class="peq mudo">Sem horário, o aviso vale para as 8h do dia. Os avisos chegam em até 30 minutos do horário combinado.</span></label>' +
@@ -282,6 +344,13 @@
       '<label>Observação<textarea class="a-obs" rows="3" maxlength="2000">' + esc(e.obs || "") + '</textarea></label></div>' +
       '<div class="acoes"><button class="prim" id="a-ok">💾 Salvar</button><button class="prim" id="a-env" title="Salva e manda para o app do responsável escolhido">📲 Salvar e enviar ao app</button><button id="a-mod-salvar" title="Guarda este compromisso (sem o dia) como modelo para usar de novo">⭐ Salvar como modelo</button>' + (novo ? "" : '<button class="perigo" id="a-del">Apagar</button>') + '<button id="a-x">Cancelar</button></div>', { titulo: novo ? "📅 Novo compromisso" : "📅 Editar compromisso" });
     $("#a-x", j.el).onclick = function () { j.fechar(); };
+    $("#a-tipos", j.el).onclick = function () {
+      editarTipos(function () {
+        var atual = $(".a-tipo", j.el).value;
+        $(".a-tipo", j.el).innerHTML = Object.keys(TIPOS).map(function (k) { return '<option value="' + k + '">' + esc(TIPOS[k][0] + " " + TIPOS[k][1]) + "</option>"; }).join("");
+        $(".a-tipo", j.el).value = TIPOS[atual] ? atual : "outro";
+      });
+    };
     function aplicarMod(m) {
       $(".a-tit", j.el).value = m.titulo || m.nome; $(".a-tipo", j.el).value = TIPOS[m.tipo] ? m.tipo : "outro"; $(".a-ini", j.el).value = m.ini || ""; $(".a-fim", j.el).value = m.fim || "";
       $(".a-av", j.el).value = m.aviso === null || m.aviso === undefined || m.aviso === "" ? "" : String(m.aviso); $(".a-onde", j.el).value = m.onde || ""; $(".a-obs", j.el).value = m.obs || "";
@@ -306,7 +375,7 @@
         if (novo) ev.push((r.data || [v])[0]); else Object.keys(v).forEach(function (k) { e[k] = v[k]; });
         sel = v.data; var d = deIso(sel); mes = new Date(d.getFullYear(), d.getMonth(), 1); j.fechar(); desenhar(); A.avisar("Compromisso salvo", "ok");
         if (enviar) avisoEnvio(v);
-      }).catch(function (er) { A.avisar(/avisar_min|lembrete_enviado/.test(String(er && er.message)) ? "Rode o agenda.sql atualizado no Supabase (novas colunas do aviso)." : (A.msgErro ? A.msgErro(er) : er.message), "erro"); });
+      }).catch(function (er) { if (/agenda_eventos_tipo_check|violates check constraint/.test(String(er && er.message))) { A.avisar("Para salvar um tipo novo, rode o servicos/agenda-tipos.sql no Supabase (projeto age-servicos). Enquanto isso, escolha um dos tipos de fábrica.", "erro"); return; } A.avisar(/avisar_min|lembrete_enviado/.test(String(er && er.message)) ? "Rode o agenda.sql atualizado no Supabase (novas colunas do aviso)." : (A.msgErro ? A.msgErro(er) : er.message), "erro"); });
     }
     $("#a-ok", j.el).onclick = function () { salvar(false); };
     $("#a-env", j.el).onclick = function () { salvar(true); };
