@@ -239,9 +239,9 @@
     r.innerHTML = '<div class="cab-secao" style="margin-top:0"><h3 style="margin:0">🏦 Boletos</h3><span><button class="prim" id="bl-novo">📎 Boleto (PDF)</button> <button id="bl-mao">✍️ Lançar à mão</button></span></div>' +
       '<input type="file" id="bl-arq" accept="application/pdf,.pdf" multiple class="oculto">' +
       '<p class="mudo peq" style="margin-top:0">Guarde aqui o PDF dos boletos que você emitiu (ex.: BH). O app lê o vencimento e o valor, liga à nota de serviço e <b>avisa quando vence</b> (na tela Hoje e na aba Notas e resultado).</p>' +
-      '<div class="ladrilhos"><div class="ladrilho"><div class="peq mudo">🔴 Vencidos</div><b>' + venc.length + "</b><div class=\"peq\">" + din(soma(venc)) + '</div></div>' +
-      '<div class="ladrilho"><div class="peq mudo">🟠 Vencem em 7 dias</div><b>' + prox.length + '</b><div class="peq">' + din(soma(prox)) + '</div></div>' +
-      '<div class="ladrilho"><div class="peq mudo">⏳ Total em aberto</div><b>' + ab.length + '</b><div class="peq">' + din(soma(ab)) + "</div></div></div>" +
+      '<div class="grade"><div class="ladrilho"><div class="r">🔴 Vencidos</div><div class="v">' + venc.length + '</div><div class="d">' + din(soma(venc)) + '</div></div>' +
+      '<div class="ladrilho"><div class="r">🟠 Vencem em 7 dias</div><div class="v">' + prox.length + '</div><div class="d">' + din(soma(prox)) + '</div></div>' +
+      '<div class="ladrilho"><div class="r">⏳ Total em aberto</div><div class="v">' + ab.length + '</div><div class="d">' + din(soma(ab)) + "</div></div></div>" +
       '<div class="filtros">' + [["abertos", "Em aberto"], ["pagos", "Pagos"], ["todos", "Todos"]].map(function (x) { return '<button class="peq' + (filtro === x[0] ? " prim" : "") + '" data-blf="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       (lista.length ? '<div class="tabela-caixa"><table><thead><tr><th>Vencimento</th><th class="num">Valor</th><th>Pagador / nota</th><th>Situação</th><th></th></tr></thead><tbody>' + lista.map(function (b, i) {
         var s = situacao(b), n = notaDe(b);
