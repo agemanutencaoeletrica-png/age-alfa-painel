@@ -1013,6 +1013,14 @@
     return "";
   }
   function ehNFSe(d, texto) { return !motivoRecusa(d, texto); }
+  // em "Notas de serviço", um comprovante de Pix/TED que não é de saída é dinheiro que ENTROU: segue para 💰 Recebi um depósito (dá baixa na nota)
+  function ehComprovanteRecebido(d, texto) {
+    var t = String(texto || "");
+    if (!/^É um comprovante de pagamento/.test(motivoRecusa(d, t) || "")) return false;
+    if (/pago\s+para|enviado\s+para|pagamento\s+realizado|conta\s+de\s+destino/i.test(t) && !/recebido\s+de|pix\s+recebido/i.test(t)) return false;
+    var meu = dig((A.CFG.EMPRESA || {}).documento), pg = pagadorDe(t);
+    return !(meu.length >= 11 && pg.doc && pg.doc.indexOf(meu) >= 0);
+  }
   // boleto emitido pela AGE: não é nota, vai para 🏦 Boletos (ligado à nota de serviço)
   function ehBoleto(d, texto) {
     var t = String(texto || ""); if (!t || ehNFSe(d, t) || !window.AGE_BOLETOS) return false;
@@ -1033,6 +1041,12 @@
           function () { itens.push({ f: f, d: {}, erro: true }); });
       });
     }, Promise.resolve()).then(function () {
+      var comps = itens.filter(function (it) { return !it.erro && !it.nfse && ehComprovanteRecebido(it.d, it.texto); });
+      if (comps.length) {   // comprovantes de Pix/TED recebidos, misturados com notas: seguem para 💰 Recebi um depósito
+        itens = itens.filter(function (it) { return comps.indexOf(it) < 0; });
+        loteDepositos(comps.map(function (it) { return it.f; }), depois);
+        if (!itens.length) { j.fechar(); return; }
+      }
       var bols = itens.filter(function (it) { return !it.erro && ehBoleto(it.d, it.texto); });
       if (bols.length) {   // boletos misturados com notas: seguem para 🏦 Boletos
         itens = itens.filter(function (it) { return bols.indexOf(it) < 0; });
@@ -1119,6 +1133,7 @@
     window.AGE_PAG.lerArquivo(f).then(function (r) {
       j.fechar();
       var d = lerNFSe(r.texto, r.pecas), mot = motivoRecusa(d, r.texto);
+      if (mot && ehComprovanteRecebido(d, r.texto)) { A.avisar("💰 Isto é um comprovante de dinheiro recebido: vou procurar a nota que ele paga.", "ok"); loteDepositos([f], depois); return; }
       if (mot && ehBoleto(d, r.texto)) { A.avisar("🏦 Isto é um boleto: vou guardá-lo em Boletos, ligado à nota.", "ok"); irBoletos([f], depois); return; }
       if (mot) {   // não é nota fiscal de serviço da AGE: não entra
         var jr = A.janela('<div class="aviso erro"><b>⛔ Arquivo recusado:</b> ' + esc(f.name || "") + "<br>" + esc(mot) + "</div>" +
@@ -1536,6 +1551,10 @@
     reconheceRecebimento: function (t) {
       t = String(t || ""); var meu = dig((A.CFG.EMPRESA || {}).documento);
       var pix = /E\d{8}[0-9A-Za-z]{23}/.test(t.replace(/\s/g, ""));
+      // layout "Comprovante de envio Pix" com blocos Recebedor / Pagador (ex.: Sicoob): vale quando o RECEBEDOR é a AGE e o pagador é outra pessoa
+      var rec = t.match(/recebedor([\s\S]*?)pagador([\s\S]*)$/i), recAge = false;
+      if (rec && meu.length >= 11) { var dr = (rec[1].match(/\d[\d.*\/-]*\d/g) || []).join("").replace(/\D/g, ""); recAge = dr.length >= 6 && meu.indexOf(dr) >= 0; }
+      if (recAge && /comprovante|pix/i.test(t) && pix) return !(pagadorDe(t).doc && pagadorDe(t).doc.indexOf(meu) >= 0);
       if (!(/recebido\s+de|pix\s+recebido|voc[eê]\s+recebeu|cr[eé]dito\s+recebido/i.test(t) && (pix || /ag[eê]ncia|institui[cç][aã]o|autentica/i.test(t)) && /comprovante|pix|transfer[eê]ncia|\bTED\b|sispag|dep[oó]sito/i.test(t))) return false;
       if (/pago\s+para|enviado\s+para|pagamento\s+realizado/i.test(t) && !/recebido\s+de/i.test(t)) return false;
       var pg = pagadorDe(t);   // se quem pagou é a própria AGE, não é recebimento
