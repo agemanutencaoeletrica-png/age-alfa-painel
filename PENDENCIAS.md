@@ -2,19 +2,13 @@
 
 Faça de cima para baixo. Ao terminar um bloco, diga "Já fiz o merge, pode seguir" (ou o que fez) e eu confiro e sigo.
 
-## 1) Merges das PRs (GitHub → Pull requests → abrir → Merge pull request)
-Na ordem: **#314** (contagem de chamados), **#315** (ponto, saída da loja, KM e combustível, nº do funcionário, iniciar atendimento, busca no topo, orçamentos por coordenador), **#316** (app da casa: lista de compras, receitas, lembretes, orçamento, manutenção, metas, documentos, kit `casa-app/`).
-Se der conflito em `servicos/sw.js`: eu resolvo ficando com o maior número.
+## 1) Merges das PRs
+Todas até a #319 estão mescladas (15/12/2026); nenhuma aberta.
 
-## 2) SQLs (você roda; eu não acesso o banco)
-Como rodar qualquer um: **Supabase → projeto `age-servicos` → SQL Editor → New query → colar o conteúdo do arquivo → Run.**
-
-| Arquivo (pasta `servicos/`) | Sem ele… | Obrigatório? |
-|---|---|---|
-| `km-combustivel.sql` | o combustível e a "Saída da loja" com KM não são guardados | sim (depois da #315) |
-| `numero-funcionario.sql` | some só o "Nº" do funcionário no app dele e na Equipe | sim (depois da #315) |
-| `agenda-iniciar.sql` | o compromisso iniciado pelo app não vira "feito" na Agenda do painel | opcional |
-| `numero-servico.sql` | os serviços externos ficam sem o "Nº 0001" | conferir se já rodou |
+## 2) SQLs
+Feitos pelo dono em 15/12/2026 no projeto `age-servicos`: `km-combustivel.sql`, `numero-funcionario.sql`, `agenda-iniciar.sql` (sem erro informado; **falta conferir no app**: KM com combustível, "Nº" do funcionário, "Iniciar atendimento" na Agenda).
+Ainda a conferir se já rodou: `servicos/numero-servico.sql` (Nº 0001 dos serviços externos).
+Como rodar qualquer SQL: GitHub → arquivo `.sql` → Raw → copiar tudo → **Supabase → projeto `age-servicos` → SQL Editor → New query → colar → Run**. (Não colar `.md`: só arquivos `.sql`.)
 
 Anuncia Aí (projeto Supabase **`anuncia-ai`**, repositório `anuncia-ai`): `supabase/teste-30-dias.sql` (30 dias grátis na campanha); conferir `supabase/grupo-extra-telegram.sql` + colar de novo o código da função `smart-action`. Depois de **15/01/2027**: voltar a 7 dias (comando comentado no mesmo SQL) e trocar os textos "30 dias".
 
