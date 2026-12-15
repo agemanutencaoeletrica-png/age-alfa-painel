@@ -5705,7 +5705,7 @@
           (f.ativo ? '<div class="acoes"><button class="peq" data-copiar="' + f.id + '">🔗 Copiar link</button>' +
             (f.telefone ? '<a class="botao peq zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, msgLink(f))) + '">📲 Enviar link</a>' : "") +
             (f.email ? '<a class="botao peq" href="mailto:' + esc(f.email) + "?subject=" + encodeURIComponent("Seu link do app da AGE") + "&body=" + encodeURIComponent(msgLink(f).replace(/\*/g, "")) + '">✉ Enviar por e-mail</a>' : "") +
-            '<button class="peq" data-editar="' + f.id + '">Editar</button>' + botaoPagtos(f) + "</div>" : '<div class="acoes"><button class="peq" data-editar="' + f.id + '">Editar / reativar</button>' + botaoPagtos(f) + "</div>") + "</div>";
+            '<button class="peq" data-editar="' + f.id + '">Editar</button>' + botaoPagtos(f) + '<button class="peq perigo" data-bloq="' + f.id + '" title="Desativa: não recebe mais serviço e o link dele para de funcionar">🚫 Bloquear</button></div>' : '<div class="acoes"><button class="peq" data-bloq="' + f.id + '">✅ Reativar</button><button class="peq" data-editar="' + f.id + '">Editar / apagar</button>' + botaoPagtos(f) + "</div>") + "</div>";
       }).join("") : '<div class="cartao vazio">Cadastre o primeiro funcionário.</div>') +
       '<p class="mudo peq">Cada funcionário tem um link próprio e secreto. Se alguém perder o celular ou sair da empresa, use “Editar” → “Gerar novo link” ou desative: o link antigo para de funcionar na hora.</p>' +
       htmlCandidatos();
@@ -5715,6 +5715,18 @@
     ligarCandidatos(c);
     $$("[data-copiar]", c).forEach(function (b) { b.onclick = function () { copiar(linkFunc(porId(S.func, b.dataset.copiar))); }; });
     $$("[data-editar]", c).forEach(function (b) { b.onclick = function () { editarFunc(b.dataset.editar); }; });
+    // 🚫 Bloquear / ✅ Reativar (campo "ativo": inativo não recebe serviço novo, some das listas de escolha e o link para de funcionar)
+    $$("[data-bloq]", c).forEach(function (b) {
+      b.onclick = function () {
+        var f = porId(S.func, b.dataset.bloq); if (!f) return;
+        var abertos = S.serv.filter(function (s) { return s.funcionario_id === f.id && (s.status === "aberto" || s.status === "em_andamento"); }).length;
+        var msg = f.ativo ? "Bloquear " + f.nome + "?\n\n• Não recebe mais serviço (some da lista de escolha e dos envios automáticos).\n• O link dele para de funcionar na hora.\n" + (abertos ? "• Ele tem " + abertos + " serviço(s) em aberto: continuam ligados a ele; escolha outro funcionário na janela de cada serviço.\n" : "") + "\nVocê pode reativar quando quiser." : "Reativar " + f.nome + "? Ele volta a receber serviços e o link dele volta a funcionar.";
+        if (!A.confirmar(msg)) return;
+        A.ocupado(b, true, "Salvando...");
+        q(sb.from("funcionarios").update({ ativo: !f.ativo }).eq("id", f.id).select().single()).then(function (n) { trocar(S.func, n); A.avisar(n.ativo ? "✅ Funcionário reativado." : "🚫 Funcionário bloqueado.", "ok"); rota(); })
+          .catch(function (e) { A.ocupado(b, false); falhou(e); });
+      };
+    });
     $$("[data-pagtos]", c).forEach(function (b) { b.onclick = function () { window.AGE_PAG.extrato(porId(S.func, b.dataset.pagtos), P); }; });
   }
   // 💰 comprovantes e fechamento do funcionário (semana, quinzena, mês) com o total do mês corrente no botão
