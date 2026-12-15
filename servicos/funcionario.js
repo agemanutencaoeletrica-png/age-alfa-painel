@@ -788,7 +788,12 @@
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="loja"> 🏪 Saí da loja / serviço</label>' +
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu o carro)</label></div>' +
       '<label for="fk-km">KM do painel *</label><input id="fk-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456" style="font-size:22px;font-weight:800">' +
-      '<label for="fk-comb">⛽ Nível de combustível *</label><select id="fk-comb"><option value="">Escolha pelo ponteiro</option><option value="reserva">Reserva (E / luz acesa)</option><option value="1/4">1/4</option><option value="1/2">1/2</option><option value="3/4">3/4</option><option value="cheio">Cheio (F)</option></select>' +
+      '<label for="fk-comb">⛽ Nível de combustível *</label><select id="fk-comb"><option value="">Escolha pelo ponteiro</option><option value="reserva">Abaixo de 1/4 (reserva / luz acesa)</option><option value="1/4">1/4</option><option value="1/2">1/2</option><option value="3/4">3/4</option><option value="cheio">Cheio (F)</option></select>' +
+      '<label class="marca-linha"><input type="checkbox" id="fk-ab"> ⛽ Abasteci o carro neste trecho</label>' +
+      '<div id="fk-abbox" class="oculto"><div class="duas"><div><label for="fk-abp">Valor por litro (R$)</label><input id="fk-abp" inputmode="decimal" placeholder="Ex.: 5,89"></div>' +
+      '<div><label for="fk-abl">Litros</label><input id="fk-abl" inputmode="decimal" placeholder="Ex.: 17,5"></div></div>' +
+      '<label for="fk-abv">Total pago (R$)</label><input id="fk-abv" inputmode="decimal" placeholder="Ex.: 100,00"><div class="mudo peq">Preencha dois dos três (valor por litro, litros, total): o terceiro o app calcula.</div><div id="fk-abt" class="peq" style="margin:4px 0"></div>' +
+      '<input type="file" accept="image/*,.pdf" id="fk-abarq" class="oculto"><div class="acoes"><button class="peq" id="fk-abler" type="button">📷 Ler o comprovante do posto (foto ou PDF)</button></div><div id="fk-abmsg" class="peq mudo"></div></div>' +
       '<div id="fk-dica" class="mudo peq"></div>' +
       '<div id="fk-gps" class="aviso">📡 Procurando sua localização...</div>' +
       '<input type="file" accept="image/*" capture="environment" id="fk-arq" class="oculto">' +
@@ -797,6 +802,45 @@
       { titulo: "Veículo — KM", fixa: true, aoFechar: pararGps });
     var el = j.el;
     $("#fk-veic", el).value = vid;
+    // ⛽ abastecimento: valor por litro + litros = total; "Ler o comprovante" preenche (confira antes de enviar)
+    function numAb(v) { v = String(v || "").replace(/\s/g, ""); if (v.indexOf(",") >= 0) v = v.replace(/\./g, "").replace(",", "."); var n = Number(v); return isFinite(n) ? n : 0; }
+    // dois dos três campos bastam: o terceiro sai da conta (total ÷ litros, total ÷ preço ou litros × preço)
+    function valoresAb() {
+      var p = numAb($("#fk-abp", el).value), l = numAb($("#fk-abl", el).value), v = numAb($("#fk-abv", el).value);
+      if (!(p > 0) && l > 0 && v > 0) p = Math.round(v / l * 1000) / 1000;
+      else if (!(l > 0) && p > 0 && v > 0) l = Math.round(v / p * 100) / 100;
+      return { p: p, l: l, v: v };
+    }
+    function totalAb() {
+      var q = valoresAb();
+      $("#fk-abt", el).innerHTML = q.p > 0 && q.l > 0 ? "Confere: <b>" + q.l.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " L × R$ " + q.p.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) + " = R$ " + (Math.round(q.l * q.p * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + "</b>" : "";
+    }
+    $("#fk-ab", el).onchange = function () { $("#fk-abbox", el).classList.toggle("oculto", !this.checked); };
+    $("#fk-abp", el).oninput = totalAb; $("#fk-abl", el).oninput = totalAb; $("#fk-abv", el).oninput = totalAb;
+    function carregarScript(src) {
+      return new Promise(function (ok, falha) {
+        if (document.querySelector('script[data-lazy="' + src + '"]')) { ok(); return; }
+        var sc = document.createElement("script"); sc.src = src; sc.dataset.lazy = src; sc.onload = function () { ok(); }; sc.onerror = function () { falha(new Error("Não consegui carregar o leitor. Verifique a internet.")); }; document.head.appendChild(sc);
+      });
+    }
+    $("#fk-abler", el).onclick = function () { $("#fk-abarq", el).click(); };
+    $("#fk-abarq", el).onchange = function () {
+      var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+      var msg = $("#fk-abmsg", el); msg.className = "peq mudo"; msg.textContent = "📖 Lendo o comprovante... (foto pode levar até 1 minuto)";
+      (window.AGE_PAG ? Promise.resolve() : carregarScript("pagamentos.js")).then(function () { return window.AGE_ABAST ? null : carregarScript("leitor-abastecimento.js"); })
+        .then(function () { return window.AGE_PAG.lerArquivo(f); }).then(function (r) {
+          var d = window.AGE_ABAST.ler(r.texto || "");
+          if (d.preco) $("#fk-abp", el).value = String(d.preco).replace(".", ",");
+          if (d.litros) $("#fk-abl", el).value = String(d.litros).replace(".", ",");
+          if (d.total) $("#fk-abv", el).value = String(d.total.toFixed(2)).replace(".", ",");
+          totalAb();
+          msg.className = "peq " + (d.confere && d.ehPosto ? "" : "erro");
+          msg.textContent = !(d.preco || d.litros || d.total) ? "⚠️ Não consegui ler valores neste comprovante. Digite o valor por litro e os litros." :
+            (d.confere ? "✔ Lido" + (d.tipo ? " (" + d.tipo.toLowerCase() + ")" : "") + ": " : "⚠️ Leitura incompleta ou que não fecha — confira: ") + (d.litros ? numFmt(d.litros) + " L" : "litros ?") + " × " + (d.preco ? "R$ " + numFmt(d.preco) : "preço ?") + (d.total ? " = R$ " + d.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "") + ". Confira antes de enviar." +
+            (d.ehPosto ? "" : " (não parece comprovante de posto)");
+        }).catch(function (e) { msg.className = "peq erro"; msg.textContent = "⚠️ " + (e && e.message ? e.message : "Não consegui ler o comprovante.") + " Digite os valores."; });
+    };
+    function numFmt(n) { return Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 }); }
     function tipoSugerido() {
       if (op.tipo) return op.tipo;
       var x = ultimoKmHoje($("#fk-veic", el).value);
@@ -856,6 +900,8 @@
       if (!tipo) { erro("Marque saída, saída da loja ou fim."); return; }
       if (km === null) { erro("Escreva o KM do painel."); $("#fk-km", el).focus(); return; }
       if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível."); $("#fk-comb", el).focus(); return; }
+      var abOn = $("#fk-ab", el).checked, abq = valoresAb(), abP = abq.p, abL = abq.l;
+      if (abOn && !(abP >= 0.5 && abP <= 30 && abL >= 0.5 && abL <= 300)) { erro("Abastecimento: informe dois dos três (valor por litro de R$ 0,50 a 30,00, litros até 300, total pago), ou desmarque."); return; }
       if (!foto) { erro("Tire a foto do painel."); return; }
       if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id || foto.comb !== $("#fk-comb", el).value) { erro("Você mudou o KM, o combustível, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
       var x = ultimoKmHoje(v.id);
@@ -871,8 +917,14 @@
         p_precisao: foto.pos ? foto.pos.coords.accuracy : null, p_capturado_em: foto.quando.toISOString(),
         p_combustivel: foto.comb, p_servico_id: op.servicoId || null
       };
+      var semAbast = false;
+      if (abOn) { args.p_abast_litros = abL; args.p_abast_preco_litro = abP; }
       enviarFoto(foto).then(function () {
         return sb.rpc("registrar_km", args).then(function (r) {
+          // banco ainda sem o SQL abastecimento.sql: guarda o KM e o combustível sem o abastecimento (e avisa)
+          if (r.error && abOn && /p_abast|schema cache|could not find/i.test(r.error.message || "")) { semAbast = true; delete args.p_abast_litros; delete args.p_abast_preco_litro; return sb.rpc("registrar_km", args); }
+          return r;
+        }).then(function (r) {
           // banco ainda sem o SQL km-combustivel.sql: guarda o KM sem o combustível (e avisa)
           if (r.error && /p_combustivel|p_servico_id|schema cache|could not find/i.test(r.error.message || "") && tipo !== "loja") {
             semComb = true; delete args.p_combustivel; delete args.p_servico_id; return sb.rpc("registrar_km", args);
@@ -883,7 +935,7 @@
         if (r.error) throw r.error;
         j.fechar();
         A.avisar("KM " + (tipo === "fim" ? "final" : tipo === "loja" ? "da saída da loja" : "da saída") + " e combustível registrados às " + A.hora(r.data.criado_em) +
-          (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : ""), semComb ? "erro" : "ok");
+          (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : "") + (semAbast ? " — ATENÇÃO: o abastecimento NÃO foi guardado (falta rodar o SQL no painel); avise o responsável" : (abOn ? " · ⛽ abastecimento R$ " + (Math.round(abP * abL * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + " registrado" : "")), (semComb || semAbast) ? "erro" : "ok");
         carregar().then(function () { if (op.depois) op.depois(); });
       }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(A.msgErro(e)); });
     };
