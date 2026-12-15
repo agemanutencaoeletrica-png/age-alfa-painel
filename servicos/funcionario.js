@@ -348,7 +348,7 @@
     h += '<div class="cab-secao" style="margin-top:18px"><h2>' + (dePref.length ? "Outros serviços" : "Meus serviços") + '</h2><span class="mudo peq">' + particulares.length + "</span>" +
       '<button class="peq dir" id="b-novo-serv">➕ Serviço não cadastrado</button></div>';
     if (!particulares.length) h += '<div class="cartao vazio">Nenhum serviço' + (dePref.length ? " particular" : "") + ' aberto para você agora.<br>Vai fazer um serviço que não está aqui? Toque em <b>➕ Serviço não cadastrado</b>.</div>';
-    particulares.forEach(function (s) { h += cartaoServico(s); });
+    agrupar(particulares).forEach(function (gr) { h += cartaoLoja(gr); });
 
     h += registrosHoje();
     app.innerHTML = h;
@@ -432,6 +432,37 @@
     return h;
   }
 
+  // vários chamados da MESMA loja/cliente: um cartão só, com todos os chamados dentro (chegada e saída valem para todos)
+  function cartaoLoja(gr) {
+    if (gr.length === 1) return cartaoServico(gr[0]);
+    var s0 = gr[0], cheg = chegadaNaLoja(s0), sai = saidaDaLoja(s0);
+    var cats = {}; gr.forEach(function (x) { cats[x.categoria] = 1; });
+    var h = '<div class="cartao" data-busca="' + esc(norm(gr.map(textoBusca).join(" \n "))) + '"><div class="linha">' + Object.keys(cats).map(function (c) { return A.seloCategoria(c); }).join("") +
+      '<span class="selo">' + gr.length + " chamados</span></div><h3 style=\"margin-top:8px\">" + esc(s0.cliente) + "</h3>" + seloFerLoja(s0.loja_id) +
+      (s0.endereco ? '<div class="peq"><a href="' + A.linkEndereco(s0.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(s0.endereco) + "</a></div>" : "") +
+      (s0.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s0.telefone)) + '">📞 ' + esc(s0.telefone) + "</a></div>" : "") +
+      '<div class="acoes">' + (cheg ? '<span class="selo bom">✔ Chegada ' + A.hora(cheg.criado_em) + '</span><button class="peq" data-ponto="saida" data-serv="' + s0.id + '">🏁 Saída da loja</button>' :
+        (sai ? '<span class="selo">🏁 Saiu ' + A.hora(sai.criado_em) + '</span><button class="peq" data-dest-onde="' + s0.id + '">➡️ Para onde agora?</button>' : "") +
+        '<button class="peq" data-ponto="chegada" data-serv="' + s0.id + '">📍 ' + (sai ? "Cheguei de novo" : "Cheguei aqui") + " (vale para os " + gr.length + " chamados)</button>") + "</div>";
+    var cont = {}; gr.forEach(function (x) { var n = numChamado(x); if (n) cont[n] = (cont[n] || 0) + 1; });
+    var dups = Object.keys(cont).filter(function (n) { return cont[n] > 1; });
+    if (dups.length) h += '<div class="aviso erro" style="margin-top:8px">⚠️ O chamado nº <b>' + dups.map(esc).join(", ") + "</b> aparece mais de uma vez nesta loja. Avise o responsável para apagar o repetido.</div>";
+    gr.forEach(function (x, i) {
+      var orc = !x.prefeitura && etapaDe(x) === "orcamento";
+      h += '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--borda,#e5e7eb)"><div class="linha"><b>Chamado ' + (i + 1) + " de " + gr.length + (numChamado(x) ? " · nº " + esc(numChamado(x)) : "") + "</b>" + A.seloStatus(x.status) + selaNumero(x) +
+        (x.data_prevista ? '<span class="dir mudo peq">📅 ' + A.dataSimples(x.data_prevista) + "</span>" : "") + "</div>" +
+        '<div class="peq" style="margin-top:4px">' + (orc ? "📐 <b>ORÇAMENTO</b>: só visita para orçar. Não execute." : "🔧 <b>EXECUTAR</b>. Para concluir, fotos do serviço realizado.") + "</div>" +
+        (x.referencia ? '<div class="peq">🔖 ' + esc(x.referencia) + "</div>" : "") + htmlColeta(x) +
+        (x.descricao ? '<p style="white-space:pre-wrap;margin:6px 0 0">' + esc(x.descricao) + "</p>" : "") +
+        '<div class="acoes"><button class="peq" data-ponto="servico" data-serv="' + x.id + '">📷 Foto</button><button class="peq" data-relatorio="' + x.id + '">📝 Relatório</button><button class="peq" data-comp="' + x.id + '">📤 Compartilhar</button></div></div>';
+    });
+    return h + "</div>";
+  }
+  function agrupar(lista) {
+    var ordem = [], mapa = {};
+    lista.forEach(function (x) { var k = chaveLoja(x); if (!mapa[k]) { mapa[k] = []; ordem.push(k); } mapa[k].push(x); });
+    return ordem.map(function (k) { return mapa[k]; });
+  }
   function registrosHoje() {
     var h = '<div class="cab-secao" style="margin-top:18px"><h2>Registros de hoje</h2></div><div class="cartao">';
     if (!D.pontos_hoje.length) h += '<div class="vazio">Nada registrado hoje.</div>';
