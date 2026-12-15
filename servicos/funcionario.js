@@ -132,7 +132,10 @@
           r.data.numeros = n && !n.error && n.data && typeof n.data === "object" && !Array.isArray(n.data) ? n.data : {}; return r;
         }, function () { r.data.numeros = {}; return r; }).then(function () {
           // nº do funcionário (servicos/numero-funcionario.sql; sem o SQL, segue sem o número)
-          return Promise.resolve(sb.rpc("func_numero", { p_token: TOKEN })).then(function (n) { r.data.numero_func = n && !n.error && n.data ? n.data : null; return r; }, function () { r.data.numero_func = null; return r; });
+          return Promise.resolve(sb.rpc("func_numero", { p_token: TOKEN })).then(function (n) { r.data.numero_func = n && !n.error && n.data ? n.data : null; return r; }, function () { r.data.numero_func = null; return r; }).then(function () {
+            // celular do cadastro (servicos/telefone-funcionario.sql; sem o SQL, segue sem o celular)
+            return Promise.resolve(sb.rpc("func_telefone", { p_token: TOKEN })).then(function (t) { r.data.telefone_func = t && !t.error && typeof t.data === "string" ? t.data : ""; return r; }, function () { r.data.telefone_func = ""; return r; });
+          });
         });
       });
     });
@@ -268,11 +271,19 @@
     return '<div class="aviso estado" style="margin-top:10px"><b>📋 ' + t + " serviço" + (t > 1 ? "s" : "") + " em aberto</b> · 🔧 <b>" + exe + "</b> para executar" +
       (orc ? " · 📐 <b>" + orc + "</b> para orçar (visita)" : "") + " · 🏪 " + Object.keys(lojas).length + (Object.keys(lojas).length > 1 ? " locais" : " local") + "</div>";
   }
+  function fmtTel(t) {
+    var d = A.soDigitos(t || "");
+    if (d.indexOf("55") === 0 && d.length > 11) d = d.slice(2);
+    if (d.length === 11) return "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
+    if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
+    return t;
+  }
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
     var h = '<div class="topo"><div class="marca">AGE</div><div><div class="nome">Olá, ' + esc(f.nome.split(" ")[0]) + '</div>' +
-      '<div class="sub">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b> · " : "") + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
+      (D.numero_func || (D.telefone_func && A.soDigitos(D.telefone_func)) ? '<div class="sub ident">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b>" : "") + (D.numero_func && D.telefone_func && A.soDigitos(D.telefone_func) ? " · " : "") + (D.telefone_func && A.soDigitos(D.telefone_func) ? '<a href="tel:' + esc(A.soDigitos(D.telefone_func)) + '" style="color:inherit;text-decoration:none">📞 ' + esc(fmtTel(D.telefone_func)) + "</a>" : "") + "</div>" : "") +
+      '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlBusca() + avisoFeriado();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';

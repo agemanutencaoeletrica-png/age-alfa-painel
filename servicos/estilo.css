@@ -193,7 +193,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .topo .relogio b { display: block; font: 700 17px ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
 .topo .relogio span { display: block; font-size: 11px; opacity: .85; white-space: nowrap; }
 .topo .relogio + .dir { margin-left: 10px; }
-@media (max-width: 520px) { .topo .relogio span { display: none; } .topo .sub { display: none; } }
+@media (max-width: 520px) { .topo .relogio span { display: none; } .topo .sub { display: none; } .topo .sub.ident { display: block; opacity: .95; } }
 /* 📅 agenda futurista */
 .ag { background: radial-gradient(1200px 400px at 0% -20%, rgba(56, 232, 255, .16), transparent 60%), radial-gradient(900px 400px at 100% 120%, rgba(150, 90, 255, .18), transparent 60%), #0a0f1d;
   color: #dff6ff; border: 1px solid rgba(56, 232, 255, .28); border-radius: 18px; padding: 16px; margin-bottom: 12px; box-shadow: 0 0 28px rgba(56, 232, 255, .12), inset 0 0 40px rgba(80, 120, 255, .06); }
