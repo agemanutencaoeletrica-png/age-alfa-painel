@@ -5014,6 +5014,34 @@
   function enderecoLoja(l) {
     return [[l.endereco, l.numero].filter(Boolean).join(", "), l.complemento, l.bairro, l.cidade ? l.cidade + (l.uf ? "/" + l.uf : "") : ""].filter(Boolean).join(" - ");
   }
+  // 📍 endereço pelo nome: acha, no texto digitado (ex.: "Retorno na Primax Betim"), um cliente/loja/obra já cadastrado e devolve o endereço guardado.
+  // Fontes: aba Clientes, Lojas da rede e obras. Casa quando todas as palavras do nome (sem "loja", "de", "ltda"…) aparecem no texto.
+  var PAL_FRACA = /^(de|da|do|dos|das|e|a|o|na|no|em|loja|lojas|supermercado|supermercados|mercado|ltda|me|epp|sa|cliente|posto|unidade|filial)$/;
+  function palavrasChave(t) {
+    return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(function (w) { return w && !PAL_FRACA.test(w); });
+  }
+  function acharEndereco(texto) {
+    var tw = palavrasChave(texto); if (!tw.length) return [];
+    var cand = [], vistos = {};
+    function add(nome, end, origem) {
+      end = String(end || "").trim(); if (!nome || !end) return;
+      var k = palavrasChave(nome).join(" ") + "|" + palavrasChave(end).join(" "); if (vistos[k]) return; vistos[k] = 1;
+      cand.push({ nome: String(nome).trim(), end: end, origem: origem });
+    }
+    try { if (window.AGE_CLI && window.AGE_CLI._montar) window.AGE_CLI._montar(P).forEach(function (c) { add(c.nome, c.end, "cliente"); }); } catch (e) { /* segue sem a aba Clientes */ }
+    (S.lojas || []).forEach(function (l) { add(nomeLoja(l), enderecoLoja(l), "loja"); add(l.nome, enderecoLoja(l), "loja"); });
+    (S.obras || []).forEach(function (o) { add(o.cliente, o.endereco, "obra"); });
+    var ach = [];
+    cand.forEach(function (c) {
+      var cw = palavrasChave(c.nome); if (!cw.length) return;
+      var ok = cw.every(function (w) { return tw.some(function (x) { return x === w || (w.length >= 4 && x.length >= 4 && (x.indexOf(w) === 0 || w.indexOf(x) === 0)); }); });
+      var pontos = cw.join("").length;
+      if (ok && pontos >= 4) { c.pontos = pontos; ach.push(c); }
+    });
+    ach.sort(function (a, b) { return b.pontos - a.pontos; });
+    // só fica o(s) de maior pontuação (ex.: "Primax Betim" ganha de "Primax")
+    return ach.filter(function (c) { return c.pontos === (ach[0] || {}).pontos; }).slice(0, 5);
+  }
   function seloLocal(l) {
     if (!G.temLocal(l)) return '<span class="selo critico">sem local</span>';
     var p = PRECISAO[l.geo_precisao] || ["", "?"];
@@ -6381,6 +6409,7 @@
     // 📑 Propostas prontas → orçamento do app já preenchido
     calcOrc: function (o) { return calcOrc(o); }, textoCondicao: textoCondicao,
     laudos: { lista: function () { return modelosLaudo(); }, salvar: salvarModeloLaudo, apagar: apagarModeloLaudo },
+    acharEndereco: acharEndereco,
     novoOrcamento: function (base) { editarOrcamento(null, base || {}); }, editarOrcamento: function (o, base) { editarOrcamento(o, base || {}); },
     areas: function () { return CAT_ORC; }, editarAreas: function (depois) { editarAreas(depois); },
     orcMateriais: function (c) { editarOrcamento(null, { tipo: "materiais", categoria: c.area === "eletrica" || c.area === "pintura" ? c.area : "", _nota: c }); }
