@@ -69,7 +69,7 @@
     var j = A.janela(
       '<p class="mudo peq" style="margin-top:0">Abastecimento de carro da <b>firma</b> que <b>não</b> foi lançado pelo motorista no app. Informe <b>dois dos três</b> (valor por litro, litros, total): o terceiro o app calcula. <b>Confira antes de salvar.</b></p>' +
       '<div class="acoes"><label class="botao" style="cursor:pointer">📷 Ler comprovante (foto ou PDF)<input type="file" id="cb-arq" accept="image/*,.pdf,.docx,application/pdf" class="oculto"></label></div><div id="cb-msg" class="peq mudo"></div>' +
-      '<label for="cb-veic">Carro</label><select id="cb-veic"><option value="">Outro / sem carro cadastrado</option>' + veics.map(function (v) { return '<option value="' + v.id + '"' + (v.id === d.veiculo_id ? " selected" : "") + ">" + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
+      '<label for="cb-veic">Carro (escolha para separar por veículo)</label><select id="cb-veic"><option value="">Outro / sem carro cadastrado</option>' + veics.map(function (v) { return '<option value="' + v.id + '"' + (v.id === d.veiculo_id ? " selected" : "") + ">" + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
       '<div class="duas"><div><label for="cb-data">Data *</label><input type="date" id="cb-data" value="' + esc(d.data || "") + '"></div><div><label for="cb-posto">Posto / fornecedor</label><input id="cb-posto" maxlength="120" value="' + esc(d.posto || "") + '"></div></div>' +
       '<div class="duas"><div><label for="cb-preco">Valor por litro (R$)</label><input id="cb-preco" inputmode="decimal" value="' + (d.preco ? String(d.preco).replace(".", ",") : "") + '"></div>' +
       '<div><label for="cb-litros">Litros</label><input id="cb-litros" inputmode="decimal" value="' + (d.litros ? String(d.litros).replace(".", ",") : "") + '"></div></div>' +
@@ -180,7 +180,10 @@
       '<div class="acoes"><button class="prim" id="cb-novo">⛽ Lançar abastecimento</button><button id="cb-csv">📊 Baixar planilha (CSV)</button></div></div>' +
       '<div class="cartao"><b>Últimos 6 meses</b><div style="margin-top:6px">' + barras + "</div></div>" +
       (linhasV ? '<div class="cartao"><b>Por carro em ' + esc(mesTxt(mes)) + '</b><div style="overflow-x:auto"><table class="tab"><tr><th>Carro</th><th>Gasto</th><th>Litros</th><th>R$/litro</th><th>KM rodado*</th><th>R$/km*</th></tr>' + linhasV + '</table></div><p class="mudo peq" style="margin-bottom:0">*KM rodado = maior KM menos o menor KM registrados no mês pelos motoristas (aproximado). R$/km = gasto lançado ÷ esse KM; não é o consumo real do carro.</p></div>' : "") +
-      (lista.length ? lista.map(lin).join("") : '<div class="cartao vazio">Nenhum abastecimento neste mês.</div>');
+      (lista.length ? Object.keys(porV).sort(function (a, b) { return porV[b].total - porV[a].total; }).map(function (k) {
+        var doCarro = lista.filter(function (x) { return (x.veic || "") === k; }), o = porV[k];
+        return '<div class="cab-secao" style="margin-top:14px"><h2>🚗 ' + esc(placa(k || null)) + '</h2><span><b>' + din(o.total) + "</b> · " + o.n + " abastecimento" + (o.n > 1 ? "s" : "") + (o.litros ? " · " + num(o.litros, 1) + " L" : "") + "</span></div>" + doCarro.map(lin).join("");
+      }).join("") : '<div class="cartao vazio">Nenhum abastecimento neste mês.</div>');
     var rec = function () { desenhar(c); };
     $("#cb-ant", c).onclick = function () { mes = somaMes(mes, -1); rec(); };
     $("#cb-prox", c).onclick = function () { mes = somaMes(mes, 1); rec(); };
