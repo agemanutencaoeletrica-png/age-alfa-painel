@@ -91,9 +91,22 @@
     });
   }
   // comprovante de Pix recebido: é pagamento de nota ou adiantamento?
+  function mesmoNome(a, b) {
+    var ws = function (t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2; }); };
+    var x = ws(a), y = ws(b); if (!x.length || !y.length) return false;
+    var comuns = x.filter(function (w) { return y.indexOf(w) >= 0; }).length;
+    return comuns >= Math.min(2, x.length, y.length);
+  }
   function escolher(ctx, f, aoNota) {
     P = ctx;
     lerComprovante(f).catch(function () { return {}; }).then(function (c) {
+      // o Pix é do mesmo cliente que já deu entrada (adiantamento em aberto): é o SALDO, vai direto para Notas e resultado
+      var ab = c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null;
+      if (ab && A.confirmar("Este Pix" + (c.valor ? " de " + din(c.valor) : "") + " é de " + c.pagador + ", que já deu entrada de " + din(ab.valor) + " (adiantamento em aberto).\n\nÉ o SALDO do serviço? OK = vai direto para 🧾 Notas e resultado (dar baixa na nota) e fecha o adiantamento. Cancelar = escolher outra opção.")) {
+        ab.quitado_em = A.isoLocal(new Date());
+        gravar().then(function () { A.avisar("💵 Adiantamento de " + ab.cliente + " fechado. Agora dê baixa na nota.", "ok"); aoNota(); }).catch(function (e) { delete ab.quitado_em; A.avisar(A.msgErro(e), "erro"); });
+        return;
+      }
       var j = A.janela('<p style="margin-top:0">Pix recebido' + (c.pagador ? " de <b>" + esc(c.pagador) + "</b>" : "") + (c.valor ? " · <b>" + din(c.valor) + "</b>" : "") + (c.data ? " · " + esc(A.dataSimples(c.data)) : "") + ".</p>" +
         '<p class="mudo peq">Este dinheiro paga uma nota que a AGE emitiu, ou é a <b>entrada (adiantamento)</b> de um serviço ainda sem nota?</p>' +
         '<div class="acoes"><button class="prim" id="ae-nota">💰 Pagamento de nota</button><button id="ae-adi">💵 Adiantamento (entrada do serviço)</button></div>', { titulo: "Como lançar este Pix?" });
@@ -126,7 +139,7 @@
     $("#ad-arq", c).onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) novo(P, f, rec); };
     var acha = function (id) { return cfg.itens.filter(function (x) { return x.id === id; })[0]; };
     $$("[data-ad-ed]", c).forEach(function (b) { b.onclick = function () { form({ item: acha(b.dataset.adEd) }, rec); }; });
-    $$("[data-ad-q]", c).forEach(function (b) { b.onclick = function () { var x = acha(b.dataset.adQ); if (!A.confirmar("O cliente já pagou o saldo (" + din(Math.max(0, r2(x.total - x.valor))) + ") de " + x.cliente + "?")) return; x.quitado_em = A.isoLocal(new Date()); gravar().then(rec).catch(function (e) { A.avisar(A.msgErro(e), "erro"); }); }; });
+    $$("[data-ad-q]", c).forEach(function (b) { b.onclick = function () { var x = acha(b.dataset.adQ); if (!A.confirmar("O cliente já pagou o saldo (" + din(Math.max(0, r2(x.total - x.valor))) + ") de " + x.cliente + "?")) return; x.quitado_em = A.isoLocal(new Date()); gravar().then(function () { A.avisar("Agora dê baixa na nota em 🧾 Notas e resultado (💰 Recebi um depósito).", "ok"); rec(); }).catch(function (e) { A.avisar(A.msgErro(e), "erro"); }); }; });
     $$("[data-ad-reab]", c).forEach(function (b) { b.onclick = function () { var x = acha(b.dataset.adReab); delete x.quitado_em; gravar().then(rec).catch(function (e) { A.avisar(A.msgErro(e), "erro"); }); }; });
     $$("[data-ad-ap]", c).forEach(function (b) { b.onclick = function () { var x = acha(b.dataset.adAp); if (!A.confirmar("Apagar o adiantamento de " + x.cliente + " (" + din(x.valor) + ")?")) return; cfg.itens = cfg.itens.filter(function (z) { return z.id !== x.id; }); gravar().then(rec).catch(function (e) { A.avisar(A.msgErro(e), "erro"); }); }; });
   }
