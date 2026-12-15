@@ -164,7 +164,7 @@
         else if (k === "impostos") window.AGE_IMP.abrirGuias(P, g.map(arq));
         else if (k === "contas") window.AGE_CASA.lerArquivos(P, g.map(arq));
         else if (k === "nota") window.AGE_FAT.lerArquivos(P, g.map(arq), function () { if (location.hash !== "#faturamento") location.hash = "#faturamento"; });
-        else if (k === "recebimento") { if (location.hash !== "#faturamento") location.hash = "#faturamento"; window.AGE_FAT.baixaPelasEntradas(P, g.map(arq), function () {}); }
+        else if (k === "recebimento") { var irNota = function () { if (location.hash !== "#faturamento") location.hash = "#faturamento"; window.AGE_FAT.baixaPelasEntradas(P, g.map(arq), function () {}); }; if (g.length === 1 && window.AGE_ADIANT) window.AGE_ADIANT.escolher(P, arq(g[0]), irNota); else irNota(); }
         else if (k === "firma") window.AGE_LERDOC.janelaDados(g.map(arq), P);
         else if (k === "baixa") { if (location.hash !== "#casa") location.hash = "#casa"; window.AGE_CASA.baixas(P, g.map(arq)); }
         else if (k === "pagamento") { location.hash = "#pagamentos"; window.AGE_PAG.receber({ arquivos: g.map(arq) }, P); }
