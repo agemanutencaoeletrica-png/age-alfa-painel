@@ -463,13 +463,26 @@
     lista.forEach(function (x) { var k = chaveLoja(x); if (!mapa[k]) { mapa[k] = []; ordem.push(k); } mapa[k].push(x); });
     return ordem.map(function (k) { return mapa[k]; });
   }
+  // nome do local guardado neste aparelho: o serviço concluído sai da lista, mas o registro do dia continua mostrando onde foi
+  function nomesLocais() {
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem("age_nomes_servico") || "{}") || {}; } catch (e) { c = {}; }
+    var mudou = false;
+    (D.servicos || []).forEach(function (x) { if (x.cliente && c[x.id] !== x.cliente) { c[x.id] = x.cliente; mudou = true; } });
+    if (mudou) {
+      var ks = Object.keys(c); if (ks.length > 300) ks.slice(0, ks.length - 300).forEach(function (k) { delete c[k]; });
+      try { localStorage.setItem("age_nomes_servico", JSON.stringify(c)); } catch (e) { /* sem armazenamento */ }
+    }
+    return c;
+  }
   function registrosHoje() {
+    var nomes = nomesLocais();
     var h = '<div class="cab-secao" style="margin-top:18px"><h2>Registros de hoje</h2></div><div class="cartao">';
     if (!D.pontos_hoje.length) h += '<div class="vazio">Nada registrado hoje.</div>';
     D.pontos_hoje.slice().reverse().forEach(function (p) {
       var s = p.servico_id ? servicoPorId(p.servico_id) : null;
       h += '<div class="linha" style="padding:6px 0;border-bottom:1px solid var(--borda)"><b>' + A.hora(p.criado_em) + "</b> " +
-        esc(A.TIPO_PONTO[p.tipo]) + (s ? ' <span class="mudo peq">· ' + esc(s.cliente) + "</span>" : "") +
+        esc(A.TIPO_PONTO[p.tipo]) + (s || nomes[p.servico_id] ? ' <span class="mudo peq">· ' + esc(s ? s.cliente : nomes[p.servico_id]) + "</span>" : "") +
         (p.tem_gps ? "" : ' <span class="selo critico dir">sem GPS</span>') + "</div>";
     });
     h += '</div><p class="mudo mini" style="text-align:center">A hora do registro é a do servidor da AGE. As fotos vão direto para o responsável.</p></main>';
