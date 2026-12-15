@@ -303,6 +303,7 @@
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
+    h += htmlPassos();
     h += htmlPendencias();
     h += htmlDestino();
     if ((D.veiculos || []).length && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) h += '<div class="aviso">🚗 Vai dirigir? Antes de sair, registre a <b>Saída do veículo</b> (KM e combustível) no botão Veículo.</div>';
@@ -353,6 +354,14 @@
       bt.onclick = function () { var e = (D.agenda || []).filter(function (x) { return x.id === bt.dataset.agIniciar; })[0]; if (e) iniciarAgenda(e); };
     });
     if ($("#b-km")) $("#b-km").onclick = function () { fluxoKm(); };
+    $$("[data-passo]").forEach(function (b) {
+      b.onclick = function () {
+        var a = b.dataset.passo, sid = b.dataset.passoS || null;
+        if (a === "ini") fluxoKm({ tipo: "inicio" }); else if (a === "dest") proximosDestinos(null);
+        else if (a === "cheg") fluxoPonto("chegada", sid); else if (a === "foto") fluxoPonto("servico", sid);
+        else if (a === "rel") fluxoRelatorio(sid); else if (a === "saida") fluxoPonto("saida", sid); else if (a === "fim") fluxoKm({ tipo: "fim" });
+      };
+    });
     $$("[data-pend]").forEach(function (b) {
       b.onclick = function () {
         var x = pendenciasFechamento()[+b.dataset.pend]; if (!x) return;
@@ -617,6 +626,49 @@
     var dentro = D.servicos.some(function (s) { return chegadaNaLoja(s); }), teveSaida = (D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; });
     if ((D.veiculos || []).length && temIni && !temFim && teveSaida && !dentro && !(u && u.tipo === "fim")) l.push({ t: "🅿️ O carro está em uso: ao terminar, registre o <b>Fim do veículo</b> (KM e combustível).", b: "Registrar Fim", a: "fim" });
     return l;
+  }
+  // ---------- 🧭 passo a passo do dia: sempre mostra o PRÓXIMO passo, na ordem (carro → rota → chegada → foto → relatório → saída → … → volta à empresa) ----------
+  var PASSOS = ["🔑 Saída do veículo (foto do painel: KM e combustível)", "➡️ Escolher o destino e a rota", "📍 Chegada no local (foto)", "📷 Foto do serviço", "📝 Relatório", "🏁 Saída do local (foto, KM e combustível)", "🅿️ Voltar à empresa e fechar o veículo"];
+  function passoAtual() {
+    var dirige = (D.veiculos || []).length > 0, km = D.km_hoje || [];
+    var temIni = km.some(function (k) { return k.tipo === "inicio"; }), temFim = km.some(function (k) { return k.tipo === "fim"; });
+    var dest = lerDestino(), rel = lerRel().ids;
+    var dentro = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0] || null;
+    if (dirige && temFim) return { n: 8, fim: true };
+    if (dirige && !temIni) return { n: 0 };
+    if (dentro) {
+      var ids = mesmaLoja(dentro).map(function (x) { return x.id; });
+      var temFoto = (D.pontos_hoje || []).some(function (p) { return p.tipo === "servico" && ids.indexOf(p.servico_id) >= 0 && new Date(p.criado_em) >= new Date(chegadaNaLoja(dentro).criado_em); });
+      var temRel = ids.some(function (i) { return rel[i]; });
+      if (!temFoto) return { n: 3, s: dentro };
+      if (!temRel) return { n: 4, s: dentro };
+      return { n: 5, s: dentro };
+    }
+    if (dest && dest.tipo === "base") return dirige ? { n: 6 } : { n: 8, fim: true };
+    if (dest && dest.tipo === "servico" && servicoPorId(dest.id)) return { n: 2, s: servicoPorId(dest.id) };
+    return { n: 1 };
+  }
+  function htmlPassos() {
+    var p = passoAtual(), dirige = (D.veiculos || []).length > 0;
+    if (p.fim) return '<div class="aviso" style="border-left-color:var(--bom)">✅ <b>Dia encerrado</b>: veículo fechado. Bom descanso!</div>';
+    var lista = PASSOS.map(function (t, i) {
+      if (!dirige && (i === 0 || i === 6)) return "";
+      var feito = i < p.n, atual = i === p.n;
+      return '<div style="padding:3px 0;' + (atual ? "font-weight:800" : feito ? "opacity:.55" : "opacity:.8") + '">' + (feito ? "✔ " : atual ? "👉 " : "○ ") + (i + 1) + ". " + esc(t) + "</div>";
+    }).join("");
+    var txt = [
+      ["Antes de sair, tire a foto do painel do carro (KM) e informe o combustível.", "📷 Foto do painel e KM", "ini"],
+      ["Escolha para onde vai. O app mostra o endereço, o chamado e a rota.", "➡️ Escolher o destino", "dest"],
+      ["Siga a rota. Ao chegar, registre a chegada com foto.", "📍 Cheguei: registrar chegada", "cheg"],
+      ["Tire a foto do serviço (antes e/ou depois).", "📷 Foto do serviço", "foto"],
+      ["Envie o relatório: concluído, só orçamento, ou que precisa voltar.", "📝 Enviar relatório", "rel"],
+      ["Terminou aqui? Registre a saída (foto), o KM e o combustível. Depois escolha o próximo destino.", "🏁 Registrar saída", "saida"],
+      ["Siga para a empresa. Ao chegar, registre o Fim do veículo (foto do painel, KM e combustível).", "🅿️ Cheguei: fechar o veículo", "fim"]
+    ];
+    // índice do passo ativo para o texto: 0..6 (passo 2/destino com serviço escolhido = chegada)
+    var k = p.n === 2 ? 2 : p.n, t = txt[k];
+    return '<div class="cartao" style="border-left:4px solid var(--prim,#2563eb)"><b>🧭 Passo a passo do dia</b><div class="peq" style="margin:6px 0">' + lista + "</div>" +
+      '<div style="margin:6px 0">' + esc(t[0]) + (p.s ? " <b>" + esc(p.s.cliente) + "</b>" : "") + '</div><div class="acoes"><button class="prim grande" data-passo="' + t[2] + '"' + (p.s ? ' data-passo-s="' + esc(p.s.id) + '"' : "") + ">" + esc(t[1]) + "</button></div></div>";
   }
   function htmlPendencias() {
     var l = pendenciasFechamento(); if (!l.length) return "";
