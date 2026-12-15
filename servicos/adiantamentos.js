@@ -99,7 +99,8 @@
   }
   function escolher(ctx, f, aoNota) {
     P = ctx;
-    lerComprovante(f).catch(function () { return {}; }).then(function (c) {
+    Promise.all([carregar().catch(function () {}), lerComprovante(f).catch(function () { return {}; })]).then(function (rs) {
+      var c = rs[1] || {};
       // o Pix é do mesmo cliente que já deu entrada (adiantamento em aberto): é o SALDO, vai direto para Notas e resultado
       var ab = c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null;
       if (ab && A.confirmar("Este Pix" + (c.valor ? " de " + din(c.valor) : "") + " é de " + c.pagador + ", que já deu entrada de " + din(ab.valor) + " (adiantamento em aberto).\n\nÉ o SALDO do serviço? OK = vai direto para 🧾 Notas e resultado (dar baixa na nota) e fecha o adiantamento. Cancelar = escolher outra opção.")) {
