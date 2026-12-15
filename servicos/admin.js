@@ -3534,7 +3534,7 @@
       '<p class="peq" id="eo2-auto" style="position:sticky;bottom:0;z-index:2;margin:8px -16px 0;padding:8px 16px;background:var(--sup2);border-top:1px solid var(--borda);font-weight:600">💾 O orçamento salva sozinho enquanto você digita (com o cliente preenchido).</p>' +
       '<div class="acoes"><button class="prim" id="eo2-salvar">Salvar</button>' +
       ('<button class="prim" id="eo2-compartilhar">📤 Enviar PDF (WhatsApp, e-mail...)</button>') +
-      '<button id="eo2-pdf">📄 Baixar PDF</button></div>' +
+      '<button id="eo2-previa" title="Ver como o PDF vai ficar, sem enviar nada">👁 Ver prévia</button><button id="eo2-pdf">📄 Baixar PDF</button></div>' +
       '<div class="acoes" style="margin-top:8px"><button class="zap" id="eo2-zap">📲 WhatsApp do cliente</button><button id="eo2-email-b">✉ E-mail do cliente</button>' +
       '<button id="eo2-imprimir">🖨 Imprimir</button>' + (!soMateriais(M) ? '<button id="eo2-nfse" title="Monta os dados da nota fiscal para copiar no emissor">🧾 Preparar nota fiscal</button>' : "") + '' + (!soMateriais(M) ? '<button id="eo2-gmat">🧱 Gerar orçamento de materiais</button>' : "") + '<button id="eo2-dup">📋 Usar como modelo</button>' + (M.id ? '<button class="perigo" id="eo2-apagar">Apagar</button>' : "") + "</div>",
       { titulo: M.numero ? nomeOrc(M) + " nº " + String(M.numero).padStart(4, "0") : soMateriais(M) ? "Novo orçamento de materiais" : "Novo orçamento", larga: true, fixa: true,
@@ -4153,13 +4153,19 @@
         .catch(function (e) { A.ocupado(b, false); falhou(e); });
     };
     carregarJsPdf().catch(function () { /* tenta de novo ao clicar */ });
-    if (acaoPre) setTimeout(function () { var bt = $("#eo2-" + (acaoPre === "compartilhar" ? "compartilhar" : acaoPre === "zap" ? "zap" : "pdf"), el); if (bt) bt.click(); }, 500);
+    if (acaoPre) setTimeout(function () { var bt = $("#eo2-" + (acaoPre === "compartilhar" ? "compartilhar" : acaoPre === "zap" ? "zap" : acaoPre === "previa" ? "previa" : "pdf"), el); if (bt) bt.click(); }, 500);
     function prepararPdf(b) {
       A.ocupado(b, true, "Gerando PDF...");
       return salvar().then(function (n) {
         return gerarPdf(n).then(function (blob) { A.ocupado(b, false); return { orc: n, blob: blob }; });
       }).catch(function (e) { A.ocupado(b, false); throw e; });
     }
+    $("#eo2-previa", el).onclick = function () {
+      prepararPdf(this).then(function (r) {
+        previaPdf(r.blob, "👁 Prévia — orçamento nº " + String(r.orc.numero).padStart(4, "0"), {
+          enviar: function () { compartilharPdf(r.orc, r.blob); }, baixar: function () { baixar(r.blob, nomePdf(r.orc)); } });
+      }).catch(falhou);
+    };
     $("#eo2-pdf", el).onclick = function () {
       prepararPdf(this).then(function (r) { baixar(r.blob, nomePdf(r.orc)); A.avisar("PDF baixado", "ok"); }).catch(falhou);
     };
@@ -4586,6 +4592,38 @@
     var E = A.CFG.EMPRESA || {}, num = String(o.numero).padStart(4, "0");
     return "Olá, " + String(o.cliente || "").split(" ")[0] + "! Segue em anexo o orçamento nº " + num + " (PDF), com validade de " + (o.validade_dias || 15) + " dias." +
       "\nQualquer dúvida, é só chamar." + (E.nome ? "\n" + E.nome : "") + (E.telefone ? " · " + E.telefone : "");
+  }
+  // 👁 prévia do PDF antes de enviar: desenha cada página na tela (pdf.js; funciona no celular) ou, sem ele, mostra o PDF direto
+  function previaPdf(blob, titulo, ac) {
+    ac = ac || {};
+    var j = A.janela('<div id="pv-corpo" style="background:#8a8f98;padding:8px;border-radius:8px;max-height:68vh;overflow:auto;text-align:center"><p style="color:#fff">Preparando a prévia…</p></div>' +
+      '<p class="peq mudo" style="margin:6px 0">Confira os dados, os valores e o texto. Se algo estiver errado, feche, corrija e veja de novo. <b>Nada foi enviado ao cliente.</b></p>' +
+      '<div class="acoes">' + (ac.enviar ? '<button class="prim" id="pv-env">📤 Enviar ao cliente</button>' : "") + (ac.baixar ? '<button id="pv-bx">📄 Baixar PDF</button>' : "") + '<button id="pv-fecha">✖ Fechar</button></div>', { titulo: titulo || "👁 Prévia do PDF", larga: true });
+    var corpo = j.el.querySelector("#pv-corpo");
+    if (j.el.querySelector("#pv-env")) j.el.querySelector("#pv-env").onclick = function () { j.fechar(); ac.enviar(); };
+    if (j.el.querySelector("#pv-bx")) j.el.querySelector("#pv-bx").onclick = ac.baixar;
+    j.el.querySelector("#pv-fecha").onclick = j.fechar;
+    function embutido() {
+      var url = URL.createObjectURL(blob);
+      corpo.innerHTML = '<iframe src="' + url + '" style="width:100%;height:66vh;border:0;background:#fff" title="Prévia do PDF"></iframe>';
+    }
+    if (!window.AGE_PAG || !window.AGE_PAG.carregarPdfjs) { embutido(); return; }
+    window.AGE_PAG.carregarPdfjs().then(function () { return blob.arrayBuffer(); })
+      .then(function (buf) { return window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise; })
+      .then(function (doc) {
+        corpo.innerHTML = "";
+        var ant = Promise.resolve();
+        for (var n = 1; n <= doc.numPages; n++) (function (n) {
+          ant = ant.then(function () { return doc.getPage(n); }).then(function (pg) {
+            var larg = Math.max(300, Math.min(corpo.clientWidth - 16 || 700, 900)), v0 = pg.getViewport({ scale: 1 }), esc2 = larg / v0.width * (window.devicePixelRatio > 1 ? 1.5 : 1.2);
+            var vp = pg.getViewport({ scale: esc2 }), cv = document.createElement("canvas");
+            cv.width = vp.width; cv.height = vp.height; cv.style.cssText = "width:" + larg + "px;max-width:100%;height:auto;margin:0 auto 8px;display:block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)";
+            corpo.appendChild(cv);
+            return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+          });
+        })(n);
+        return ant;
+      }).catch(function () { embutido(); });
   }
   function compartilharPdf(o, blob) {
     var arq = new File([blob], nomePdf(o), { type: "application/pdf" }), texto = msgPdf(o);
