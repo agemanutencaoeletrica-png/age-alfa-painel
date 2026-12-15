@@ -100,10 +100,10 @@
       '<input id="em-busca" type="search" placeholder="🔍 Buscar (ex.: inscrição, CNPJ, banco)" style="margin-bottom:8px">' +
       grupos.map(function (g) {
         var gs = ls.filter(function (x) { return x.grupo === g; }); if (!gs.length) return "";
-        return '<h3 style="margin:14px 0 4px">' + esc(g) + '</h3><div class="cartao tabela-caixa"><table><tbody>' + gs.map(function (x) {
-          return '<tr><td style="width:34%"><b>' + esc(x.rotulo) + '</b></td><td style="word-break:break-word">' + (/^https?:\/\//.test(x.valor || "") ? '<a href="' + esc(x.valor) + '" target="_blank" rel="noopener">' + esc(x.valor) + "</a>" : esc(x.valor || "—")) +
-            '</td><td style="white-space:nowrap"><button class="peq" data-em-cp="' + x.id + '">📋 Copiar</button> <button class="peq" data-em-sh="' + x.id + '" title="Compartilhar">📤</button>' + (semTabela ? "" : ' <button class="peq" data-em-ed="' + x.id + '">Editar</button>') + "</td></tr>";
-        }).join("") + "</tbody></table></div>";
+        return '<h3 style="margin:14px 0 4px">' + esc(g) + '</h3><div class="cartao em-lista">' + gs.map(function (x) {
+          return '<div class="em-lin"><div class="em-rot"><b>' + esc(x.rotulo) + '</b></div><div class="em-val">' + (/^https?:\/\//.test(x.valor || "") ? '<a href="' + esc(x.valor) + '" target="_blank" rel="noopener">' + esc(x.valor) + "</a>" : esc(x.valor || "—")) +
+            '</div><div class="em-bt"><button class="peq" data-em-cp="' + x.id + '">📋 Copiar</button> <button class="peq" data-em-sh="' + x.id + '" title="Compartilhar">📤</button>' + (semTabela ? "" : ' <button class="peq" data-em-ed="' + x.id + '">Editar</button>') + "</div></div>";
+        }).join("") + "</div>";
       }).join("") + (ls.length ? "" : '<div class="cartao vazio">Nada com essa busca.</div>');
     $("#em-busca", c).value = filtro;
     $("#em-busca", c).oninput = function () { filtro = this.value; var pos = this.selectionStart; ver(c, P); var n = $("#em-busca", c); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* sem seleção */ } };
