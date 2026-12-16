@@ -754,6 +754,8 @@
         if (it.motivoFixo) { it.motivo = it.motivoFixo; return; }
         if (it.erro) { it.motivo = "Não consegui ler o comprovante"; return; }
         if (!(it.valor > 0)) { it.motivo = "Não achei o valor"; return; }
+        // comprovante sem o ID da transação (print cortado) não dá para conferir se já foi usado: recusa (extrato não tem ID e segue)
+        if (!it.extrato && !it.id) { it.motivo = "Sem o ID da transação: o print está cortado. Envie o comprovante completo (role a tela até o fim) ou o PDF"; return; }
         var us = jaUsado({ id: it.id, hash: it.hash });
         if (us.length) { it.motivo = "Comprovante já usado (" + (ehAvulso(us[0]) ? "avulso" : "nota " + (us[0].numero_nota || "s/ nº")) + ")"; return; }
         if (vistos.some(function (v) { return (it.hash && v.hash === it.hash) || (it.id && v.id === it.id); })) { it.motivo = "Comprovante repetido neste lote"; return; }
