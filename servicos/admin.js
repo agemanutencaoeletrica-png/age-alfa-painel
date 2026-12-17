@@ -2842,8 +2842,9 @@
       '<div class="filtros"><input type="date" id="fv-de" aria-label="De"><input type="date" id="fv-ate" aria-label="Até">' +
       '<select id="fv-veic" aria-label="Veículo"><option value="">Todos os veículos</option>' + S.veic.map(function (v) { return '<option value="' + v.id + '">' + esc(v.placa) + "</option>"; }).join("") + "</select>" +
       '<select id="fv-func" aria-label="Funcionário"><option value="">Todos os funcionários</option>' + S.func.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
-      '<button id="bv-csv">⬇ Planilha (Excel)</button></div><div id="oc-lista"></div><div id="mv-lista"></div><div id="lista-km">' + carregando() + "</div>";
+      '<button id="bv-csv">⬇ Planilha (Excel)</button></div><div id="em-contatos"></div><div id="oc-lista"></div><div id="mv-lista"></div><div id="lista-km">' + carregando() + "</div>";
     if (window.AGE_OCVEIC) window.AGE_OCVEIC.secao($("#oc-lista", c), P);
+    if (window.AGE_OCVEIC && window.AGE_OCVEIC.contatos) window.AGE_OCVEIC.contatos($("#em-contatos", c), P);
     if (window.AGE_MANVEIC) window.AGE_MANVEIC.secao($("#mv-lista", c), P);
     $("#fv-de").value = F.de; $("#fv-ate").value = F.ate; $("#fv-veic").value = F.veic; $("#fv-func").value = F.func;
     ["#fv-de", "#fv-ate", "#fv-veic", "#fv-func"].forEach(function (s) { $(s).onchange = function () { F.de = $("#fv-de").value; F.ate = $("#fv-ate").value; F.veic = $("#fv-veic").value; F.func = $("#fv-func").value; carregar(); }; });
