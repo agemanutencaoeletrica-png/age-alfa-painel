@@ -7,7 +7,8 @@
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
   var P = null, carregado = false, pendente = null;
-  var CH_C = "parceiro_comprovantes", CH_J = "demonstrativos_conjuges", CH_A = "demonstrativos_acordos";
+  var CH_C = "parceiro_comprovantes", CH_J = "demonstrativos_conjuges", CH_A = "demonstrativos_acordos", CH_U = "demonstrativos_auditoria";
+  var aud = { hist: [] }, QUEM = "", filaAud = Promise.resolve();
   var cfg = { comp: { itens: {} }, conj: { itens: [] }, acordo: { itens: {} } };
   var TIPOS_PARC = { entrada: "Entrada", adiantamento: "Adiantamento", restante: "Restante", parcela: "Parcela" };
   var TIPOS_FUNC = { diaria: "Diária", salario: "Salário", adiantamento: "Adiantamento", vale: "Vale", reembolso: "Reembolso", combustivel: "Combustível", outro: "Outro" };
@@ -47,12 +48,44 @@
   function carregar(ctx) {
     if (ctx) P = ctx;
     if (carregado) return Promise.resolve();
-    return Promise.all([lerCh(CH_C, { itens: {} }), lerCh(CH_J, { itens: [] }), lerCh(CH_A, { itens: {} })]).then(function (v) {
+    try { Promise.resolve(P.sb.auth.getUser()).then(function (u) { QUEM = (u && u.data && u.data.user && u.data.user.email) || ""; }).catch(function () {}); } catch (e) { /* sem login */ }
+    return Promise.all([lerCh(CH_C, { itens: {} }), lerCh(CH_J, { itens: [] }), lerCh(CH_A, { itens: {} }), lerCh(CH_U, { hist: [] })]).then(function (v) {
+      aud = v[3]; aud.hist = Array.isArray(aud.hist) ? aud.hist : [];
       cfg.comp = v[0]; cfg.comp.itens = cfg.comp.itens || {};
       cfg.conj = v[1]; cfg.conj.itens = Array.isArray(cfg.conj.itens) ? cfg.conj.itens : [];
       cfg.acordo = v[2]; cfg.acordo.itens = cfg.acordo.itens || {};
       carregado = true;
     });
+  }
+
+  // ---------------- 🔎 auditoria (só acrescenta; nada é apagado nem editado pelo app) ----------------
+  // reg = { acao, tipo:'func'|'parc', id, nome, servico?, antes?, depois? }. Guarda quem, quando, o que mudou (antes → depois).
+  function auditar(ctx, reg) {
+    if (ctx) P = ctx;
+    filaAud = filaAud.then(function () { return carregar(); }).then(function () {
+      reg.em = new Date().toISOString(); reg.por = QUEM || "";
+      aud.hist.push(reg); if (aud.hist.length > 5000) aud.hist = aud.hist.slice(-5000);
+      return gravarCh(CH_U, aud);
+    }).catch(function () { A.avisar("⚠ O que você fez foi salvo, mas não consegui gravar o histórico de auditoria. Confira sua conexão.", "erro"); });
+    return filaAud;
+  }
+  // só os campos que mudaram: { antes:{campo:valor}, depois:{campo:valor} } (ou null se nada mudou)
+  function difer(a, b, campos) {
+    var ant = {}, dep = {}, mudou = false;
+    campos.forEach(function (c) {
+      var x = JSON.stringify(a && a[c] === undefined ? null : a ? a[c] : null), y = JSON.stringify(b && b[c] === undefined ? null : b ? b[c] : null);
+      if (x !== y) { ant[c] = a ? a[c] : null; dep[c] = b ? b[c] : null; mudou = true; }
+    });
+    return mudou ? { antes: ant, depois: dep } : null;
+  }
+  function textoDif(o) {
+    if (!o) return "";
+    return Object.keys(o).map(function (k) { var v = o[k]; return k + ": " + (v === null || v === undefined || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v)); }).join(" · ");
+  }
+  function hash12(obj) {
+    var t = new TextEncoder().encode(JSON.stringify(obj));
+    if (!(window.crypto && crypto.subtle)) return Promise.resolve("SEM-HASH");
+    return crypto.subtle.digest("SHA-256", t).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("").slice(0, 12).toUpperCase(); });
   }
 
   // ---------------- quem é o destinatário do Pix ----------------
@@ -102,7 +135,7 @@
     var ja = cfg.conj.itens.filter(function (c) { return c.tipo === tipo && c.id === id && c.nome && it.favorecido && nomeBate(c.nome, it.favorecido); })[0];
     if (ja) return Promise.resolve();
     cfg.conj.itens.push({ tipo: tipo, id: id, nome: it.favorecido || "", chave: it.chave || "", cpf: it.cpf || "", em: new Date().toISOString() });
-    return gravarCh(CH_J, cfg.conj);
+    return gravarCh(CH_J, cfg.conj).then(function () { return auditar(null, { acao: "cônjuge cadastrado", tipo: tipo, id: id, nome: (pessoa(tipo, id) || {}).nome || "", depois: { nome: it.favorecido || "", cpf: it.cpf || "", chave: it.chave || "" } }); });
   }
 
   // ---------------- cartão dentro do comprovante lido (💰 Pagamentos) ----------------
@@ -177,7 +210,10 @@
         return gravou.then(function (n) {
           if (!cam && !it.id) return n;
           cfg.comp.itens[n.id] = { c: cam || null, id: it.id || null, em: new Date().toISOString() };
-          return gravarCh(CH_C, cfg.comp).then(function () { return n; });
+          return gravarCh(CH_C, cfg.comp).then(function () {
+            return auditar(null, { acao: it.dm_pag ? "baixa no pagamento combinado (comprovante Pix)" : "pagamento lançado (comprovante Pix)", tipo: "parc", id: s.parceiro_id, nome: (pessoa("parc", s.parceiro_id) || {}).nome || "", servico: s.descricao,
+              depois: { tipo: n.tipo, valor: n.valor, data: n.data, hora: n.hora, recebedor_no_comprovante: it.favorecido || "", id_transacao: it.id || "", comprovante: cam ? "anexado" : "sem imagem" } });
+          }).then(function () { return n; });
         });
       });
     });
@@ -276,6 +312,7 @@
       doc.text((nAnexo ? "Os pagamentos acima constam nos comprovantes anexados nas próximas páginas." : "Sem comprovantes anexados."), L, y); y += 16;
       doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(L, y, L + 80, y); doc.line(R - 80, y, R, y); y += 4.5;
       doc.text(tx(E.nome || "AGE"), L, y); doc.text(tx(d.dest.nome), R - 80, y);
+      if (d.codigo) { doc.setPage(1); fonte("normal", 7.5); doc.setTextColor(110, 110, 110); doc.text(tx("Emitido por " + (d.emitidoPor || "-") + " em " + d.emitidoEm + " - Codigo de verificacao: " + d.codigo), L, 291); }
       // anexos: um comprovante por página
       var fila = d.pags.filter(function (p) { return p.anexo; });
       return fila.reduce(function (pr, p) {
@@ -307,7 +344,7 @@
     P = ctx;
     c.innerHTML = '<div class="cab-secao"><h2>📄 Demonstrativos de pagamento</h2></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Cada comprovante Pix lido em <b>📥 Ler arquivo</b> ou <b>💰 Pagamentos</b> vem para cá, na pessoa certa (reconhecida pelo CNPJ, CPF/chave Pix ou nome). Abra a pessoa, confira e gere o <b>PDF</b> com o serviço, o combinado, os pagamentos, o saldo e os comprovantes. Só vale conta da própria pessoa ou do <b>cônjuge</b>.</p>' +
-      '<div class="filtros"><input type="search" id="dm-busca" placeholder="🔍 Buscar pessoa"></div><div id="dm-lista"><p class="mudo">Carregando…</p></div>';
+      '<div class="filtros"><input type="search" id="dm-busca" placeholder="🔍 Buscar pessoa"> <button id="dm-aud">🔎 Auditoria geral</button></div><div id="dm-lista"><p class="mudo">Carregando…</p></div>';
     carregar(ctx).then(function () {
       function listar() {
         var b = norm($("#dm-busca", c).value), linhas = [];
@@ -327,9 +364,26 @@
         }).join("") : '<div class="cartao vazio">Nenhuma pessoa com pagamento ou serviço fechado ainda.</div>';
         $$("[data-dm]", c).forEach(function (el) { el.onclick = function () { var k = el.dataset.dm.split(":"); abrir(k[0], k.slice(1).join(":")); }; });
       }
-      $("#dm-busca", c).oninput = listar; listar();
+      $("#dm-busca", c).oninput = listar; $("#dm-aud", c).onclick = function () { historico(null, null, ""); }; listar();
       if (pendente) { var pd = pendente; pendente = null; abrir(pd.tipo, pd.id); }
     });
+  }
+
+  function quando(iso) { return A.dataHora(iso); }
+  function historico(tipo, id, nome) {
+    var ls = aud.hist.filter(function (h) { return !tipo || (h.tipo === tipo && h.id === id); }).slice().reverse();
+    var q = function (v) { return '"' + String(v === null || v === undefined ? "" : v).replace(/"/g, '""') + '"'; };
+    var j = A.janela('<p class="mudo peq">Cada alteração fica registrada com <b>quem</b> fez, <b>quando</b> e o que era <b>antes → depois</b>. O histórico só cresce: o app não tem como apagar nem editar um registro.</p>' +
+      (ls.length ? '<div class="tabela-caixa"><table style="width:100%"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Antes</th><th>Depois</th></tr></thead><tbody>' + ls.slice(0, 300).map(function (h) {
+        return "<tr><td>" + esc(quando(h.em)) + "</td><td>" + esc(h.por || "—") + "</td><td>" + esc(h.acao) + (tipo ? "" : "<br><b>" + esc(h.nome || "") + "</b>") + (h.servico ? '<div class="peq mudo">' + esc(h.servico) + "</div>" : "") + (h.codigo ? '<div class="peq mudo">cód. ' + esc(h.codigo) + "</div>" : "") + "</td><td class=\"peq\">" + esc(textoDif(h.antes)) + "</td><td class=\"peq\">" + esc(textoDif(h.depois)) + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : '<div class="cartao vazio">Nenhum registro ainda.</div>') +
+      '<div class="acoes"><button id="au-csv">⬇ Baixar CSV</button><button id="au-fecha">Fechar</button></div>', { titulo: "🔎 Auditoria" + (nome ? " — " + nome : " geral"), larga: true, semRascunho: true });
+    $("#au-fecha", j.el).onclick = j.fechar;
+    $("#au-csv", j.el).onclick = function () {
+      var linhas = [["Quando", "Quem", "Pessoa", "Ação", "Serviço", "Antes", "Depois", "Código"].map(q).join(";")].concat(ls.map(function (h) { return [quando(h.em), h.por, h.nome, h.acao, h.servico, textoDif(h.antes), textoDif(h.depois), h.codigo].map(q).join(";"); }));
+      var bl = new Blob(["\ufeff" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a");
+      a.href = URL.createObjectURL(bl); a.download = "auditoria-demonstrativos.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    };
   }
 
   function abrir(tipo, id) {
@@ -354,6 +408,11 @@
         return { id: x.id, quando: A.data(x.pago_em) + " " + A.hora(x.pago_em), tipo: TIPOS_FUNC[x.tipo] || x.tipo, forma: x.forma === "especie" ? "Dinheiro" : "Pix", valor: Number(x.valor), pago: true, comp: x.comprovante || null, obs: x.descricao || "", marc: !!est.marcados[x.id] };
       }) };
     }
+    function totalHtml(dp, tot) {
+      var comb = tipo === "parc" ? (dp.s ? Number(dp.s.valor_total) : null) : lerComb();
+      return "<b>Total pago: " + din(tot) + "</b>" + (comb === null ? "" : " · combinado " + din(comb) + " · <b>" + (comb - tot > 0.004 ? "saldo a pagar " + din(comb - tot) : comb - tot < -0.004 ? "pago a mais " + din(tot - comb) : "quitado") + "</b>");
+    }
+    function totalPago(dp) { return num(dp.pags.filter(function (x) { return tipo === "parc" ? x.pago : x.marc; }).reduce(function (s, x) { return s + x.valor; }, 0)); }
     function desenhar() {
       var dp = dadosPags(), ac = acordo(), h = "";
       if (tipo === "parc") {
@@ -371,11 +430,8 @@
             (x.comp ? '<button class="peq" data-dm-c="' + esc(x.comp) + '">🧾 Ver</button>' : tipo === "parc" && x.pago ? '<button class="peq" data-dm-anexar="' + esc(x.id) + '">📎 Anexar</button>' : '<span class="peq mudo">sem comprovante</span>') + "</td></tr>";
         }).join("") || '<tr><td colspan="5" class="mudo">Nenhum pagamento.</td></tr>') + "</tbody></table></div>" +
         '<input type="file" id="dm-arq" accept="image/*" class="oculto">' +
-        '<div class="cartao" style="margin-top:8px"><b>Total pago: ' + din(tot) + "</b>" + (function () {
-          var comb = tipo === "parc" ? (dp.s ? Number(dp.s.valor_total) : null) : (lerComb() === null ? null : lerComb());
-          return comb === null ? "" : " · combinado " + din(comb) + " · <b>" + (comb - tot > 0.004 ? "saldo a pagar " + din(comb - tot) : comb - tot < -0.004 ? "pago a mais " + din(tot - comb) : "quitado") + "</b>";
-        })() + "</div>" +
-        '<div class="acoes"><button class="prim" id="dm-pdf">👁 Prévia e PDF</button><button id="dm-comp">📤 Enviar o PDF</button><button id="dm-fechar">Fechar</button></div>';
+        '<div class="cartao" id="dm-tot" style="margin-top:8px">' + totalHtml(dp, tot) + "</div>" +
+        '<div class="acoes"><button class="prim" id="dm-pdf">👁 Prévia e PDF</button><button id="dm-comp">📤 Enviar o PDF</button><button id="dm-hist">🔎 Histórico (auditoria)</button><button id="dm-fechar">Fechar</button></div>';
       $("#dm-corpo", el).innerHTML = h;
       if (tipo === "parc" && $("#dm-serv", el)) $("#dm-serv", el).onchange = function () { est.servico = this.value; desenhar(); };
       if (tipo === "func") {
@@ -389,18 +445,21 @@
         b.onclick = function () { var inp = $("#dm-arq", el); inp.value = ""; inp.onchange = function () { if (inp.files[0]) anexar(b.dataset.dmAnexar, inp.files[0]); }; inp.click(); };
       });
       $("#dm-fechar", el).onclick = j.fechar;
+      $("#dm-hist", el).onclick = function () { historico(tipo, id, pes.nome); };
       $("#dm-pdf", el).onclick = function () { gerar(this, false); };
       $("#dm-comp", el).onclick = function () { gerar(this, true); };
     }
     function lerComb() { var e = $("#dm-fv", el), v = e ? e.value : acordo().combinado; return String(v || "").trim() ? A.lerNumero(String(v)) : null; }
     function guardarAcordo() {
-      cfg.acordo.itens[chave] = { servico: $("#dm-fs", el).value.trim(), combinado: $("#dm-fv", el).value.trim(), obs: $("#dm-fo", el).value.trim() };
-      gravarCh(CH_A, cfg.acordo).then(function () { desenhar(); }).catch(P.falhou);
+      var antes = cfg.acordo.itens[chave] || { servico: "", combinado: "", obs: "" };
+      var novo = { servico: $("#dm-fs", el).value.trim(), combinado: $("#dm-fv", el).value.trim(), obs: $("#dm-fo", el).value.trim() }, df = difer(antes, novo, ["servico", "combinado", "obs"]);
+      cfg.acordo.itens[chave] = novo;
+      gravarCh(CH_A, cfg.acordo).then(function () { var dp2 = dadosPags(); $("#dm-tot", el).innerHTML = totalHtml(dp2, totalPago(dp2)); return df ? auditar(null, { acao: "serviço/valor combinado alterado", tipo: tipo, id: id, nome: pes.nome, antes: df.antes, depois: df.depois }) : null; }).catch(P.falhou);
     }
     function anexar(pagId, arq) {
       A.prepararFoto(arq, [], 1600).then(function (bl) {
         var cam = "admin/pagamentos/" + A.isoLocal(new Date()) + "-" + A.uuid() + ".jpg";
-        return P.q(P.sb.storage.from("fotos").upload(cam, bl, { contentType: "image/jpeg" })).then(function () { cfg.comp.itens[pagId] = { c: cam, id: (cfg.comp.itens[pagId] || {}).id || null, em: new Date().toISOString() }; return gravarCh(CH_C, cfg.comp); });
+        return P.q(P.sb.storage.from("fotos").upload(cam, bl, { contentType: "image/jpeg" })).then(function () { cfg.comp.itens[pagId] = { c: cam, id: (cfg.comp.itens[pagId] || {}).id || null, em: new Date().toISOString() }; return gravarCh(CH_C, cfg.comp).then(function () { return auditar(null, { acao: "comprovante anexado", tipo: tipo, id: id, nome: pes.nome, depois: { pagamento: pagId, arquivo: cam } }); }); });
       }).then(function () { A.avisar("Comprovante anexado", "ok"); desenhar(); }).catch(P.falhou);
     }
     function gerar(btn, enviar) {
@@ -412,7 +471,11 @@
         : { dest: { nome: pes.nome, doc: "", rotulo: "" }, servico: ac.servico, itens: [], combinado: ac.combinado, obs: ac.obs, pags: pags };
       d.periodo = pags[0].quando.slice(0, 10) + (pags.length > 1 ? " a " + pags[pags.length - 1].quando.slice(0, 10) : "");
       A.ocupado(btn, true, "Montando o PDF...");
-      montarPdf(d).then(function (blob) {
+      var snap = { pessoa: pes.nome, servico: d.servico, itens: d.itens, combinado: d.combinado, pagamentos: pags.map(function (x) { return { id: x.id, quando: x.quando, tipo: x.tipo, valor: x.valor, comprovante: x.comp || null }; }) };
+      hash12(snap).then(function (cod) {
+        d.codigo = cod; d.emitidoPor = QUEM || ""; d.emitidoEm = A.data(new Date()) + " " + A.hora(new Date());
+        return montarPdf(d).then(function (b) { return auditar(null, { acao: enviar ? "PDF gerado para envio" : "PDF gerado (prévia)", tipo: tipo, id: id, nome: pes.nome, servico: d.servico, codigo: cod, depois: snap }).then(function () { return b; }); });
+      }).then(function (blob) {
         A.ocupado(btn, false);
         var msg = "Olá, " + String(pes.nome).split(" ")[0] + "! Segue o demonstrativo de pagamento" + (d.servico ? " do serviço “" + d.servico + "”" : "") + ", com os comprovantes em anexo.\n" + ((A.CFG.EMPRESA || {}).nome || "AGE");
         if (enviar) { entregar(blob, nomeArquivo(d), msg); return; }
@@ -422,5 +485,5 @@
     desenhar();
   }
 
-  window.AGE_DEMO = { ver: ver, carregar: carregar, achar: achar, cartao: cartao, avisoAberto: avisoAberto, podeSalvar: podeSalvar, terceiro: terceiro, gravarParceiro: gravarParceiro, registrarConjuge: registrarConjuge, aposLancar: aposLancar, nomeBate: nomeBate, abrir: abrir };
+  window.AGE_DEMO = { ver: ver, carregar: carregar, achar: achar, cartao: cartao, avisoAberto: avisoAberto, podeSalvar: podeSalvar, terceiro: terceiro, gravarParceiro: gravarParceiro, registrarConjuge: registrarConjuge, aposLancar: aposLancar, auditar: auditar, difer: difer, nomeBate: nomeBate, abrir: abrir };
 })();

@@ -241,7 +241,8 @@
       if (igual && !A.confirmar("Já existe o parceiro “" + igual.nome + "” com este CNPJ, WhatsApp ou e-mail. Salvar mesmo assim?")) return;
       var b = this; A.ocupado(b, true, "Salvando...");
       var pr = novo ? P.q(P.sb.from("parceiros").insert(d).select().single()) : P.q(P.sb.from("parceiros").update(d).eq("id", p.id).select().single());
-      pr.then(function (n) { guardarTipo(n.tipo); P.trocar(P.S.parceiros, n); P.S.parceiros.sort(function (x, y) { return semAcento(x.nome).localeCompare(semAcento(y.nome), "pt-BR"); }); j.fechar(); if (depois) depois(n); else listar(); A.avisar("🤝 Parceiro salvo", "ok"); })
+      var antesPc = novo ? null : Object.assign({}, p);
+      pr.then(function (n) { if (window.AGE_DEMO) { var dfp = antesPc ? window.AGE_DEMO.difer(antesPc, n, ["nome", "empresa", "cnpj", "telefone", "whatsapp", "email", "tipo"]) : null; if (!antesPc || dfp) window.AGE_DEMO.auditar(P, { acao: antesPc ? "dados do parceiro alterados" : "parceiro cadastrado", tipo: "parc", id: n.id, nome: n.nome, antes: dfp ? dfp.antes : undefined, depois: dfp ? dfp.depois : { nome: n.nome, empresa: n.empresa, cnpj: n.cnpj, telefone: n.telefone, whatsapp: n.whatsapp } }); } guardarTipo(n.tipo); P.trocar(P.S.parceiros, n); P.S.parceiros.sort(function (x, y) { return semAcento(x.nome).localeCompare(semAcento(y.nome), "pt-BR"); }); j.fechar(); if (depois) depois(n); else listar(); A.avisar("🤝 Parceiro salvo", "ok"); })
         .catch(function (e) {
           A.ocupado(b, false);
           if (/cnpj/i.test(String(e && (e.message || e)))) { A.avisar("Rode o supabase.sql atualizado no Supabase (coluna cnpj do parceiro) para guardar o CNPJ.", "erro"); return; }
