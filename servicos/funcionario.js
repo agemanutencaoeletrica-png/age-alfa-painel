@@ -973,6 +973,9 @@
       if (!foto) { erro("Tire a foto do painel."); return; }
       if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id || foto.comb !== $("#fk-comb", el).value) { erro("Você mudou o KM, o combustível, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
       var x = ultimoKmHoje(v.id);
+      // KM impossível (ex.: um dígito a mais): não deixa enviar, só corrigir
+      var refKm = x ? x.km : (v.ultimo_km !== null && v.ultimo_km !== undefined ? v.ultimo_km : null);
+      if (refKm !== null && km - refKm > 5000) { erro("⚠️ O KM digitado (" + A.numero(km, 0) + ") está " + A.numero(km - refKm, 0) + " km acima do último registrado (" + A.numero(refKm, 0) + "). Parece erro de digitação. Confira o painel do carro e digite de novo."); $("#fk-km", el).focus(); return; }
       if (tipo === "fim" && x && x.tipo !== "fim" && km - x.km > 1500 && !A.confirmar("Foram " + A.numero(km - x.km, 0) + " km hoje. Está certo?")) return;
       if (v.ultimo_km !== null && v.ultimo_km !== undefined && km < v.ultimo_km &&
           !A.confirmar("O KM (" + A.numero(km, 0) + ") é menor que o último registrado deste carro (" + A.numero(v.ultimo_km, 0) + "). Enviar mesmo assim?")) return;
