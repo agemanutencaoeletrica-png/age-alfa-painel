@@ -413,8 +413,8 @@
     return "Olá, " + String(x.cliente || "").split(" ")[0] + "! Segue o " + (quitado(x) ? "recibo de quitação" : "recibo") + " nº " + numTxt(x.numero) + " (PDF) do serviço, com os comprovantes de pagamento em anexo." +
       "\nObrigado pela confiança!" + (E.nome ? "\n" + E.nome : "") + (E.telefone ? " · " + E.telefone : "");
   }
-  function enviar(x, blob) {
-    var arq = new File([blob], nomeArq(x), { type: "application/pdf" }), texto = msgCliente(x);
+  function enviar(x, blob, nome) {
+    var arq = new File([blob], nome || nomeArq(x), { type: "application/pdf" }), texto = msgCliente(x);
     function manual() {
       P.baixar(blob, arq.name);
       var tel = A.soDigitos(x.telefone), link = tel.length >= 10 ? A.linkZap(tel, texto) : "https://wa.me/?text=" + encodeURIComponent(texto);
@@ -441,6 +441,29 @@
     }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
   }
 
+  // ✍️ assinatura gov.br: baixa o PDF e abre o assinador oficial do gov.br (ITI), com o passo a passo.
+  // O app não assina sozinho: a assinatura é feita na conta gov.br do dono (nível prata ou ouro).
+  var ASSINADOR = "https://assinador.iti.br/";
+  function assinar(x, b) {
+    A.ocupado(b, true, "Gerando PDF...");
+    montarPdf(x).then(function (blob) {
+      A.ocupado(b, false); P.baixar(blob, nomeArq(x));
+      var j = A.janela('<p style="margin-top:0">O PDF <b>' + esc(nomeArq(x)) + '</b> foi baixado (pasta Downloads).</p><ol class="peq">' +
+        '<li>Toque em <b>Abrir o assinador do gov.br</b> e entre com a sua conta gov.br (nível <b>prata ou ouro</b>).</li>' +
+        '<li>Envie o PDF baixado, escolha onde a assinatura aparece e confirme com o código que chega no celular.</li>' +
+        '<li>Baixe o PDF <b>assinado</b>.</li>' +
+        '<li>Volte aqui e toque em <b>📤 Enviar o assinado</b> neste recibo para mandar ao cliente.</li></ol>' +
+        '<p class="peq mudo">A assinatura gov.br tem validade jurídica. Não altere o PDF depois de assinado.</p>' +
+        '<div class="acoes"><a class="botao prim" id="rc-gov" target="_blank" rel="noopener" href="' + ASSINADOR + '">✍️ Abrir o assinador do gov.br</a><button id="rc-bx2">📄 Baixar de novo</button></div>', { titulo: "Assinar o recibo " + numTxt(x.numero) });
+      $("#rc-bx2", j.el).onclick = function () { P.baixar(blob, nomeArq(x)); };
+    }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+  }
+  function enviarAssinado(x, f) {
+    if (!(/pdf/.test(f.type || "") || /\.pdf$/i.test(f.name || ""))) { A.avisar("Escolha o PDF assinado (arquivo .pdf).", "erro"); return; }
+    var nome = nomeArq(x).replace(/\.pdf$/, "-assinado.pdf");
+    enviar(x, new File([f], nome, { type: "application/pdf" }), nome);
+  }
+
   // ---------------- a aba ----------------
   var ultimoC = null;
   function ver(c, ctx) {
@@ -458,7 +481,7 @@
         '<span class="dir mudo peq">' + esc(A.data(x.atualizado_em || x.criado_em)) + "</span></div>" +
         '<div class="peq">' + esc(String(x.servico || "").slice(0, 140)) + "</div>" +
         '<div class="peq mudo">Total ' + din(x.total) + " · recebido " + din(recebido(x)) + " · " + (x.pags || []).length + " pagamento(s)" + ((x.pags || []).some(function (p) { return p.anexo; }) ? " · 📎 comprovantes" : "") + (x.orc_num ? " · orçamento nº " + String(x.orc_num).padStart(4, "0") : "") + "</div>" +
-        '<div class="acoes" style="margin-top:6px"><button class="peq prim" data-rc-prev="' + x.id + '">👁 Prévia</button><button class="peq zap" data-rc-env="' + x.id + '">📤 Enviar ao cliente</button><button class="peq" data-rc-bx="' + x.id + '">📄 Baixar</button><button class="peq" data-rc-ed="' + x.id + '">✏️ Editar</button><button class="peq perigo" data-rc-ap="' + x.id + '">Apagar</button></div></div>';
+        '<div class="acoes" style="margin-top:6px"><button class="peq prim" data-rc-prev="' + x.id + '">👁 Prévia</button><button class="peq zap" data-rc-env="' + x.id + '">📤 Enviar ao cliente</button><button class="peq" data-rc-bx="' + x.id + '">📄 Baixar</button><button class="peq" data-rc-ass="' + x.id + '">✍️ Assinar no gov.br</button><label class="botao peq" style="cursor:pointer">📤 Enviar o assinado<input type="file" data-rc-envass="' + x.id + '" accept=".pdf,application/pdf" class="oculto"></label><button class="peq" data-rc-ed="' + x.id + '">✏️ Editar</button><button class="peq perigo" data-rc-ap="' + x.id + '">Apagar</button></div></div>';
     };
     c.innerHTML = '<div class="cartao"><h3 style="margin-top:0">🧾 Recibos para clientes</h3>' +
       '<p class="mudo peq" style="margin-top:0">Recibo de serviço <b>sem nota fiscal</b>, no padrão da AGE: recibo, orçamento e um comprovante por página, num PDF só. <b>Não entra</b> nas notas, no resultado nem no imposto. Comprovante com o mesmo ID de transação é recusado.</p>' +
@@ -475,6 +498,8 @@
     $$("[data-rc-env]", c).forEach(function (b) { b.onclick = function () { gerar(acha(b.dataset.rcEnv), b, "enviar"); }; });
     $$("[data-rc-bx]", c).forEach(function (b) { b.onclick = function () { gerar(acha(b.dataset.rcBx), b, "baixar"); }; });
     $$("[data-rc-ed]", c).forEach(function (b) { b.onclick = function () { form({ item: acha(b.dataset.rcEd) }, rec); }; });
+    $$("[data-rc-ass]", c).forEach(function (b) { b.onclick = function () { assinar(acha(b.dataset.rcAss), b); }; });
+    $$("[data-rc-envass]", c).forEach(function (i) { i.onchange = function () { var f = i.files && i.files[0]; i.value = ""; if (f) enviarAssinado(acha(i.dataset.rcEnvass), f); }; });
     $$("[data-rc-ap]", c).forEach(function (b) {
       b.onclick = function () {
         var x = acha(b.dataset.rcAp); if (!A.confirmar("Apagar o recibo " + numTxt(x.numero) + " de " + x.cliente + "? O número não volta a ser usado.")) return;
@@ -522,5 +547,26 @@
     });
   }
 
-  window.AGE_RECIBO = { ver: ver, novoPorArquivos: novoPorArquivos, deAdiantamento: deAdiantamento, _extenso: extenso, _montarPdf: function (ctx, x) { P = ctx; return montarPdf(x); } };
+  // a partir do orçamento (botão "🧾 Recibo do cliente"): abre o recibo já ligado a ele ou cria um novo já preenchido
+  function deOrcamento(ctx, o) {
+    P = ctx;
+    return carregar().then(function () {
+      var ir = function () { if (location.hash !== "#recibos") location.hash = "#recibos"; else if (ultimoC) desenhar(ultimoC); };
+      var ja = cfg.itens.filter(function (x) { return x.orc_id === o.id; });
+      if (ja.length) {
+        if (ja.length === 1) { form({ item: ja[0] }, ir); return; }
+        var j = A.janela('<p style="margin-top:0">Este orçamento já tem ' + ja.length + ' recibos:</p>' + ja.map(function (x) { return '<button class="peq" style="display:block;margin:4px 0" data-rc-abre="' + x.id + '">' + numTxt(x.numero) + " · " + esc(x.cliente) + " · " + din(recebido(x)) + "</button>"; }).join("") +
+          '<div class="acoes"><button class="prim" id="rc-outro">➕ Novo recibo</button></div>', { titulo: "Recibos do orçamento nº " + String(o.numero).padStart(4, "0") });
+        $$("[data-rc-abre]", j.el).forEach(function (b) { b.onclick = function () { j.fechar(); form({ item: ja.filter(function (x) { return x.id === b.dataset.rcAbre; })[0] }, ir); }; });
+        $("#rc-outro", j.el).onclick = function () { j.fechar(); novoDoOrc(o, ir); };
+        return;
+      }
+      novoDoOrc(o, ir);
+    });
+  }
+  function novoDoOrc(o, ir) {
+    form({ dados: { orc_id: o.id, orc_num: o.numero, cliente: o.cliente || "", doc: o.documento || "", telefone: o.telefone || "", endereco: o.endereco || "", servico: descOrc(o), total: totalOrc(o) } }, ir);
+  }
+
+  window.AGE_RECIBO = { ver: ver, novoPorArquivos: novoPorArquivos, deAdiantamento: deAdiantamento, deOrcamento: deOrcamento, _extenso: extenso, _montarPdf: function (ctx, x) { P = ctx; return montarPdf(x); } };
 })();

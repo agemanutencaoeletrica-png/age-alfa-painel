@@ -3743,7 +3743,7 @@
       ('<button class="prim" id="eo2-compartilhar">📤 Enviar PDF (WhatsApp, e-mail...)</button>') +
       '<button id="eo2-previa" title="Ver como o PDF vai ficar, sem enviar nada">👁 Ver prévia</button><button id="eo2-pdf">📄 Baixar PDF</button></div>' +
       '<div class="acoes" style="margin-top:8px"><button class="zap" id="eo2-zap">📲 WhatsApp do cliente</button><button id="eo2-email-b">✉ E-mail do cliente</button>' +
-      '<button id="eo2-imprimir">🖨 Imprimir</button>' + (!soMateriais(M) ? '<button id="eo2-nfse" title="Monta os dados da nota fiscal para copiar no emissor">🧾 Preparar nota fiscal</button>' : "") + '' + (!soMateriais(M) ? '<button id="eo2-gmat">🧱 Gerar orçamento de materiais</button>' : "") + '<button id="eo2-dup">📋 Usar como modelo</button>' + (M.id ? '<button class="perigo" id="eo2-apagar">Apagar</button>' : "") + "</div>",
+      '<button id="eo2-imprimir">🖨 Imprimir</button>' + (!soMateriais(M) && window.AGE_RECIBO ? '<button id="eo2-recibo" title="Recibo para o cliente (serviço sem nota), com o orçamento e os comprovantes no mesmo PDF">🧾 Recibo do cliente</button>' : "") + (!soMateriais(M) ? '<button id="eo2-nfse" title="Monta os dados da nota fiscal para copiar no emissor">🧾 Preparar nota fiscal</button>' : "") + '' + (!soMateriais(M) ? '<button id="eo2-gmat">🧱 Gerar orçamento de materiais</button>' : "") + '<button id="eo2-dup">📋 Usar como modelo</button>' + (M.id ? '<button class="perigo" id="eo2-apagar">Apagar</button>' : "") + "</div>",
       { titulo: M.numero ? nomeOrc(M) + " nº " + String(M.numero).padStart(4, "0") : soMateriais(M) ? "Novo orçamento de materiais" : "Novo orçamento", larga: true, fixa: true,
         // fechou a janela: grava na hora o que ainda não foi para o servidor
         aoFechar: function () { document.removeEventListener("visibilitychange", aoSumir); salvarJa(); } });
@@ -4367,6 +4367,10 @@
         return gerarPdf(n).then(function (blob) { A.ocupado(b, false); return { orc: n, blob: blob }; });
       }).catch(function (e) { A.ocupado(b, false); throw e; });
     }
+    if ($("#eo2-recibo", el)) $("#eo2-recibo", el).onclick = function () {
+      var b = this; A.ocupado(b, true, "Salvando...");
+      salvar().then(function (n) { A.ocupado(b, false); j.fechar(); window.AGE_RECIBO.deOrcamento(P, porId(S.orc, n.id) || n); }).catch(function (e) { A.ocupado(b, false); falhou(e); });
+    };
     $("#eo2-previa", el).onclick = function () {
       prepararPdf(this).then(function (r) {
         previaPdf(r.blob, "👁 Prévia — orçamento nº " + String(r.orc.numero).padStart(4, "0"), {
