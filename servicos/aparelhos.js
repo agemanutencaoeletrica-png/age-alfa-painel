@@ -27,7 +27,7 @@
     }).catch(function () { return "semsql"; });
   }
   function bloquear(sb) {
-    try { Object.keys(localStorage).forEach(function (k) { if (k !== CH) localStorage.removeItem(k); }); sessionStorage.clear(); } catch (e) { /* sem acesso ao armazenamento */ }
+    try { Object.keys(localStorage).forEach(function (k) { if (k !== CH && k !== "age_token") localStorage.removeItem(k); }); sessionStorage.clear(); } catch (e) { /* sem acesso ao armazenamento */ }
     window.__aparelhoBloqueado = true;
     if (timer) { clearInterval(timer); timer = null; }
     var fim = function () {
