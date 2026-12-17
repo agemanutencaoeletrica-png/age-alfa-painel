@@ -1,7 +1,22 @@
-# Pendências do dono — tudo num lugar só (atualizado em 15/12/2026, fim do dia)
+# Pendências do dono — tudo num lugar só (atualizado em 17/12/2026)
 
 Faça de cima para baixo. Ao terminar um bloco, diga "Já fiz o merge, pode seguir" e eu confiro e sigo.
 **Legenda:** ✅ testado por mim (Chromium + dados simulados) · 🟡 testado só em parte · ❌ não testado · 📱 só vale testar no celular/banco reais (só você consegue).
+
+## 0) ⭐ Feito nesta semana (14 a 17/12/2026) — para não esquecer
+**Painel AGE**
+- 📄 **Demonstrativos de pagamento** (PR #359, aberta): Pix lido vai direto para o parceiro/funcionário (CNPJ, CPF/chave ou nome), só conta própria ou de **cônjuge** (o resto fica em aberto), PDF com serviço, combinado, entrada/adiantamento, saldo e comprovantes; **🔎 auditoria** de nome, serviço combinado, pagamentos, cônjuge e PDFs (quem, quando, antes → depois; só cresce). Falta testar: foto/PDF real de comprovante, celular.
+- 💰 Pix recebido **sem o ID é recusado** (PR #358, mesclada).
+- 🏠 Contas de casa: acordo de dívida, comprovante dá baixa, Contas comuns, supermercado, parcelas de cartão; 📥 Ler arquivo (entrada única); NFS-e e Word; boleto ligado à nota.
+- 📱 App do funcionário: agenda com rota, busca no topo, passo a passo do dia, pendências para fechar, um cartão por loja, KM/combustível/abastecimento, ocorrência do veículo, testes de campo (`&teste=1`).
+- 🔧 Chamados do BH: juntar por loja, 2 atualizações por dia (Telegram), 🚨 urgente, 📦 aguardando material, 🔁 retorno com foto antes/depois, 💲 OS e valor, coordenador do BH.
+- 🛡 Seguro dos veículos, 🔧 manutenção do carro, ⛽ Combustível firma, 💵 Adiantamentos de clientes, 📱 Aparelhos (bloquear celular), 🔙 Desfazer, 🧪 Testes do app.
+**Anuncia Aí** (repositório `anuncia-ai`): 📈 Funil, ⭐ avaliação, 📅 definir vencimento, 8 datas novas com tema, 🗓️ Gerar a semana (PR #100 aberta), 🖼️ foto de exemplo de pintura (PR #101 aberta, depende da #100), vídeo mais leve/duração/efeitos, carrossel, lembrete por e-mail.
+**Fazer / conferir esta semana**
+1. Fazer o merge da #359 (painel) e, no Anuncia Aí, da #100 e depois da #101.
+2. Testar de verdade: um Pix de parceiro e um de esposa em 📄 Demonstrativos; gerar o PDF e conferir o código de verificação.
+3. Rodar no Supabase do Anuncia Aí o que ainda falta (ver o CLAUDE.md de lá: `empresa-contatos.sql`, `lembrete-email.sql`, etc.).
+4. Confirmar as datas do Dia do Eletricista (17/10), do Pintor (18/10) e da Beleza (19/01).
 
 ## 1) Merges e SQLs — situação em 15/12/2026 (noite)
 - **Mescladas:** #335 a #350 (inclui #345 histórico de visitas, #346 Aparelhos, #348 aba Testes, #338, #339, #349 Adiantamentos, #336 Desfazer/Voltar, #350 Abastecimento).

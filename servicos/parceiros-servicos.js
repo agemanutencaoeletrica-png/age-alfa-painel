@@ -108,21 +108,34 @@
       };
       $(".pg-del", tr).onclick = function () {
         var x = P.porId(P.S.parcPag, id); if (!x || !A.confirmar("Apagar este pagamento (" + (TIPOS[x.tipo] || x.tipo) + ", " + dinheiro(x.valor) + ")?")) return;
-        P.q(P.sb.from("parceiro_pagamentos").delete().eq("id", id)).then(function () { P.tirar(P.S.parcPag, id); desenhar(); }).catch(P.falhou);
+        P.q(P.sb.from("parceiro_pagamentos").delete().eq("id", id)).then(function () { if (window.AGE_DEMO) window.AGE_DEMO.auditar(P, { acao: "pagamento do parceiro APAGADO", tipo: "parc", id: parc.id, nome: parc.nome, servico: (P.porId(P.S.parcServ, x.servico_id) || {}).descricao || "", antes: { tipo: x.tipo, valor: x.valor, data: x.data, pago_em: x.pago_em } }); P.tirar(P.S.parcPag, id); desenhar(); }).catch(P.falhou);
       };
     }
     function gravarPag(id, d) {
-      return enfileirar(function () { return P.q(P.sb.from("parceiro_pagamentos").update(d).eq("id", id).select().single()).then(function (n) { P.trocar(P.S.parcPag, n); return n; }); });
+      var antesP = Object.assign({}, P.porId(P.S.parcPag, id) || {});
+      return enfileirar(function () { return P.q(P.sb.from("parceiro_pagamentos").update(d).eq("id", id).select().single()).then(function (n) {
+        P.trocar(P.S.parcPag, n);
+        var df = window.AGE_DEMO && window.AGE_DEMO.difer(antesP, n, ["tipo", "valor", "data", "hora", "pago_em"]), sv = P.porId(P.S.parcServ, n.servico_id) || {};
+        if (df) window.AGE_DEMO.auditar(P, { acao: "pagamento do parceiro alterado", tipo: "parc", id: parc.id, nome: parc.nome, servico: sv.descricao || "", antes: df.antes, depois: df.depois });
+        return n; }); });
     }
     function maisPagamento(sid) {
       var s = P.porId(P.S.parcServ, sid), c = contas(s);
       P.q(P.sb.from("parceiro_pagamentos").insert({ servico_id: sid, tipo: c.ps.length ? "parcela" : "entrada", valor: Math.max(0, c.semLancar), data: hoje() }).select().single())
         .then(function (n) { P.S.parcPag.push(n); desenhar(); A.avisar("Pagamento acrescentado: ajuste tipo, valor, data e horário.", "ok"); }).catch(P.falhou);
     }
+    function auditarServ(acao, n, antes, depois) {
+      if (!window.AGE_DEMO) return;
+      var df = antes ? window.AGE_DEMO.difer(antes, depois, ["descricao", "valor_total", "fechado_em", "status", "obs", "itens"]) : null;
+      if (antes && !df) return;
+      window.AGE_DEMO.auditar(P, { acao: acao, tipo: "parc", id: parc.id, nome: parc.nome, servico: n.descricao, antes: df ? df.antes : undefined, depois: df ? df.depois : { descricao: n.descricao, valor_total: n.valor_total, itens: n.itens, fechado_em: n.fechado_em, obs: n.obs } });
+    }
     function apagar(s) {
       if (!s) return; var n = pagsDe(s.id).length;
       if (!A.confirmar("Apagar o serviço “" + s.descricao + "” e os " + n + " pagamento(s) dele?\n\nIsso não tem volta. Se o serviço só terminou, prefira mudar para “Concluído” em ✏️ Editar.")) return;
+      var snapS = { descricao: s.descricao, valor_total: s.valor_total, itens: s.itens, status: s.status, pagamentos: pagsDe(s.id).map(function (x) { return [x.tipo, x.valor, x.data, x.pago_em]; }) };
       P.q(P.sb.from("parceiro_servicos").delete().eq("id", s.id)).then(function () {
+        if (window.AGE_DEMO) window.AGE_DEMO.auditar(P, { acao: "serviço APAGADO", tipo: "parc", id: parc.id, nome: parc.nome, servico: s.descricao, antes: snapS });
         P.tirar(P.S.parcServ, s.id); P.S.parcPag = P.S.parcPag.filter(function (x) { return x.servico_id !== s.id; }); A.avisar("Serviço apagado", "ok"); desenhar();
       }).catch(P.falhou);
     }
@@ -160,8 +173,10 @@
           if (rv > 0.004) pags.push({ tipo: "restante", valor: rv, data: $("#sv-r-d", e2).value || null, hora: $("#sv-r-h", e2).value || null });
         } else dados.status = $("#sv-st", e2).value;
         var b = this; A.ocupado(b, true, "Salvando...");
+        var antesS = novo ? null : Object.assign({}, s);
         P.q(novo ? P.sb.from("parceiro_servicos").insert(dados).select().single() : P.sb.from("parceiro_servicos").update(dados).eq("id", s.id).select().single()).then(function (n) {
           P.trocar(P.S.parcServ, n);
+          auditarServ(novo ? "serviço fechado criado" : "serviço combinado alterado", n, antesS, n);
           if (!pags.length) return;
           return P.q(P.sb.from("parceiro_pagamentos").insert(pags.map(function (x) { return Object.assign({ servico_id: n.id }, x); })).select()).then(function (ls) { (ls || []).forEach(function (x) { P.S.parcPag.push(x); }); });
         }).then(function () { A.ocupado(b, false); jj.fechar(); A.avisar("Salvo", "ok"); desenhar(); }).catch(function (e) { A.ocupado(b, false); msg("Não salvou: " + A.msgErro(e)); });
