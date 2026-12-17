@@ -74,16 +74,25 @@
   }
   var TIPO_PUBLICO = { predio: "Prédio público", iluminacao: "Iluminação pública", obra: "Obra / reforma" };
 
+  // O token fica em dois lugares (localStorage e cookie): se o aparelho limpar um deles, o outro segura.
+  function lerCookieToken() { try { var m = /(?:^|; )age_token=([A-Za-z0-9_-]+)/.exec(document.cookie); return m ? m[1] : null; } catch (e) { return null; } }
+  function gravarToken(t) {
+    try { localStorage.setItem("age_token", t); } catch (e) { /* sem armazenamento */ }
+    try { document.cookie = "age_token=" + t + "; max-age=31536000; path=/; SameSite=Lax"; } catch (e) { /* sem cookie */ }
+  }
   function lerToken() {
     var m = /(?:^|[#&?])t=([A-Za-z0-9_-]+)/.exec(location.hash.slice(1) + "&" + location.search.slice(1));
     var t = m ? m[1] : null;
-    try {
-      if (t) localStorage.setItem("age_token", t);
-      else t = localStorage.getItem("age_token");
-    } catch (e) { /* navegador sem armazenamento: segue só com o link */ }
+    if (t) { gravarToken(t); return t; }
+    try { t = localStorage.getItem("age_token"); } catch (e) { t = null; }
+    if (!t) t = lerCookieToken();
+    if (t) gravarToken(t);
     return t;
   }
-  function esquecerToken() { try { localStorage.removeItem("age_token"); } catch (e) { /* sem armazenamento */ } }
+  function esquecerToken() {
+    try { localStorage.removeItem("age_token"); } catch (e) { /* sem armazenamento */ }
+    try { document.cookie = "age_token=; max-age=0; path=/"; } catch (e) { /* sem cookie */ }
+  }
 
   function telaMensagem(titulo, texto) {
     app.innerHTML = '<div class="entrada"><div class="marca-g">AGE</div><div class="cartao"><h2>' + esc(titulo) + "</h2><p>" + texto + "</p></div></div>";
@@ -93,7 +102,13 @@
     if (!A.configurado()) { A.telaSemConfig(app); return; }
     TOKEN = lerToken();
     if (!TOKEN) {
-      telaMensagem("Abra pelo seu link", "Esta página só funciona pelo link pessoal que o responsável enviou para você no WhatsApp.");
+      telaMensagem("Abra pelo seu link", 'Esta página só funciona pelo link pessoal que o responsável enviou para você no WhatsApp.<br><br>Se o app abriu assim sozinho, cole aqui o seu link pessoal:<br><input id="fl-link" placeholder="Cole o link aqui" style="width:100%;margin:8px 0"><button class="prim" id="fl-ir">Entrar</button>');
+      var ir = document.getElementById("fl-ir");
+      if (ir) ir.onclick = function () {
+        var mm = /[#&?]t=([A-Za-z0-9_-]+)/.exec(document.getElementById("fl-link").value || "");
+        if (!mm) { A.avisar("Não achei o código no link. Cole o link inteiro que veio no WhatsApp.", "erro"); return; }
+        gravarToken(mm[1]); location.reload();
+      };
       return;
     }
     try {
