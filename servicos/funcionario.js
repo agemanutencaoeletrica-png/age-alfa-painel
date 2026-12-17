@@ -835,7 +835,7 @@
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu o carro)</label></div>' +
       '<label for="fk-km">KM do painel *</label><input id="fk-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456" style="font-size:22px;font-weight:800">' +
       '<label for="fk-comb">⛽ Nível de combustível *</label><select id="fk-comb"><option value="">Escolha pelo ponteiro</option><option value="reserva">Abaixo de 1/4 (reserva / luz acesa)</option><option value="1/4">1/4</option><option value="1/2">1/2</option><option value="3/4">3/4</option><option value="cheio">Cheio (F)</option></select>' +
-      '<label id="fk-lzrot">🚦 Luzes de alerta acesas no painel *</label><div class="mudo peq" style="margin:2px 0 4px">Marque as luzes que ficam acesas <b>com o motor ligado</b>. Com o motor desligado e a ignição ligada, óleo, bateria e injeção acendem normalmente: nesse caso não marque.</div><div id="fk-luzes" class="cartao" style="margin:4px 0">' +
+      '<label id="fk-lzrot">🚦 Luzes de alerta acesas no painel (opcional)</label><div class="mudo peq" style="margin:2px 0 4px">Se alguma luz de alerta estiver acesa <b>com o motor ligado</b>, marque. Se não houver, não precisa marcar nada. Com o motor desligado e a ignição ligada, óleo, bateria e injeção acendem normalmente: nesse caso não marque.</div><div id="fk-luzes" class="cartao" style="margin:4px 0">' +
       '<label class="marca-linha" style="margin:0"><input type="checkbox" id="fk-lz0"> ✅ Nenhuma luz de alerta acesa</label>' +
       (window.AGE_LUZES ? window.AGE_LUZES.LISTA.map(function (x) { return '<label class="marca-linha" style="margin:0"><input type="checkbox" data-fk-lz="' + x.k + '"> ' + x.ic + " " + esc(x.n) + (x.g ? ' <b style="margin-left:6px">(grave)</b>' : "") + "</label>"; }).join("") : "") +
       '<div id="fk-lzaviso"></div></div>' +
@@ -872,7 +872,7 @@
       $("#fk-lzaviso", el).innerHTML = g ? '<div class="aviso erro" style="margin-top:6px">🚨 <b>Luz grave acesa.</b> Não siga viagem sem falar com o responsável. O aviso vai para o painel do dono quando você enviar.</div>' : (l.length ? '<div class="aviso" style="margin-top:6px">⚠️ O responsável será avisado das luzes marcadas.</div>' : "");
     }
     // no Fim (carro desligado) as luzes são só uma observação opcional; na saída e na saída da loja continuam obrigatórias
-    function rotuloLuzes() { var t = ($('[name="fk-tipo"]:checked', el) || {}).value; $("#fk-lzrot", el).innerHTML = t === "fim" ? "🚦 Luzes de alerta (observação, opcional)" : "🚦 Luzes de alerta acesas no painel *"; }
+    function rotuloLuzes() { /* luzes são opcionais nos três momentos */ }
     $$('[name="fk-tipo"]', el).forEach(function (r) { r.addEventListener("change", rotuloLuzes); });
     $$("[data-fk-lz]", el).forEach(function (c) { c.onchange = function () { if (c.checked) $("#fk-lz0", el).checked = false; avisoLuzes(); }; });
     $("#fk-lz0", el).onchange = function () { if (this.checked) { $$("[data-fk-lz]", el).forEach(function (c) { c.checked = false; }); } avisoLuzes(); };
@@ -962,7 +962,6 @@
       if (km === null) { erro("Escreva o KM do painel."); $("#fk-km", el).focus(); return; }
       if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível."); $("#fk-comb", el).focus(); return; }
       var luzes = luzesMarcadas();
-      if (tipo !== "fim" && !luzes.length && !$("#fk-lz0", el).checked) { erro("Responda sobre as luzes de alerta do painel: marque as acesas ou “Nenhuma luz de alerta acesa”."); $("#fk-luzes", el).scrollIntoView({ block: "center" }); return; }
       var abOn = $("#fk-ab", el).checked, abq = valoresAb(), abP = abq.p, abL = abq.l;
       if (abOn && !(abP >= 0.5 && abP <= 30 && abL >= 0.5 && abL <= 300)) { erro("Abastecimento: informe dois dos três (valor por litro de R$ 0,50 a 30,00, litros até 300, total pago), ou desmarque."); return; }
       if (tipo === "fim") {
