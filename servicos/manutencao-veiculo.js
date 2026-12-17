@@ -23,10 +23,10 @@
       cfg = cfg || {}; cfg.itens = cfg.itens || {};
       var vs = (P.S.veic || []).filter(function (v) { return v.ativo; });
       return Promise.all(vs.map(function (v) {
-        return Promise.resolve(P.sb.from("km_registros").select("km,combustivel,criado_em,funcionario_id").eq("veiculo_id", v.id).order("criado_em", { ascending: false }).limit(6)).then(function (r) {
+        return Promise.resolve(P.sb.from("km_registros").select("*").eq("veiculo_id", v.id).order("criado_em", { ascending: false }).limit(6)).then(function (r) {
           var ls = r.error ? [] : (r.data || []);
           if (!ls.length) { delete info[v.id]; return; }
-          info[v.id] = { km: Math.max.apply(null, ls.map(function (k) { return Number(k.km) || 0; })), comb: ls[0].combustivel || "", quando: ls[0].criado_em, func: ls[0].funcionario_id };
+          info[v.id] = { km: Math.max.apply(null, ls.map(function (k) { return Number(k.km) || 0; })), comb: ls[0].combustivel || "", quando: ls[0].criado_em, func: ls[0].funcionario_id, luzes: Array.isArray(ls[0].luzes) ? ls[0].luzes : [] };
         }).catch(function () { /* sem KM */ });
       }));
     }).then(function () { carregouInfo = true; depois(); });
@@ -49,7 +49,14 @@
   function combAlerta(i) {
     if (!i || !i.comb || !i.quando) return null;
     if (Date.now() - new Date(i.quando).getTime() > 3 * 864e5) return null;   // registro velho demais para valer como alerta
-    return i.comb === "reserva" ? { c: "critico", t: "⛽ na RESERVA" } : i.comb === "1/4" ? { c: "atencao", t: "⛽ com 1/4 de tanque" } : null;
+    return i.comb === "reserva" ? { c: "critico", t: "⛽ na RESERVA — 🚨 URGENTE: abastecer" } : i.comb === "1/4" ? { c: "atencao", t: "⛽ com 1/4 de tanque — abastecer em breve" } : null;
+  }
+  // 🚦 luzes de alerta marcadas pelo motorista no último registro (≤ 3 dias): grave = vermelho
+  function luzAlerta(i) {
+    if (!i || !i.quando || !window.AGE_LUZES || !(i.luzes || []).length) return null;
+    if (Date.now() - new Date(i.quando).getTime() > 3 * 864e5) return null;
+    var g = window.AGE_LUZES.temGrave(i.luzes);
+    return { c: g ? "critico" : "atencao", t: "🚦 " + (g ? "🚨 LUZ GRAVE no painel: " : "luz no painel: ") + window.AGE_LUZES.txt(i.luzes) };
   }
   function itensDe(vid) { return cfg.itens[vid] || (cfg.itens[vid] = []); }
 
@@ -66,6 +73,7 @@
           return '<div class="cartao" style="margin:8px 0"><div class="linha" style="justify-content:space-between;gap:8px"><b>' + esc(v.placa) + (v.modelo ? " · " + esc(v.modelo) : "") + "</b>" +
             '<span class="peq">' + (i ? "KM atual <b>" + nk(i.km) + "</b> · ⛽ " + esc(combTxt(i.comb) || "—") + ' <span class="mudo">(' + esc(A.dataHora(i.quando)) + ")</span>" : "sem registro de KM") + "</span></div>" +
             (ca ? '<div class="aviso ' + (ca.c === "critico" ? "erro" : "") + '" style="margin:6px 0">' + esc(ca.t) + "</div>" : "") +
+            (luzAlerta(i) ? '<div class="aviso ' + (luzAlerta(i).c === "critico" ? "erro" : "") + '" style="margin:6px 0">' + esc(luzAlerta(i).t) + ' <span class="mudo">(' + esc(A.dataHora(i.quando)) + ")</span></div>" : "") +
             (its.length ? its.map(function (it) {
               var s = status(it, i && i.km);
               return '<div class="linha" style="justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--borda,#e5e7eb)"><div><b>' + esc(it.nome) + '</b><div class="peq mudo">última troca ' +
@@ -154,6 +162,7 @@
       (P.S.veic || []).filter(function (v) { return v.ativo; }).forEach(function (v) {
         var i = info[v.id], ca = combAlerta(i);
         if (ca) { var f = i.func ? P.porId(P.S.func, i.func) : null; l.push({ c: ca.c, t: "⛽ " + v.placa + ": " + ca.t.replace("⛽ ", "") + " (" + A.dataHora(i.quando) + (f ? ", " + f.nome : "") + ")" }); }
+        var la = luzAlerta(i); if (la) { var f2 = i.func ? P.porId(P.S.func, i.func) : null; l.push({ c: la.c, t: v.placa + ": " + la.t + " (" + A.dataHora(i.quando) + (f2 ? ", " + f2.nome : "") + ")" }); }
         itensDe(v.id).forEach(function (it) { var s = status(it, i && i.km); if (s.c === "critico" || s.c === "atencao") l.push({ c: s.c, t: "🔧 " + v.placa + " — " + it.nome + ": " + s.t }); });
       });
       if (!l.length) { el.innerHTML = ""; return; }
