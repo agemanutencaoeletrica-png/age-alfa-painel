@@ -65,5 +65,36 @@
     };
     carregar(P, desenhar);
   }
-  window.AGE_OCVEIC = { aviso: aviso, secao: secao };
+  // 🆘 contatos de emergência (quem o motorista liga pelo botão de ajuda); tabela emergencia_contatos (servicos/emergencia.sql)
+  function contatos(el, P) {
+    if (!el) return;
+    var desenhar = function (lista, semSql) {
+      if (semSql) { el.innerHTML = '<div class="aviso peq">🆘 Para cadastrar quem o motorista liga no botão de ajuda, rode o arquivo <b>servicos/emergencia.sql</b> no Supabase (SQL Editor).</div>'; return; }
+      el.innerHTML = '<h3 style="margin:14px 0 6px">🆘 Contatos de emergência (botão de ajuda do motorista)</h3>' +
+        '<div class="cartao">' + (lista.length ? lista.map(function (c) { return '<div class="linha" style="padding:4px 0"><b>' + esc(c.nome) + "</b> · " + esc(c.telefone) + ' <button class="peq perigo dir" data-em-del="' + esc(c.id) + '">Apagar</button></div>'; }).join("") : '<div class="peq mudo">Nenhum contato. Sem contatos, o botão mostra só 190/192/193 e o telefone da empresa.</div>') +
+        '<div class="filtros" style="margin-top:8px"><input id="em-nome" placeholder="Nome (ex.: Antônio)" maxlength="60"><input id="em-tel" inputmode="tel" placeholder="Telefone com DDD" maxlength="20"><button id="em-add">+ Adicionar</button></div></div>';
+      $("#em-add", el).onclick = function () {
+        var nome = $("#em-nome", el).value.trim(), tel = $("#em-tel", el).value.replace(/[^\d+() -]/g, "").trim(), dig = tel.replace(/\D/g, "");
+        if (!nome) { A.avisar("Escreva o nome.", "erro"); return; }
+        if (dig.length < 10 || dig.length > 13) { A.avisar("Telefone inválido: escreva com DDD (ex.: 31 98888-7777).", "erro"); return; }
+        Promise.resolve(P.sb.from("emergencia_contatos").insert({ nome: nome, telefone: tel, ordem: lista.length })).then(function (r) {
+          if (r.error) { A.avisar(A.msgErro ? A.msgErro(r.error) : r.error.message, "erro"); return; }
+          A.avisar("Contato salvo.", "ok"); carregarC();
+        });
+      };
+      $$("[data-em-del]", el).forEach(function (b) {
+        b.onclick = function () {
+          if (!A.confirmar("Apagar este contato de emergência?")) return;
+          Promise.resolve(P.sb.from("emergencia_contatos").delete().eq("id", b.dataset.emDel)).then(function () { carregarC(); });
+        };
+      });
+    };
+    function carregarC() {
+      Promise.resolve(P.sb.from("emergencia_contatos").select("*").order("ordem").order("criado_em")).then(function (r) {
+        if (r.error) desenhar([], true); else desenhar(r.data || [], false);
+      }).catch(function () { desenhar([], true); });
+    }
+    carregarC();
+  }
+  window.AGE_OCVEIC = { aviso: aviso, secao: secao, contatos: contatos };
 })();
