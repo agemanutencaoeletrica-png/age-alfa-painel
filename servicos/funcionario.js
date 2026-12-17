@@ -501,6 +501,31 @@
   }
 
   // ---------- Registro de ponto (chegada / foto do serviço / saída) ----------
+  // 🔒 ordem do dia: o app NÃO deixa pular passo (carro → chegada → foto → relatório → saída → … → Fim do veículo).
+  // Devolve o motivo do bloqueio (texto) ou "" se pode seguir. Os passos do carro valem só para quem dirige; os do ponto (chegada, foto, relatório, saída) valem para todos.
+  function bloqueioPasso(tipo, sv) {
+    var dirige = (D.veiculos || []).length > 0, km = D.km_hoje || [];
+    var temIni = km.some(function (k) { return k.tipo === "inicio"; });
+    var dentro = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0] || null;
+    // carro: só para quem dirige (funcionário que não dirige não tem esse passo)
+    if (tipo === "chegada" && dirige && !temIni) return "🔑 Primeiro registre a <b>Saída do veículo</b> (foto do painel, KM, combustível e luzes). Só depois a chegada.";
+    // ponto: vale para todos
+    if (tipo === "chegada" && dentro && sv && chaveLoja(dentro) !== chaveLoja(sv)) return "🏁 Você ainda está em <b>" + esc(dentro.cliente) + "</b>. Registre a <b>Saída</b> dessa loja antes de chegar em outra.";
+    if (tipo === "servico" || tipo === "saida") {
+      var nome = tipo === "servico" ? "a foto do serviço" : "a saída";
+      if (sv && !chegadaNaLoja(sv)) return "📍 Primeiro registre a <b>chegada</b> em <b>" + esc(sv.cliente) + "</b>. Sem a chegada não dá para registrar " + nome + ".";
+      if (!sv && !(D.pontos_hoje || []).some(function (p) { return p.tipo === "chegada"; })) return "📍 Primeiro registre a <b>chegada</b>. Sem a chegada não dá para registrar " + nome + ".";
+    }
+    if (tipo === "saida" && sv) {
+      var rel = lerRel().ids;
+      if (!mesmaLoja(sv).some(function (x) { return rel[x.id]; })) return "📝 Antes da saída, envie o <b>relatório</b> do serviço em <b>" + esc(sv.cliente) + "</b> (concluído, só orçamento ou que precisa voltar).";
+    }
+    return "";
+  }
+  function avisoBloqueio(msg) {
+    var j = A.janela('<div class="aviso erro">' + msg + '</div><div class="acoes"><button class="prim grande" id="bq-ok">Entendi</button></div>', { titulo: "🔒 Siga a ordem do dia" });
+    $("#bq-ok", j.el).onclick = function () { j.fechar(); };
+  }
   function fluxoPonto(tipo, servicoId) {
     var nomeTipo = { chegada: "chegada", servico: "foto do serviço", saida: "saída" }[tipo];
     if (!servicoId && D.pontos_hoje.length) {
@@ -513,6 +538,7 @@
     if (!servicoId && D.servicos.length === 1) servicoId = D.servicos[0].id;
     var svIni = servicoId ? servicoPorId(servicoId) : null, jaNaLoja = tipo === "chegada" && svIni ? chegadaNaLoja(svIni) : null;
     if (jaNaLoja) { A.avisar("Você já está nesta loja desde as " + A.hora(jaNaLoja.criado_em) + ". Registre a Saída quando terminar aqui.", "erro"); return; }
+    var bq0 = bloqueioPasso(tipo, svIni); if (bq0) { avisoBloqueio(bq0); return; }
     var aberto = Date.now(), melhor = null, vigia = null, foto = null;
 
     var j = A.janela(
@@ -605,6 +631,7 @@
     $("#fp-enviar", el).onclick = function () {
       if (!foto) return;
       var svc = servicoPorId($("#fp-serv", el).value), jaDentro = tipo === "chegada" && svc ? chegadaNaLoja(svc) : null;
+      var bq1 = bloqueioPasso(tipo, svc); if (bq1) { $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + bq1 + "</div>"; return; }
       if (jaDentro) { $("#fp-erro", el).innerHTML = '<div class="aviso erro">Você já registrou a chegada nesta loja às ' + A.hora(jaDentro.criado_em) + ". Não precisa de outra foto de chegada: registre a <b>Saída</b> quando terminar aqui.</div>"; return; }
       if (!foto.pos && !A.confirmar("Sem localização GPS. Enviar mesmo assim? O responsável verá o aviso “sem GPS”.")) return;
       var b = this;
@@ -919,6 +946,12 @@
       if (!luzes.length && !$("#fk-lz0", el).checked) { erro("Responda sobre as luzes de alerta do painel: marque as acesas ou “Nenhuma luz de alerta acesa”."); $("#fk-luzes", el).scrollIntoView({ block: "center" }); return; }
       var abOn = $("#fk-ab", el).checked, abq = valoresAb(), abP = abq.p, abL = abq.l;
       if (abOn && !(abP >= 0.5 && abP <= 30 && abL >= 0.5 && abL <= 300)) { erro("Abastecimento: informe dois dos três (valor por litro de R$ 0,50 a 30,00, litros até 300, total pago), ou desmarque."); return; }
+      if (tipo === "fim") {
+        var dentroKm = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0];
+        if (dentroKm) { erro("🏁 Você ainda está em " + dentroKm.cliente + ". Registre a Saída dessa loja antes do Fim do veículo."); return; }
+        if (!(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes do Fim."); return; }
+      }
+      if (tipo === "loja" && !(D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; })) { erro("🏁 Registre primeiro a Saída da loja (foto) e depois o KM da saída."); return; }
       if (!foto) { erro("Tire a foto do painel."); return; }
       if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id || foto.comb !== $("#fk-comb", el).value) { erro("Você mudou o KM, o combustível, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
       var x = ultimoKmHoje(v.id);
