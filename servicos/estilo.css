@@ -251,6 +251,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .ag-ci { font-size: 13px; padding: 6px 8px; margin-top: 5px; border-radius: 8px; background: rgba(255, 255, 255, .06); border-left: 3px solid currentColor; color: #e9f3ff; cursor: pointer; }
 .ag-ci .h { font: 700 12px ui-monospace, Menlo, Consolas, monospace; margin-right: 4px; }
 .ag-ci.feito { text-decoration: line-through; opacity: .55; }
+.ag-ok { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; color: #15803d; background: #dcfce7; border-radius: 999px; padding: 1px 6px; width: fit-content; }
 .ag-ci:hover { background: rgba(56, 232, 255, .14); }
 .ag-vz { color: #5b6c99; font-size: 12px; }
 @media (min-width: 900px) { .ag-semana { grid-template-columns: repeat(7, 1fr); } }
