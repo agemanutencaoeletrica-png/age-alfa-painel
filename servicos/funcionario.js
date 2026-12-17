@@ -792,6 +792,10 @@
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu o carro)</label></div>' +
       '<label for="fk-km">KM do painel *</label><input id="fk-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456" style="font-size:22px;font-weight:800">' +
       '<label for="fk-comb">⛽ Nível de combustível *</label><select id="fk-comb"><option value="">Escolha pelo ponteiro</option><option value="reserva">Abaixo de 1/4 (reserva / luz acesa)</option><option value="1/4">1/4</option><option value="1/2">1/2</option><option value="3/4">3/4</option><option value="cheio">Cheio (F)</option></select>' +
+      '<label>🚦 Luzes de alerta acesas no painel *</label><div id="fk-luzes" class="cartao" style="margin:4px 0">' +
+      '<label class="marca-linha" style="margin:0"><input type="checkbox" id="fk-lz0"> ✅ Nenhuma luz de alerta acesa</label>' +
+      (window.AGE_LUZES ? window.AGE_LUZES.LISTA.map(function (x) { return '<label class="marca-linha" style="margin:0"><input type="checkbox" data-fk-lz="' + x.k + '"> ' + x.ic + " " + esc(x.n) + (x.g ? " <b>(grave)</b>" : "") + "</label>"; }).join("") : "") +
+      '<div id="fk-lzaviso"></div></div>' +
       '<label class="marca-linha"><input type="checkbox" id="fk-ab"> ⛽ Abasteci o carro neste trecho</label>' +
       '<div id="fk-abbox" class="oculto"><div class="duas"><div><label for="fk-abp">Valor por litro (R$)</label><input id="fk-abp" inputmode="decimal" placeholder="Ex.: 5,89"></div>' +
       '<div><label for="fk-abl">Litros</label><input id="fk-abl" inputmode="decimal" placeholder="Ex.: 17,5"></div></div>' +
@@ -818,6 +822,14 @@
       var q = valoresAb();
       $("#fk-abt", el).innerHTML = q.p > 0 && q.l > 0 ? "Confere: <b>" + q.l.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " L × R$ " + q.p.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) + " = R$ " + (Math.round(q.l * q.p * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + "</b>" : "";
     }
+    // 🚦 luzes: "nenhuma" e as luzes se excluem; luz grave mostra aviso para não seguir viagem sem falar com o responsável
+    function luzesMarcadas() { return $$("[data-fk-lz]", el).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.fkLz; }); }
+    function avisoLuzes() {
+      var l = luzesMarcadas(), g = window.AGE_LUZES && window.AGE_LUZES.temGrave(l);
+      $("#fk-lzaviso", el).innerHTML = g ? '<div class="aviso erro" style="margin-top:6px">🚨 <b>Luz grave acesa.</b> Não siga viagem sem falar com o responsável. O aviso vai para o painel do dono quando você enviar.</div>' : (l.length ? '<div class="aviso" style="margin-top:6px">⚠️ O responsável será avisado das luzes marcadas.</div>' : "");
+    }
+    $$("[data-fk-lz]", el).forEach(function (c) { c.onchange = function () { if (c.checked) $("#fk-lz0", el).checked = false; avisoLuzes(); }; });
+    $("#fk-lz0", el).onchange = function () { if (this.checked) { $$("[data-fk-lz]", el).forEach(function (c) { c.checked = false; }); } avisoLuzes(); };
     $("#fk-ab", el).onchange = function () { $("#fk-abbox", el).classList.toggle("oculto", !this.checked); };
     $("#fk-abp", el).oninput = totalAb; $("#fk-abl", el).oninput = totalAb; $("#fk-abv", el).oninput = totalAb;
     function carregarScript(src) {
@@ -903,6 +915,8 @@
       if (!tipo) { erro("Marque saída, saída da loja ou fim."); return; }
       if (km === null) { erro("Escreva o KM do painel."); $("#fk-km", el).focus(); return; }
       if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível."); $("#fk-comb", el).focus(); return; }
+      var luzes = luzesMarcadas();
+      if (!luzes.length && !$("#fk-lz0", el).checked) { erro("Responda sobre as luzes de alerta do painel: marque as acesas ou “Nenhuma luz de alerta acesa”."); $("#fk-luzes", el).scrollIntoView({ block: "center" }); return; }
       var abOn = $("#fk-ab", el).checked, abq = valoresAb(), abP = abq.p, abL = abq.l;
       if (abOn && !(abP >= 0.5 && abP <= 30 && abL >= 0.5 && abL <= 300)) { erro("Abastecimento: informe dois dos três (valor por litro de R$ 0,50 a 30,00, litros até 300, total pago), ou desmarque."); return; }
       if (!foto) { erro("Tire a foto do painel."); return; }
@@ -920,10 +934,15 @@
         p_precisao: foto.pos ? foto.pos.coords.accuracy : null, p_capturado_em: foto.quando.toISOString(),
         p_combustivel: foto.comb, p_servico_id: op.servicoId || null
       };
-      var semAbast = false;
+      var semAbast = false, semLuzes = false;
+      if (luzes.length) args.p_luzes = luzes;
       if (abOn) { args.p_abast_litros = abL; args.p_abast_preco_litro = abP; }
       enviarFoto(foto).then(function () {
         return sb.rpc("registrar_km", args).then(function (r) {
+          // banco ainda sem o SQL luzes-painel.sql: guarda o KM sem as luzes (e avisa)
+          if (r.error && luzes.length && /p_luzes|schema cache|could not find/i.test(r.error.message || "")) { semLuzes = true; delete args.p_luzes; return sb.rpc("registrar_km", args); }
+          return r;
+        }).then(function (r) {
           // banco ainda sem o SQL abastecimento.sql: guarda o KM e o combustível sem o abastecimento (e avisa)
           if (r.error && abOn && /p_abast|schema cache|could not find/i.test(r.error.message || "")) { semAbast = true; delete args.p_abast_litros; delete args.p_abast_preco_litro; return sb.rpc("registrar_km", args); }
           return r;
@@ -938,7 +957,7 @@
         if (r.error) throw r.error;
         j.fechar();
         A.avisar("KM " + (tipo === "fim" ? "final" : tipo === "loja" ? "da saída da loja" : "da saída") + " e combustível registrados às " + A.hora(r.data.criado_em) +
-          (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : "") + (semAbast ? " — ATENÇÃO: o abastecimento NÃO foi guardado (falta rodar o SQL no painel); avise o responsável" : (abOn ? " · ⛽ abastecimento R$ " + (Math.round(abP * abL * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + " registrado" : "")), (semComb || semAbast) ? "erro" : "ok");
+          (semLuzes ? " — ATENÇÃO: as luzes NÃO foram guardadas (falta rodar o SQL no painel); AVISE o responsável pelo telefone" : (luzes.length ? " · 🚦 luzes avisadas ao responsável" : "")) + (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : "") + (semAbast ? " — ATENÇÃO: o abastecimento NÃO foi guardado (falta rodar o SQL no painel); avise o responsável" : (abOn ? " · ⛽ abastecimento R$ " + (Math.round(abP * abL * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + " registrado" : "")), (semComb || semAbast || semLuzes) ? "erro" : "ok");
         carregar().then(function () { if (op.depois) op.depois(); });
       }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(A.msgErro(e)); });
     };

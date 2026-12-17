@@ -22,16 +22,22 @@ async function rpc(nome, corpo) {
   if (!r.ok) throw new Error(`${nome}: ${r.status} ${txt.slice(0, 200)}`);
   return txt ? JSON.parse(txt) : null;
 }
+const NOMES_LUZ = { oleo: "pressão do óleo", temperatura: "temperatura do motor", freio: "freio", bateria: "bateria/alternador", direcao: "direção", pneu: "pneu vazio/pressão baixa", motor: "injeção/motor", abs: "ABS", airbag: "airbag", outra: "outra luz" };
+const GRAVES = ["oleo", "temperatura", "freio", "bateria", "direcao"];
 const carro = (i) => `${i.modelo || "Carro"} (${i.placa})`;
 
 export function montarMensagem(itens) {
   const venc = itens.filter((i) => i.tipo === "manut" && i.faixa === "vencida");
   const perto = itens.filter((i) => i.tipo === "manut" && i.faixa === "perto");
   const comb = itens.filter((i) => i.tipo === "comb");
+  const luz = itens.filter((i) => i.tipo === "luz");
   const p = ["🔧 AGE — carro"];
   venc.forEach((i) => p.push(`⚠️ ${carro(i)}: ${i.nome} VENCIDA há ${nk(-i.resta)} km (era ${nk(i.prox)} km; carro com ${nk(i.km)} km)`));
   perto.forEach((i) => p.push(`🔔 ${carro(i)}: ${i.nome} — faltam ${nk(i.resta)} km (troca em ${nk(i.prox)} km; carro com ${nk(i.km)} km)`));
-  comb.forEach((i) => p.push(`⛽ ${carro(i)}: combustível ${i.combustivel === "reserva" ? "na RESERVA" : "com 1/4 de tanque"} (último registro do funcionário)`));
+  comb.forEach((i) => p.push(i.combustivel === "reserva"
+    ? `🚨 URGENTE — ${carro(i)}: combustível na RESERVA. Abastecer agora (último registro do funcionário)`
+    : `⛽ ${carro(i)}: combustível com 1/4 de tanque — abastecer em breve (último registro do funcionário)`));
+  luz.forEach((i) => { const nomes = (i.luzes || []).map((k) => NOMES_LUZ[k] || k); const grave = (i.luzes || []).some((k) => GRAVES.includes(k)); p.push(`${grave ? "🚨 LUZ GRAVE" : "🚦 Luz de alerta"} — ${carro(i)}: ${nomes.join(", ")} (marcado pelo funcionário no painel do carro, ${nk(i.km)} km)`); });
   p.push("Depois de trocar, atualize em 🚗 Veículos → Manutenção no painel.");
   return p.join("\n\n");
 }
