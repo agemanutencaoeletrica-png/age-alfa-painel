@@ -31,6 +31,7 @@ export function montarMensagem(itens) {
   const perto = itens.filter((i) => i.tipo === "manut" && i.faixa === "perto");
   const comb = itens.filter((i) => i.tipo === "comb");
   const luz = itens.filter((i) => i.tipo === "luz");
+  const oco = itens.filter((i) => i.tipo === "ocorrencia");
   const p = ["🔧 AGE — carro"];
   venc.forEach((i) => p.push(`⚠️ ${carro(i)}: ${i.nome} VENCIDA há ${nk(-i.resta)} km (era ${nk(i.prox)} km; carro com ${nk(i.km)} km)`));
   perto.forEach((i) => p.push(`🔔 ${carro(i)}: ${i.nome} — faltam ${nk(i.resta)} km (troca em ${nk(i.prox)} km; carro com ${nk(i.km)} km)`));
@@ -38,7 +39,8 @@ export function montarMensagem(itens) {
     ? `🚨 URGENTE — ${carro(i)}: combustível na RESERVA. Abastecer agora (último registro do funcionário)`
     : `⛽ ${carro(i)}: combustível com 1/4 de tanque — abastecer em breve (último registro do funcionário)`));
   luz.forEach((i) => { const nomes = (i.luzes || []).map((k) => NOMES_LUZ[k] || k); const grave = (i.luzes || []).some((k) => GRAVES.includes(k)); p.push(`${grave ? "🚨 LUZ GRAVE" : "🚦 Luz de alerta"} — ${carro(i)}: ${nomes.join(", ")} (marcado pelo funcionário no painel do carro, ${nk(i.km)} km)`); });
-  p.push("Depois de trocar, atualize em 🚗 Veículos → Manutenção no painel.");
+  oco.forEach((i) => { const quando = i.em ? new Date(i.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; p.push(`${i.ocorrencia === "batida" ? "💥 BATIDA" : i.ocorrencia === "mecanico" ? "🛠 PROBLEMA MECÂNICO" : "⚠️ OCORRÊNCIA"} — ${carro(i)}${i.func ? ", " + i.func : ""}${quando ? ", " + quando : ""}${i.km ? ", " + nk(i.km) + " km" : ""}\n${i.descricao}\nPode dirigir: ${{ sim: "sim", cuidado: "com cuidado", nao: "NÃO" }[i.pode_dirigir] || i.pode_dirigir}. Ver fotos e dar baixa em 🚗 Veículos no painel.`); });
+  if (itens.some((i) => i.tipo !== "ocorrencia")) p.push("Depois de trocar, atualize em 🚗 Veículos → Manutenção no painel.");
   return p.join("\n\n");
 }
 
