@@ -337,7 +337,7 @@
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
       ((D.veiculos || []).length ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
-      ((D.veiculos || []).length ? '<button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
+      ((D.veiculos || []).length ? '<button class="perigo" id="b-ajuda"><span class="ic">🆘</span>Preciso de ajuda (carro com problema)</button><button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
 
     h += htmlAgenda();
 
@@ -398,6 +398,7 @@
     $$("[data-dest-limpar]").forEach(function (b) { b.onclick = function () { guardarDestino(null); desenhar(); }; });
     $$("[data-dest-onde]").forEach(function (b) { b.onclick = function () { proximosDestinos(servicoPorId(b.dataset.destOnde)); }; });
     if ($("#b-ocor")) $("#b-ocor").onclick = function () { fluxoOcorrencia(); };
+    if ($("#b-ajuda")) $("#b-ajuda").onclick = function () { fluxoAjuda(); };
     $$("[data-ponto]").forEach(function (b) { b.onclick = function () { fluxoPonto(b.dataset.ponto, b.dataset.serv || null); }; });
     $$("[data-relatorio]").forEach(function (b) { b.onclick = function () { fluxoRelatorio(b.dataset.relatorio || null); }; });
     $$("[data-comp]").forEach(function (b) {
@@ -1017,6 +1018,32 @@
   }
 
   // 🛠 Problema mecânico, batida ou outra ocorrência com o veículo: descrição + fotos do local + GPS (servicos/ocorrencias-veiculo.sql)
+  // 🆘 Botão de ajuda: carro com problema → liga com um toque para quem o dono cadastrou (emergencia.sql) e manda a localização no WhatsApp.
+  // O navegador não liga sozinho: precisa do toque no botão. Sem o SQL: só 190/192/193 e o telefone da empresa (config.js).
+  function fluxoAjuda() {
+    var u = ultimoKmHoje(null), v = u ? veiculoPorId(u.veiculo_id) : (D.veiculos.length === 1 ? D.veiculos[0] : null), pos = null, lista = null, vigia = null;
+    var emp = (A.CFG && A.CFG.EMPRESA) || {};
+    function tel(t) { var d = String(t || "").replace(/\D/g, ""); return d.length <= 11 ? "55" + d : d; }
+    function pararGps() { if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
+    function texto() { return "🆘 " + D.funcionario.nome + " precisa de ajuda" + (v ? " com o carro " + v.placa : "") + ". " + (pos ? "Localização: https://www.google.com/maps?q=" + pos.lat + "," + pos.lng : "(localização indisponível)"); }
+    var j = A.janela('<div id="aj-corpo"><p class="mudo">Carregando contatos…</p></div>', { titulo: "🆘 Preciso de ajuda", aoFechar: pararGps });
+    var el = j.el;
+    function desenhar() {
+      var cs = (lista && lista.length) ? lista : (emp.telefone ? [{ nome: "AGE (empresa)", telefone: emp.telefone }] : []);
+      $("#aj-corpo", el).innerHTML =
+        '<div class="aviso erro"><b>Em perigo, ferido ou com risco de vida?</b> Ligue agora para o socorro:</div>' +
+        '<div class="duas" style="margin:6px 0"><a class="botao perigo" href="tel:192">🚑 SAMU 192</a><a class="botao perigo" href="tel:193">🚒 Bombeiros 193</a><a class="botao perigo" href="tel:190">🚓 Polícia 190</a></div>' +
+        '<h3 style="margin:12px 0 4px">Avisar o responsável</h3>' +
+        (cs.length ? cs.map(function (c) { return '<div class="cartao" style="margin:6px 0"><b>' + esc(c.nome) + '</b><div class="duas" style="margin-top:6px"><a class="botao prim" href="tel:+' + tel(c.telefone) + '">📞 Ligar</a><a class="botao bom" target="_blank" rel="noopener" href="https://wa.me/' + tel(c.telefone) + "?text=" + encodeURIComponent(texto()) + '">💬 WhatsApp com localização</a></div></div>'; }).join("") : '<div class="aviso">Nenhum contato cadastrado. Ligue para o responsável pelo seu telefone.</div>') +
+        '<div class="peq mudo" style="margin:8px 0">' + (pos ? "📍 Localização encontrada (precisão de " + Math.round(pos.acc) + " m)." : "📡 Procurando sua localização… o WhatsApp leva o mapa quando ela for encontrada. Toque em “WhatsApp” de novo se mudar.") + "</div>" +
+        '<button class="grande" id="aj-ocor">🛠 Registrar o problema ou a batida (fotos e descrição)</button>';
+      $("#aj-ocor", el).onclick = function () { j.fechar(); fluxoOcorrencia(); };
+    }
+    if (navigator.geolocation) {
+      vigia = navigator.geolocation.watchPosition(function (p) { pos = { lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6), acc: p.coords.accuracy || 0 }; if (lista !== null) desenhar(); }, function () { /* sem GPS: segue só com as ligações */ }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+    }
+    Promise.resolve(sb.rpc("func_emergencia", { p_token: TOKEN })).then(function (r) { lista = (!r.error && Array.isArray(r.data)) ? r.data : []; }).catch(function () { lista = []; }).then(desenhar);
+  }
   function fluxoOcorrencia() {
     var fotos = [], melhor = null, vigia = null, aberto = Date.now();
     var u = ultimoKmHoje(null), vid = u ? u.veiculo_id : (D.veiculos.length === 1 ? D.veiculos[0].id : "");
