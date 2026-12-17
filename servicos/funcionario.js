@@ -834,9 +834,9 @@
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu o carro)</label></div>' +
       '<label for="fk-km">KM do painel *</label><input id="fk-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456" style="font-size:22px;font-weight:800">' +
       '<label for="fk-comb">⛽ Nível de combustível *</label><select id="fk-comb"><option value="">Escolha pelo ponteiro</option><option value="reserva">Abaixo de 1/4 (reserva / luz acesa)</option><option value="1/4">1/4</option><option value="1/2">1/2</option><option value="3/4">3/4</option><option value="cheio">Cheio (F)</option></select>' +
-      '<label>🚦 Luzes de alerta acesas no painel *</label><div id="fk-luzes" class="cartao" style="margin:4px 0">' +
+      '<label>🚦 Luzes de alerta acesas no painel *</label><div class="mudo peq" style="margin:2px 0 4px">Marque as luzes que ficam acesas <b>com o motor ligado</b>. Com o motor desligado e a ignição ligada, óleo, bateria e injeção acendem normalmente: nesse caso não marque.</div><div id="fk-luzes" class="cartao" style="margin:4px 0">' +
       '<label class="marca-linha" style="margin:0"><input type="checkbox" id="fk-lz0"> ✅ Nenhuma luz de alerta acesa</label>' +
-      (window.AGE_LUZES ? window.AGE_LUZES.LISTA.map(function (x) { return '<label class="marca-linha" style="margin:0"><input type="checkbox" data-fk-lz="' + x.k + '"> ' + x.ic + " " + esc(x.n) + (x.g ? " <b>(grave)</b>" : "") + "</label>"; }).join("") : "") +
+      (window.AGE_LUZES ? window.AGE_LUZES.LISTA.map(function (x) { return '<label class="marca-linha" style="margin:0"><input type="checkbox" data-fk-lz="' + x.k + '"> ' + x.ic + " " + esc(x.n) + (x.g ? ' <b style="margin-left:6px">(grave)</b>' : "") + "</label>"; }).join("") : "") +
       '<div id="fk-lzaviso"></div></div>' +
       '<label class="marca-linha"><input type="checkbox" id="fk-ab"> ⛽ Abasteci o carro neste trecho</label>' +
       '<div id="fk-abbox" class="oculto"><div class="duas"><div><label for="fk-abp">Valor por litro (R$)</label><input id="fk-abp" inputmode="decimal" placeholder="Ex.: 5,89"></div>' +
