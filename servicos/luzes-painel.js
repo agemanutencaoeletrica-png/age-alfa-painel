@@ -8,7 +8,7 @@
     { k: "freio", ic: "🛑", n: "Freio", g: 1 },
     { k: "bateria", ic: "🔋", n: "Bateria / alternador", g: 1 },
     { k: "direcao", ic: "🕹️", n: "Direção", g: 1 },
-    { k: "pneu", ic: "🛞", n: "Pneu vazio / pressão baixa", g: 0 },
+    { k: "pneu", ic: "⭕", n: "Pneu vazio / pressão baixa", g: 0 },
     { k: "motor", ic: "🔧", n: "Injeção / motor", g: 0 },
     { k: "abs", ic: "🅰️", n: "ABS", g: 0 },
     { k: "airbag", ic: "💥", n: "Airbag", g: 0 },

@@ -26,7 +26,7 @@
         return Promise.resolve(P.sb.from("km_registros").select("*").eq("veiculo_id", v.id).order("criado_em", { ascending: false }).limit(6)).then(function (r) {
           var ls = r.error ? [] : (r.data || []);
           if (!ls.length) { delete info[v.id]; return; }
-          info[v.id] = { km: Math.max.apply(null, ls.map(function (k) { return Number(k.km) || 0; })), comb: ls[0].combustivel || "", quando: ls[0].criado_em, func: ls[0].funcionario_id, luzes: Array.isArray(ls[0].luzes) ? ls[0].luzes : [] };
+          info[v.id] = { km: Number(ls[0].km) || 0, maior: Math.max.apply(null, ls.map(function (k) { return Number(k.km) || 0; })), comb: ls[0].combustivel || "", quando: ls[0].criado_em, func: ls[0].funcionario_id, luzes: Array.isArray(ls[0].luzes) ? ls[0].luzes : [] };
         }).catch(function () { /* sem KM */ });
       }));
     }).then(function () { carregouInfo = true; depois(); });
@@ -72,6 +72,7 @@
           var i = info[v.id], its = itensDe(v.id).slice().sort(function (a, b) { return status(a, i && i.km).o - status(b, i && i.km).o; }), ca = combAlerta(i);
           return '<div class="cartao" style="margin:8px 0"><div class="linha" style="justify-content:space-between;gap:8px"><b>' + esc(v.placa) + (v.modelo ? " · " + esc(v.modelo) : "") + "</b>" +
             '<span class="peq">' + (i ? "KM atual <b>" + nk(i.km) + "</b> · ⛽ " + esc(combTxt(i.comb) || "—") + ' <span class="mudo">(' + esc(A.dataHora(i.quando)) + ")</span>" : "sem registro de KM") + "</span></div>" +
+            (i && i.maior > i.km ? '<div class="aviso erro peq" style="margin:4px 0">⚠️ Há um registro recente com KM maior (<b>' + nk(i.maior) + "</b>) que o último (" + nk(i.km) + "). Algum KM foi digitado errado: confira em 🚗 Veículos. O alerta usa o último registro.</div>" : "") +
             (ca ? '<div class="aviso ' + (ca.c === "critico" ? "erro" : "") + '" style="margin:6px 0">' + esc(ca.t) + "</div>" : "") +
             (luzAlerta(i) ? '<div class="aviso ' + (luzAlerta(i).c === "critico" ? "erro" : "") + '" style="margin:6px 0">' + esc(luzAlerta(i).t) + ' <span class="mudo">(' + esc(A.dataHora(i.quando)) + ")</span></div>" : "") +
             (its.length ? its.map(function (it) {
