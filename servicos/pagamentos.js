@@ -582,6 +582,7 @@
             }
             return P.q(P.sb.from("pagamentos").insert(novo).select().single()).then(function (n) {
               P.S.pag.unshift(n); alvos.push({ tipo: "func", id: n.funcionario_id });
+              if (window.AGE_DEMO) window.AGE_DEMO.auditar(P, { acao: "pagamento lançado (" + (it.id ? "comprovante Pix" : "manual") + ")", tipo: "func", id: n.funcionario_id, nome: P.nomeFunc(n.funcionario_id) || "", depois: { tipo: n.tipo, valor: n.valor, pago_em: n.pago_em, recebedor_no_comprovante: it.favorecido || "", id_transacao: n.id_transacao || "", cônjuge: it.dm_conj ? "sim" : "" } });
               if (it.dm_conj && window.AGE_DEMO) return window.AGE_DEMO.registrarConjuge("func", n.funcionario_id, it);
             });
           });
