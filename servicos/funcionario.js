@@ -1025,7 +1025,8 @@
     var emp = (A.CFG && A.CFG.EMPRESA) || {};
     function tel(t) { var d = String(t || "").replace(/\D/g, ""); return d.length <= 11 ? "55" + d : d; }
     function pararGps() { if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
-    function texto() { return "🆘 " + D.funcionario.nome + " precisa de ajuda" + (v ? " com o carro " + v.placa : "") + ". " + (pos ? "Localização: https://www.google.com/maps?q=" + pos.lat + "," + pos.lng : "(localização indisponível)"); }
+    var TIPOS_AJ = { mecanico: "🔧 Problema mecânico", batida: "💥 Batida / colisão", ferido: "🤕 Tem pessoa ferida", outro: "⚠️ Outro problema" }, tipoAj = "";
+    function texto() { return "🆘 " + D.funcionario.nome + " precisa de ajuda" + (v ? " com o carro " + v.placa : "") + "." + (tipoAj ? "\nTipo de problema: " + TIPOS_AJ[tipoAj] + "." : "") + "\n" + (pos ? "Localização: https://www.google.com/maps?q=" + pos.lat + "," + pos.lng : "(localização indisponível)"); }
     var j = A.janela('<div id="aj-corpo"><p class="mudo">Carregando contatos…</p></div>', { titulo: "🆘 Preciso de ajuda", aoFechar: pararGps });
     var el = j.el;
     function desenhar() {
@@ -1033,11 +1034,13 @@
       $("#aj-corpo", el).innerHTML =
         '<div class="aviso erro"><b>Em perigo, ferido ou com risco de vida?</b> Ligue agora para o socorro:</div>' +
         '<div class="duas" style="margin:6px 0"><a class="botao perigo" href="tel:192">🚑 SAMU 192</a><a class="botao perigo" href="tel:193">🚒 Bombeiros 193</a><a class="botao perigo" href="tel:190">🚓 Polícia 190</a></div>' +
+        '<h3 style="margin:12px 0 4px">O que aconteceu? <span class="mudo peq">(vai na mensagem)</span></h3><div class="duas" style="margin-bottom:6px">' + Object.keys(TIPOS_AJ).map(function (k) { return '<label class="marca-linha" style="margin:0"><input type="radio" name="aj-tipo" value="' + k + '"' + (tipoAj === k ? " checked" : "") + "> " + TIPOS_AJ[k] + "</label>"; }).join("") + "</div>" +
         '<h3 style="margin:12px 0 4px">Avisar o responsável</h3>' +
         (cs.length ? cs.map(function (c) { return '<div class="cartao" style="margin:6px 0"><b>' + esc(c.nome) + '</b><div class="duas" style="margin-top:6px"><a class="botao prim" href="tel:+' + tel(c.telefone) + '">📞 Ligar</a><a class="botao bom" target="_blank" rel="noopener" href="https://wa.me/' + tel(c.telefone) + "?text=" + encodeURIComponent(texto()) + '">💬 WhatsApp com localização</a></div></div>'; }).join("") : '<div class="aviso">Nenhum contato cadastrado. Ligue para o responsável pelo seu telefone.</div>') +
         '<div class="peq mudo" style="margin:8px 0">' + (pos ? "📍 Localização encontrada (precisão de " + Math.round(pos.acc) + " m)." : "📡 Procurando sua localização… o WhatsApp leva o mapa quando ela for encontrada. Toque em “WhatsApp” de novo se mudar.") + "</div>" +
         '<button class="grande" id="aj-ocor">🛠 Registrar o problema ou a batida (fotos e descrição)</button>';
       $("#aj-ocor", el).onclick = function () { j.fechar(); fluxoOcorrencia(); };
+      $$('[name="aj-tipo"]', el).forEach(function (r) { r.onchange = function () { tipoAj = r.value; desenhar(); }; });
     }
     if (navigator.geolocation) {
       vigia = navigator.geolocation.watchPosition(function (p) { pos = { lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6), acc: p.coords.accuracy || 0 }; if (lista !== null) desenhar(); }, function () { /* sem GPS: segue só com as ligações */ }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
