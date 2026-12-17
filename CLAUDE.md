@@ -27,6 +27,9 @@ com os campos editáveis e aviso "confira antes de salvar". Use `AGE_PAG.lerArqu
 ## Regra permanente (dono, 14/12/2026): FIRMA x CASA não se misturam
 **Tudo referente à firma (AGE) fica na firma; tudo referente à casa fica na casa.** Casa = 🏠 Contas de casa (Minhas/Elaine/Contas comuns, 🛒 supermercado, parcelas de cartão pessoal). Firma = Impostos e dívidas, Compras, Boletos, Pagamentos, Dados da empresa, Caixa etc. Ao criar ou mudar qualquer tela, leitor, "Ler arquivo", aviso ou total: conferir que nada da casa entra em somas/listas da firma e vice-versa. Conta com o CNPJ da firma lida em Contas de casa é recusada ("🏢 FIRMA"). Telegram da casa pode ter chat próprio (`TELEGRAM_CHAT_ID_CASA`). Em dúvida sobre de quem é um documento, **perguntar ao dono**.
 
+## Regra permanente (dono, 17/12/2026): colar o SQL na conversa
+**Sempre que uma entrega tiver SQL, colar o conteúdo completo do arquivo na mensagem, em um bloco de código único para copiar** (o link do arquivo no chat pode não abrir). Vale também para o Anuncia Aí (`anuncia-ai`). Junto: nome do arquivo, passo a passo e o que não funciona sem ele.
+
 ## Regra permanente (dono, 14/12/2026): sempre dizer como rodar o SQL
 **Sempre que uma entrega precisar de SQL**, escrever na mensagem final, sem comandos de terminal: o **nome do arquivo** e o passo a passo
 "Rodar o `servicos/<arquivo>.sql`: Supabase → projeto `age-servicos` → SQL Editor → New query → colar → Run", dizendo o que **não funciona sem ele**
