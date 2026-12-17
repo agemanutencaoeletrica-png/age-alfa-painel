@@ -37,6 +37,7 @@
     ["p-aparelhos", "🖥️ Painel do dono", "📱 Aparelhos: bloquear e liberar", "Rodar aparelhos.sql; entrar com um celular de teste; bloquear pelo computador; conferir que ele cai na tela de bloqueio em até 1 minuto; liberar.", "aparelhos", "#346"],
     ["p-esposa", "🖥️ Painel do dono", "Login da esposa com acesso total", "Criar o login no Supabase, adicionar em 📱 Aparelhos → Pessoas com acesso total, instalar no celular dela e entrar.", "aparelhos", "#346"],
     ["p-orc-previa", "🖥️ Painel do dono", "Prévia do orçamento e laudo para o portal", "Abrir a prévia em PDF antes de enviar; gerar o laudo (300 caracteres).", "orcamentos", ""],
+    ["p-recibos", "🖥️ Painel do dono", "🧾 Recibo para cliente (serviço sem nota)", "Em 🧾 Recibos para clientes: 📥 Novo pelo comprovante com os 2 Pix do Gabriel (15/12 e 17/12); conferir orçamento 0024 escolhido, total R$ 450,00, QUITADO; 👁 Prévia: recibo + orçamento + 2 comprovantes; 📤 Enviar ao cliente. Tentar o mesmo comprovante de novo: deve recusar.", "recibos", ""],
 
     ["l-contas", "📄 Leitura de arquivos reais (foto/PDF)", "Contas de casa: fatura, boleto, Cemig, Detran", "Ler 1 conta de cada tipo com foto/PDF real; conferir valor, vencimento e nome.", "casa", ""],
     ["l-acordo", "📄 Leitura de arquivos reais (foto/PDF)", "Acordo de dívida (Inter)", "Ler o print/PDF real do acordo; conferir as parcelas.", "casa", ""],
