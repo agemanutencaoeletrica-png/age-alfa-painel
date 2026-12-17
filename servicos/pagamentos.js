@@ -101,6 +101,8 @@
       if (mmask) r.cpf = mmask[1] + mmask[2];
       var mcpf = noDestino && x.match(/cpf\b(.*)$/i);
       if (mcpf && !r.cpf) { var vis = mcpf[1].replace(/^[^\d*•"]*/, "").replace(/\D/g, ""); if (vis.length >= 5) r.cpf = vis; }
+      var mcnpj = noDestino && x.match(/cnpj\b(.*)$/i);   // CNPJ do recebedor (parceiro com empresa), só para o 📄 Demonstrativos
+      if (mcnpj && !r.cnpj) { var vc = mcnpj[1].replace(/^[^\d*•"]*/, "").replace(/\D/g, ""); if (vc.length >= 5) r.cnpj = vc; }
     });
     r.favorecido = favorecido(ls);
     // quem pagou (quando o comprovante mostra): "De" / "Quem pagou" / "Origem" + nome
@@ -439,6 +441,7 @@
   // ---------------- conferir e salvar ----------------
   // entrada: { arquivos: [File], texto } (do Compartilhar, do botão ou colado)
   function receber(rc, ctx) {
+    if (window.AGE_DEMO) window.AGE_DEMO.carregar(ctx).catch(function () { /* sem a configuração: só reconhece parceiro por CNPJ/nome */ });
     P = ctx;
     if (P.S.semPag) { A.avisar("Rode de novo o supabase.sql no Supabase para usar os pagamentos.", "erro"); return; }
     var itens = [], fila = (rc.arquivos || []).slice(0, 20);
@@ -469,6 +472,13 @@
         // aberto pela 👷 Equipe: já vem com o funcionário e o tipo (ex.: adiantamento)
         if (it.tipo === undefined && rc.tipo) it.tipo = rc.tipo;
         if (it.funcionario_id === undefined && rc.funcionario_id) { it.funcionario_id = rc.funcionario_id; it.achadoPor = ""; }
+        if (window.AGE_DEMO && it.dm_dest === undefined) {   // 📄 Demonstrativos: parceiro (CNPJ/nome) ou cônjuge cadastrado
+          it.dm_dest = it.forma === "especie" || rc.funcionario_id ? null : window.AGE_DEMO.achar(it);
+          if (it.dm_dest && it.funcionario_id === undefined) {
+            if (it.dm_dest.tipo === "func") { it.funcionario_id = it.dm_dest.id; it.achadoPor = "cônjuge (" + (it.dm_dest.conjNome || "") + ")"; }
+            else { it.funcionario_id = ""; it.achadoPor = ""; }
+          }
+        }
         if (it.funcionario_id === undefined) { var ac = it.forma === "especie" ? null : acharFunc(it.favorecido, it.chave, it.cpf); it.funcionario_id = ac ? ac.f.id : ""; it.achadoPor = ac ? ac.por : ""; }
         var f = P.porId(P.S.func, it.funcionario_id);
         // pagamento de uma nota de compra (loja/fornecedor): reconhece a nota não quitada e já deixa marcado para quitar
@@ -488,6 +498,7 @@
           '<label class="marca-linha"><input type="checkbox" data-k="ok"' + (it.ok === false || (it.ok === undefined && dup) ? "" : " checked") + "> Salvar este</label>" +
           (it.forma !== "especie" && (it.favorecido || it.chave) ? '<div class="peq mudo">Para: <b>' + esc(it.favorecido || "") + "</b>" + (it.chave ? " · chave " + esc(it.chave) : "") +
             (f && rc.funcionario_id && it.funcionario_id === rc.funcionario_id ? "" : f && it.achadoPor ? ' · <span class="selo bom">reconhecido pelo ' + esc(it.achadoPor) + "</span>" : f || it.quita ? "" : ' · <span class="selo atencao">não achei na equipe: escolha abaixo e cadastre a chave Pix dele</span>') + "</div>" : "") +
+          (window.AGE_DEMO ? window.AGE_DEMO.cartao(it, rc.funcionario_id) + window.AGE_DEMO.avisoAberto(it) : "") +
           '<div class="duas"><div><label>Funcionário</label><select data-k="funcionario_id"><option value="">— escolha —</option>' +
           P.S.func.map(function (x) { return '<option value="' + x.id + '"' + (x.id === it.funcionario_id ? " selected" : "") + ">" + esc(x.nome) + "</option>"; }).join("") + "</select></div>" +
           '<div><label>Valor (R$)</label><input data-k="valor" inputmode="decimal" value="' + (it.valor ? Number(it.valor).toFixed(2).replace(".", ",") : "") + '"></div></div>' +
@@ -509,6 +520,8 @@
             var k = inp.dataset.k;
             if (k === "ok") it.ok = inp.checked;
             else if (k === "quita") { it.quita = inp.checked; desenhar(); return; }
+            else if (k === "funcionario_id" && window.AGE_DEMO) { it.funcionario_id = inp.value; it.achadoPor = ""; it.dm_conj = false; desenhar(); return; }
+            else if (k.indexOf("dm_") === 0) { it[k] = inp.type === "checkbox" ? inp.checked : inp.value; if (k === "dm_serv") it.dm_pag = undefined; desenhar(); return; }
             else if (k === "valor") it.valor = A.lerNumero(inp.value);
             else it[k] = inp.value;
             resumo();
@@ -523,16 +536,18 @@
     function resumo() {
       if (itens.length < 2) { $("#pg-resumo", el).innerHTML = ""; return; }
       var t = {};
-      itens.forEach(function (it) { if (it.ok === false) return; var k = it.funcionario_id || "-"; t[k] = t[k] || { n: 0, v: 0 }; t[k].n++; t[k].v += Number(it.valor) || 0; });
+      itens.forEach(function (it) { if (it.ok === false) return; var k = it.parc_id ? "p:" + it.parc_id : (it.funcionario_id || "-"); t[k] = t[k] || { n: 0, v: 0 }; t[k].n++; t[k].v += Number(it.valor) || 0; });
       $("#pg-resumo", el).innerHTML = '<div class="cartao peq"><b>Por destinatário:</b> ' + Object.keys(t).map(function (k) {
-        return esc(k === "-" ? "não reconhecido" : P.nomeFunc(k)) + " — " + t[k].n + " · <b>" + dinheiro(t[k].v) + "</b>";
+        return esc(k === "-" ? "não reconhecido" : k.indexOf("p:") === 0 ? "🤝 " + ((P.porId(P.S.parceiros || [], k.slice(2)) || {}).nome || "parceiro") : P.nomeFunc(k)) + " — " + t[k].n + " · <b>" + dinheiro(t[k].v) + "</b>";
       }).join(" · ") + "</div>";
     }
     $("#pg-salvar", el).onclick = function () {
       var b = this, sel = itens.filter(function (it) { return it.ok !== false && !(it.ok === undefined && duplicado(it)); });
-      var falta = sel.filter(function (it) { return !(it.quita && it.nota) && (!it.funcionario_id || !(it.valor > 0) || !it.data); });
-      var quitadas = 0;
+      var abertos = window.AGE_DEMO ? sel.filter(function (it) { return window.AGE_DEMO.terceiro(it); }) : [];
+      var falta = sel.filter(function (it) { return !(it.quita && it.nota) && !it.parc_id && (!it.funcionario_id || !(it.valor > 0) || !it.data); });
+      var quitadas = 0, alvos = [];
       if (!sel.length) { $("#pg-erro", el).innerHTML = '<div class="aviso erro">Marque pelo menos um pagamento.</div>'; return; }
+      if (abertos.length) { $("#pg-erro", el).innerHTML = '<div class="aviso erro">🔒 ' + abertos.length + ' comprovante(s) em aberto: o recebedor não é a pessoa nem o cônjuge. Marque "💍 É o cônjuge" (só cônjuge vale) ou desmarque "Salvar este".</div>'; return; }
       if (falta.length) { $("#pg-erro", el).innerHTML = '<div class="aviso erro">Preencha funcionário, valor e data em todos os marcados.</div>'; return; }
       if (window.AGE_SOC && window.AGE_SOC.usar) window.AGE_SOC.usar(P);
       var sc = window.AGE_SOC && sel.filter(function (it) { var fu = !(it.quita && it.nota) ? P.porId(P.S.func, it.funcionario_id) : null; return fu && window.AGE_SOC.achar(fu.nome, [fu.pix], false); })[0];
@@ -540,6 +555,7 @@
       $("#pg-erro", el).innerHTML = ""; A.ocupado(b, true, "Salvando...");
       sel.reduce(function (pr, it) {
         return pr.then(function () {
+          if (it.parc_id) return window.AGE_DEMO.gravarParceiro(it).then(function () { alvos.push({ tipo: "parc", id: it.parc_id }); });
           if (it.quita && it.nota) return window.AGE_COMPRAS.quitar(it.nota, P, new Date((it.data || A.isoLocal(new Date())) + "T" + (it.hora || "12:00") + ":00")).then(function () { quitadas++; });
           var pComp = !it.imagem ? Promise.resolve(null) : A.prepararFoto(it.imagem, [], 1600).then(function (bl) {
             var cam = "admin/pagamentos/" + it.data + "-" + A.uuid() + ".jpg";
@@ -564,7 +580,10 @@
               if (novo.tipo && novo.tipo !== "diaria") up.tipo = novo.tipo;
               return P.q(P.sb.from("pagamentos").update(up).eq("id", doExtrato.id).select().single()).then(function (n) { P.trocar(P.S.pag, n); });
             }
-            return P.q(P.sb.from("pagamentos").insert(novo).select().single()).then(function (n) { P.S.pag.unshift(n); });
+            return P.q(P.sb.from("pagamentos").insert(novo).select().single()).then(function (n) {
+              P.S.pag.unshift(n); alvos.push({ tipo: "func", id: n.funcionario_id });
+              if (it.dm_conj && window.AGE_DEMO) return window.AGE_DEMO.registrarConjuge("func", n.funcionario_id, it);
+            });
           });
         });
       }, Promise.resolve()).then(function () {
@@ -573,6 +592,7 @@
         if (rc.depois) { A.avisar("💰 " + np + " pagamento" + (np > 1 ? "s registrados" : " registrado"), "ok"); rc.depois(); return; }
         A.avisar((np ? "💰 " + np + " pagamento" + (np > 1 ? "s registrados" : " registrado") : "") + (np && quitadas ? " · " : "") +
           (quitadas ? "🧾 " + quitadas + (quitadas > 1 ? " notas quitadas (agora estão como pagas)" : " nota quitada (agora está como paga)") : ""), "ok");
+        if (!rc.funcionario_id && np && window.AGE_DEMO && window.AGE_DEMO.aposLancar(P, alvos)) { A.avisar("📄 Abrindo o demonstrativo da pessoa destinada", "ok"); P.rota(); return; }
         location.hash = np ? "#pagamentos" : "#compras"; P.rota();
       }).catch(function (e) { A.ocupado(b, false); $("#pg-erro", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
     };

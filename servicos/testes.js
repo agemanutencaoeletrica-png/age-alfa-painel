@@ -41,6 +41,7 @@
     ["l-contas", "📄 Leitura de arquivos reais (foto/PDF)", "Contas de casa: fatura, boleto, Cemig, Detran", "Ler 1 conta de cada tipo com foto/PDF real; conferir valor, vencimento e nome.", "casa", ""],
     ["l-acordo", "📄 Leitura de arquivos reais (foto/PDF)", "Acordo de dívida (Inter)", "Ler o print/PDF real do acordo; conferir as parcelas.", "casa", ""],
     ["l-pix", "📄 Leitura de arquivos reais (foto/PDF)", "Comprovante de Pix: saída, de conta da casa e recebido", "Ler um de cada; o recebido dá baixa na nota (ex.: Primax).", "pagamentos", "#335/#337"],
+    ["l-demo", "📄 Leitura de arquivos reais (foto/PDF)", "Pix de parceiro/funcionário vai direto para 📄 Demonstrativos e gera o PDF", "Ler o comprovante de um parceiro (com serviço em andamento): deve reconhecer pelo CNPJ/nome, dar baixa no pagamento combinado e abrir o demonstrativo; gerar a prévia/PDF com o comprovante anexado. Pix para a esposa: pede \"💍 É o cônjuge\"; para outra pessoa fica em aberto.", "demonstrativos", ""],
     ["l-nota", "📄 Leitura de arquivos reais (foto/PDF)", "NFS-e e boleto da AGE", "Ler a nota real (PDF/Word) e o boleto ligado a ela.", "faturamento", ""],
     ["l-docs", "📄 Leitura de arquivos reais (foto/PDF)", "CNH, Cartão CNPJ e certidões", "Ler os documentos reais; conferir os campos.", "docs", ""],
     ["l-bh", "📄 Leitura de arquivos reais (foto/PDF)", "Avisos do BH: despesa (SAS), coleta de material, PDF do chamado", "Ler cada tipo com arquivo real.", "avisosbh", ""],
