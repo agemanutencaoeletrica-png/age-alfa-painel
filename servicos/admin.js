@@ -831,10 +831,12 @@
     var novos = S.rel.filter(function (r) { return !r.lido; }).length;
     var aPagar = window.AGE_COMPRAS && S.compras ? window.AGE_COMPRAS.naoQuitadas(S).length : 0;
     var aReceber = (window.AGE_FAT ? window.AGE_FAT.aReceber(S).length : 0) + (window.AGE_BOLETOS ? window.AGE_BOLETOS.contar() : 0);
+    var semFunc = chamadosSemFuncionario().length;
     var avisosBH = window.AGE_BH && window.AGE_BH.abertos ? window.AGE_BH.abertos() : 0;
     var retornos = window.AGE_PROSP && S.prosp ? window.AGE_PROSP.retornarHoje(S).length : 0;
     $("#abas").innerHTML = abasMenu().map(function (a) {
       return '<a href="#' + a[0] + '" class="' + (a[0] === atual ? "ativa" : "") + '"' + (COR_ABA[a[0]] ? ' style="--c:' + COR_ABA[a[0]] + '"' : "") + ">" + a[1] +
+        (a[0] === "servicos" && semFunc ? '<span class="cont" style="background:var(--critico)" title="Chamados abertos sem funcionário">' + semFunc + "</span>" : "") +
         (a[0] === "relatorios" && novos ? '<span class="cont">' + novos + "</span>" : "") +
         (a[0] === "compras" && aPagar ? '<span class="cont" title="Notas não quitadas">' + aPagar + "</span>" : "") +
         (a[0] === "faturamento" && aReceber ? '<span class="cont" style="background:var(--atencao)" title="Notas de serviço a receber e boletos vencidos ou perto de vencer">' + aReceber + "</span>" : "") +
