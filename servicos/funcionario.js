@@ -811,10 +811,11 @@
     var h = '<p style="margin-top:0"><b>Para onde agora?</b> Escolha o próximo destino. O app só guia; Chegada, Saída e KM continuam sendo registrados como sempre.</p>';
     h += lista.length ? lista.map(function (x) {
       var ch = numChamado(x), na = x.loja_id != null && ordemRota[x.loja_id] != null;
-      return '<div class="cartao" style="margin:6px 0"><b>' + esc(x.cliente) + "</b>" + (ch ? ' <span class="selo">Chamado ' + esc(ch) + "</span>" : "") + (na ? ' <span class="selo bom">na rota de hoje</span>' : "") +
+      return '<div class="cartao" style="margin:6px 0"><b>' + esc(x.cliente) + "</b> <span class=\"selo\" data-pd-dist=\"" + esc(x.id) + "\" hidden></span>" + (ch ? ' <span class="selo">Chamado ' + esc(ch) + "</span>" : "") + (na ? ' <span class="selo bom">na rota de hoje</span>' : "") +
         (x.endereco ? '<div class="peq">📍 ' + esc(x.endereco) + "</div>" : "") + (x.descricao ? '<div class="peq mudo" style="white-space:pre-wrap">' + esc(String(x.descricao).slice(0, 200)) + "</div>" : "") +
         '<div class="acoes"><button class="prim peq" data-pd-vou="' + esc(x.id) + '">➡️ Vou para cá</button>' + (x.endereco ? linksDe(x.endereco, x.cliente) : "") + "</div></div>";
     }).join("") : '<p>Não há outro serviço aberto sem visita hoje.</p>';
+    h += '<div id="pd-perto"></div>';
     h += '<div class="cartao" style="margin:10px 0;border-left:4px solid var(--prim,#2563eb)"><b>🏢 Voltar para a empresa</b>' + (baseEndereco() ? '<div class="peq">📍 ' + esc(baseEndereco()) + "</div>" : "") +
       '<div class="acoes"><button class="prim peq" data-pd-base="1">➡️ Vou para a empresa</button>' + (baseEndereco() ? linksDe(baseEndereco(), "Base AGE") : "") + "</div>" +
       ((D.veiculos || []).length ? '<div class="peq mudo">Ao chegar, registre o <b>Fim</b> do veículo (KM e combustível).</div>' : "") + "</div>";
@@ -822,6 +823,58 @@
     $("#pd-ok", j.el).onclick = function () { j.fechar(); };
     $$("[data-pd-vou]", j.el).forEach(function (b) { b.onclick = function () { guardarDestino({ tipo: "servico", id: b.dataset.pdVou }); j.fechar(); desenhar(); window.scrollTo(0, 0); }; });
     $$("[data-pd-base]", j.el).forEach(function (b) { b.onclick = function () { guardarDestino({ tipo: "base" }); j.fechar(); desenhar(); window.scrollTo(0, 0); }; });
+    orcamentosPerto(j, sv);
+  }
+  // ---------- 📐 orçamentos por perto (opcional; servicos/orcamentos-perto.sql): pelo GPS, orçamentos SEM funcionário até 10 km; ele escolhe fazer ou não ----------
+  var RAIO_ORC_KM = 10;
+  function distKm(a, b) {
+    var R = 6371, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lng - a.lng) * r;
+    var h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function minEstrada(km) { return Math.max(1, Math.round(km * 1.3 / 30 * 60)); }   // linha reta x 1,3, ~30 km/h na cidade: só estimativa
+  function posAgora() {
+    return new Promise(function (ok) {
+      if (!navigator.geolocation) return ok(null);
+      navigator.geolocation.getCurrentPosition(function (p) { ok({ lat: p.coords.latitude, lng: p.coords.longitude }); }, function () { ok(null); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    });
+  }
+  function orcPulados() { try { var d = JSON.parse(localStorage.getItem("age_orc_pulados") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d.ids : []; } catch (e) { return []; } }
+  function pularOrc(id) { try { var l = orcPulados(); if (l.indexOf(id) < 0) l.push(id); localStorage.setItem("age_orc_pulados", JSON.stringify({ dia: A.isoLocal(new Date()), ids: l })); } catch (e) { /* sem armazenamento */ } }
+  function orcamentosPerto(j, sv) {
+    var box = $("#pd-perto", j.el); if (!box) return;
+    box.innerHTML = '<div class="peq mudo" style="margin:8px 0">📐 Procurando orçamentos perto de você…</div>';
+    Promise.all([posAgora(), Promise.resolve(sb.rpc("func_orcamentos_perto", { p_token: TOKEN })).then(function (r) { return r && !r.error && Array.isArray(r.data) ? r.data : null; }, function () { return null; })]).then(function (x) {
+      var pos = x[0], lista = x[1];
+      if (!lista) { box.innerHTML = ""; return; }   // SQL ainda não rodado ou sem sinal: segue sem a sugestão
+      if (!pos) { box.innerHTML = '<div class="peq mudo" style="margin:8px 0">📐 Ligue o GPS do celular para ver orçamentos por perto.</div>'; return; }
+      lista.forEach(function (o) {   // distância nos serviços que já são dele
+        o.km = distKm(pos, { lat: o.lat, lng: o.lng });
+        if (o.meu) { var e = $('[data-pd-dist="' + o.id + '"]', j.el); if (e) { e.textContent = "~" + o.km.toFixed(1).replace(".", ",") + " km"; e.hidden = false; } }
+      });
+      var lojaAtual = sv && sv.loja_id, puladas = orcPulados();
+      var ofertas = lista.filter(function (o) { return !o.meu && o.etapa === "orcamento" && o.km <= RAIO_ORC_KM && puladas.indexOf(o.id) < 0 && !(lojaAtual && o.loja_id === lojaAtual); })
+        .sort(function (a, b) { return a.km - b.km; }).slice(0, 5);
+      if (!ofertas.length) { box.innerHTML = '<div class="peq mudo" style="margin:8px 0">📐 Nenhum orçamento sem responsável num raio de ' + RAIO_ORC_KM + ' km.</div>'; return; }
+      var hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      box.innerHTML = '<div class="cartao" style="margin:10px 0;border-left:4px solid #b45309"><b>📐 Orçamentos por perto (opcional)</b>' +
+        '<div class="peq mudo">São pedidos de orçamento sem responsável, perto de onde você está agora (<b>' + hora + '</b>). <b>Você escolhe</b> fazer ou não, conforme o seu horário. Serviço de execução só vai para você se o responsável direcionar.</div>' +
+        ofertas.map(function (o) {
+          return '<div class="cartao" style="margin:6px 0"><b>' + esc(o.cliente) + '</b> <span class="selo">~' + o.km.toFixed(1).replace(".", ",") + " km · ~" + minEstrada(o.km) + ' min de carro (estimado)</span>' +
+            (o.endereco ? '<div class="peq">📍 ' + esc(o.endereco) + "</div>" : "") + '<div class="peq mudo" style="white-space:pre-wrap">' + esc(String(o.descricao || "").slice(0, 200)) + "</div>" +
+            '<div class="acoes"><button class="prim peq" data-orc-vou="' + esc(o.id) + '">✅ Vou fazer</button><button class="peq" data-orc-nao="' + esc(o.id) + '">Agora não</button>' + (o.endereco ? linksDe(o.endereco, o.cliente) : "") + "</div></div>";
+        }).join("") + "</div>";
+      $$("[data-orc-nao]", box).forEach(function (b) { b.onclick = function () { pularOrc(b.dataset.orcNao); var c = b.closest(".cartao"); if (c) c.remove(); }; });
+      $$("[data-orc-vou]", box).forEach(function (b) {
+        b.onclick = function () {
+          var id = b.dataset.orcVou; b.disabled = true; b.textContent = "Reservando…";
+          Promise.resolve(sb.rpc("func_assumir_orcamento", { p_token: TOKEN, p_servico_id: id })).then(function (r) {
+            if (r.error) { b.disabled = false; b.textContent = "✅ Vou fazer"; A.avisar(A.msgErro(r.error), "erro"); return; }
+            return carregar().then(function () { guardarDestino({ tipo: "servico", id: id }); j.fechar(); desenhar(); window.scrollTo(0, 0); A.avisar("Orçamento reservado para você. Ele já aparece nos seus serviços.", "ok"); });
+          }, function (e) { b.disabled = false; b.textContent = "✅ Vou fazer"; A.avisar(A.msgErro(e), "erro"); });
+        };
+      });
+    });
   }
   function fluxoKm(op) {
     op = op || {};
