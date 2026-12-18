@@ -815,7 +815,7 @@
         (x.endereco ? '<div class="peq">📍 ' + esc(x.endereco) + "</div>" : "") + (x.descricao ? '<div class="peq mudo" style="white-space:pre-wrap">' + esc(String(x.descricao).slice(0, 200)) + "</div>" : "") +
         '<div class="acoes"><button class="prim peq" data-pd-vou="' + esc(x.id) + '">➡️ Vou para cá</button>' + (x.endereco ? linksDe(x.endereco, x.cliente) : "") + "</div></div>";
     }).join("") : '<p>Não há outro serviço aberto sem visita hoje.</p>';
-    h += '<div id="pd-perto"></div>';
+    h += '<div id="pd-rota"></div><div id="pd-perto"></div>';
     h += '<div class="cartao" style="margin:10px 0;border-left:4px solid var(--prim,#2563eb)"><b>🏢 Voltar para a empresa</b>' + (baseEndereco() ? '<div class="peq">📍 ' + esc(baseEndereco()) + "</div>" : "") +
       '<div class="acoes"><button class="prim peq" data-pd-base="1">➡️ Vou para a empresa</button>' + (baseEndereco() ? linksDe(baseEndereco(), "Base AGE") : "") + "</div>" +
       ((D.veiculos || []).length ? '<div class="peq mudo">Ao chegar, registre o <b>Fim</b> do veículo (KM e combustível).</div>' : "") + "</div>";
@@ -832,6 +832,52 @@
     var h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
     return 2 * R * Math.asin(Math.sqrt(h));
   }
+  // posição da base: config.js (BASE.lat/lng) ou o GPS da última Saída/Fim do veículo neste aparelho
+  function guardarBasePos(lat, lng) { try { localStorage.setItem("age_base_pos", JSON.stringify({ lat: lat, lng: lng })); } catch (e) { /* sem armazenamento */ } }
+  function basePos() {
+    var b = (A.CFG && A.CFG.BASE) || {};
+    if (typeof b.lat === "number" && typeof b.lng === "number") return { lat: b.lat, lng: b.lng };
+    try { var d = JSON.parse(localStorage.getItem("age_base_pos") || "null"); if (d && typeof d.lat === "number") return d; } catch (e) { /* ignora */ }
+    return null;
+  }
+  // 🗺️ melhor ordem das paradas: pos -> paradas -> base. Até 7 paradas testa todas as ordens; acima disso, sempre a mais perto. Distâncias em linha reta (estimativa)
+  function custoRota(pos, ordem, base) {
+    var t = 0, ant = pos;
+    ordem.forEach(function (x) { t += distKm(ant, x); ant = x; });
+    if (base) t += distKm(ant, base);
+    return t;
+  }
+  function melhorOrdem(pos, paradas, base) {
+    var n = paradas.length; if (n < 2) return paradas.slice();
+    if (n <= 7) {
+      var melhor = null, mc = Infinity;
+      (function perm(rest, atual) {
+        if (!rest.length) { var c = custoRota(pos, atual, base); if (c < mc) { mc = c; melhor = atual.slice(); } return; }
+        rest.forEach(function (x, i) { perm(rest.slice(0, i).concat(rest.slice(i + 1)), atual.concat([x])); });
+      })(paradas, []);
+      return melhor;
+    }
+    var rest = paradas.slice(), out = [], ant = pos;
+    while (rest.length) { var bi = 0; rest.forEach(function (x, i) { if (distKm(ant, x) < distKm(ant, rest[bi])) bi = i; }); ant = rest.splice(bi, 1)[0]; out.push(ant); }
+    return out;
+  }
+  // quanto a rota aumenta (km) se passar também em "o": melhor ponto de encaixe entre pos, paradas e base
+  function desvioRota(pos, ordem, base, o) {
+    var pts = [pos].concat(ordem), melhor = Infinity;
+    for (var i = 0; i < pts.length; i++) {
+      var prox = i + 1 < pts.length ? pts[i + 1] : base;
+      var d = prox ? distKm(pts[i], o) + distKm(o, prox) - distKm(pts[i], prox) : distKm(pts[i], o);
+      if (d < melhor) melhor = d;
+    }
+    return Math.max(0, melhor);
+  }
+  var DESVIO_ORC_KM = 4;   // orçamento que fica a até 4 km a mais no caminho de volta também é sugerido, mesmo fora dos 10 km
+  function linkRotaCompleta(pos, ordem, base) {
+    var pt = function (x) { return x.lat.toFixed(6) + "," + x.lng.toFixed(6); }, baseEnd = baseEndereco();
+    var dest = baseEnd ? baseEnd : (ordem.length ? pt(ordem[ordem.length - 1]) : ""), pts = baseEnd ? ordem : ordem.slice(0, -1);
+    return "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" + encodeURIComponent(pt(pos)) + "&destination=" + encodeURIComponent(dest) +
+      (pts.length ? "&waypoints=" + encodeURIComponent(pts.slice(0, 9).map(pt).join("|")) : "");
+  }
   function minEstrada(km) { return Math.max(1, Math.round(km * 1.3 / 30 * 60)); }   // linha reta x 1,3, ~30 km/h na cidade: só estimativa
   function posAgora() {
     return new Promise(function (ok) {
@@ -841,6 +887,24 @@
   }
   function orcPulados() { try { var d = JSON.parse(localStorage.getItem("age_orc_pulados") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d.ids : []; } catch (e) { return []; } }
   function pularOrc(id) { try { var l = orcPulados(); if (l.indexOf(id) < 0) l.push(id); localStorage.setItem("age_orc_pulados", JSON.stringify({ dia: A.isoLocal(new Date()), ids: l })); } catch (e) { /* sem armazenamento */ } }
+  function rotaCompleta(j, pos, ordem, base, semPos) {
+    var box = $("#pd-rota", j.el); if (!box) return;
+    if (!ordem.length) { box.innerHTML = ""; return; }
+    var ant = pos, acc = 0;
+    var linhas = ordem.map(function (x, i) {
+      var d = distKm(ant, x); acc += d; ant = x;
+      return '<div style="padding:3px 0">' + (i + 1) + '. <b>' + esc(x.s.cliente) + '</b> <span class="mudo peq">+' + d.toFixed(1).replace(".", ",") + " km · ~" + minEstrada(d) + " min</span></div>";
+    }).join("");
+    if (base) { var dv = distKm(ant, base); acc += dv; linhas += '<div style="padding:3px 0">🏢 <b>Empresa</b> <span class="mudo peq">+' + dv.toFixed(1).replace(".", ",") + " km · ~" + minEstrada(dv) + " min</span></div>"; }
+    box.innerHTML = '<div class="cartao" style="margin:10px 0;border-left:4px solid #2563eb"><b>🗺️ Rota sugerida das paradas de hoje</b>' +
+      '<div class="peq mudo">Ordem que dá o menor deslocamento a partir de onde você está agora. É estimativa em linha reta (sem trânsito): você decide a ordem.</div>' + linhas +
+      '<div class="peq">Total: ~' + acc.toFixed(1).replace(".", ",") + " km · ~" + minEstrada(acc) + " min</div>" +
+      (ordem.length > 9 ? '<div class="peq mudo">O Maps aceita até 9 paradas no link: as primeiras 9 vão nele.</div>' : "") +
+      (semPos ? '<div class="peq mudo">' + semPos + (semPos === 1 ? " serviço não tem" : " serviços não têm") + " a posição da loja cadastrada e " + (semPos === 1 ? "ficou" : "ficaram") + " fora desta rota.</div>" : "") +
+      (!base ? '<div class="peq mudo">A volta para a empresa entra na conta depois da primeira Saída do veículo registrada neste celular.</div>' : "") +
+      '<div class="acoes"><button class="prim peq" data-rota-1="' + esc(ordem[0].s.id) + '">➡️ Vou para a 1ª parada</button><a class="botao peq" target="_blank" rel="noopener" href="' + esc(linkRotaCompleta(pos, ordem, base)) + '">🧭 Abrir a rota completa no Maps</a></div></div>';
+    $$("[data-rota-1]", box).forEach(function (b) { b.onclick = function () { guardarDestino({ tipo: "servico", id: b.dataset.rota1 }); j.fechar(); desenhar(); window.scrollTo(0, 0); }; });
+  }
   function orcamentosPerto(j, sv) {
     var box = $("#pd-perto", j.el); if (!box) return;
     box.innerHTML = '<div class="peq mudo" style="margin:8px 0">📐 Procurando orçamentos perto de você…</div>';
@@ -852,15 +916,29 @@
         o.km = distKm(pos, { lat: o.lat, lng: o.lng });
         if (o.meu) { var e = $('[data-pd-dist="' + o.id + '"]', j.el); if (e) { e.textContent = "~" + o.km.toFixed(1).replace(".", ",") + " km"; e.hidden = false; } }
       });
-      var lojaAtual = sv && sv.loja_id, puladas = orcPulados();
-      var ofertas = lista.filter(function (o) { return !o.meu && o.etapa === "orcamento" && o.km <= RAIO_ORC_KM && puladas.indexOf(o.id) < 0 && !(lojaAtual && o.loja_id === lojaAtual); })
-        .sort(function (a, b) { return a.km - b.km; }).slice(0, 5);
+      var lojaAtual = sv && sv.loja_id, puladas = orcPulados(), base = basePos();
+      // 🗺️ paradas que ainda faltam hoje (serviços dele, com posição da loja, sem visita hoje), na melhor ordem
+      var vistasL = {}, paradas = [], semPos = 0;
+      D.servicos.forEach(function (x) {
+        var k = chaveLoja(x); if (vistasL[k]) return; vistasL[k] = 1;
+        if (sv && k === chaveLoja(sv)) return;
+        if (eventosLoja(x).length) return;
+        var o = lista.filter(function (q) { return q.meu && q.id === x.id; })[0] || lista.filter(function (q) { return q.meu && x.loja_id != null && q.loja_id === x.loja_id; })[0];
+        if (o && typeof o.lat === "number") paradas.push({ lat: o.lat, lng: o.lng, s: x }); else semPos++;
+      });
+      var ordem = melhorOrdem(pos, paradas, base);
+      rotaCompleta(j, pos, ordem, base, semPos);
+      var ofertas = lista.filter(function (o) { return !o.meu && o.etapa === "orcamento" && typeof o.lat === "number" && puladas.indexOf(o.id) < 0 && !(lojaAtual && o.loja_id === lojaAtual); })
+        .map(function (o) { o.desvio = desvioRota(pos, ordem, base, o); return o; })
+        .filter(function (o) { return o.km <= RAIO_ORC_KM || o.desvio <= DESVIO_ORC_KM; })
+        .sort(function (a, b) { return a.desvio - b.desvio || a.km - b.km; }).slice(0, 5);
       if (!ofertas.length) { box.innerHTML = '<div class="peq mudo" style="margin:8px 0">📐 Nenhum orçamento sem responsável num raio de ' + RAIO_ORC_KM + ' km.</div>'; return; }
       var hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
       box.innerHTML = '<div class="cartao" style="margin:10px 0;border-left:4px solid #b45309"><b>📐 Orçamentos por perto (opcional)</b>' +
         '<div class="peq mudo">São pedidos de orçamento sem responsável, perto de onde você está agora (<b>' + hora + '</b>). <b>Você escolhe</b> fazer ou não, conforme o seu horário. Serviço de execução só vai para você se o responsável direcionar.</div>' +
         ofertas.map(function (o) {
           return '<div class="cartao" style="margin:6px 0"><b>' + esc(o.cliente) + '</b> <span class="selo">~' + o.km.toFixed(1).replace(".", ",") + " km · ~" + minEstrada(o.km) + ' min de carro (estimado)</span>' +
+            (o.desvio <= DESVIO_ORC_KM ? ' <span class="selo" style="background:#dcfce7;color:#166534">🛣️ no seu caminho: +' + o.desvio.toFixed(1).replace(".", ",") + " km na rota</span>" : "") +
             (o.endereco ? '<div class="peq">📍 ' + esc(o.endereco) + "</div>" : "") + '<div class="peq mudo" style="white-space:pre-wrap">' + esc(String(o.descricao || "").slice(0, 200)) + "</div>" +
             '<div class="acoes"><button class="prim peq" data-orc-vou="' + esc(o.id) + '">✅ Vou fazer</button><button class="peq" data-orc-nao="' + esc(o.id) + '">Agora não</button>' + (o.endereco ? linksDe(o.endereco, o.cliente) : "") + "</div></div>";
         }).join("") + "</div>";
@@ -994,6 +1072,7 @@
       if (!f) return;
       if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) { erro("Esta foto é antiga. Tire a foto do painel agora."); return; }
       var v = veiculoPorId($("#fk-veic", el).value), tipo = ($('[name="fk-tipo"]:checked', el) || {}).value, km = lerKm(), quando = new Date(), pos = melhor;
+      if (pos && (tipo === "inicio" || tipo === "fim") && pos.coords.accuracy <= 300) guardarBasePos(pos.coords.latitude, pos.coords.longitude);   // base = onde o carro sai e volta
       var linhas = ["AGE · VEÍCULO " + (v ? v.placa : "") + " · " + (tipo === "fim" ? "FIM" : tipo === "loja" ? "SAÍDA DA LOJA" : "SAÍDA"),
         "KM informado: " + (km === null ? "-" : A.numero(km, 0)) + " · ⛽ " + $("#fk-comb", el).value + " · " + D.funcionario.nome,
         quando.toLocaleString("pt-BR"),
