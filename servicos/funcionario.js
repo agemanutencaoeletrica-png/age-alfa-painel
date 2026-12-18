@@ -1511,6 +1511,7 @@
       if (!pref && concl && !fotos.length) {
         $("#fr-erro", el).innerHTML = '<div class="aviso erro">Para <b>concluir</b>, tire as <b>fotos do serviço realizado</b>. Se foi só a visita para orçar, marque “Foi só a visita para o orçamento”.</div>'; return;
       }
+      var s0pre = servicoPorId($("#fr-serv", el).value);
       var obrig = pedeAssin(), visivel = concl && obrig;
       var semAssin = obrig && $("#fr-sem-assin", el).checked, nomeAssin = $("#fr-assin-nome", el).value.trim();
       var usarAssin = visivel && !semAssin && !quadro.vazio();
@@ -1519,6 +1520,7 @@
           "Falta a assinatura do responsável. Se ele não estiver, marque “Responsável não está no local”.") + "</div>"; return;
       }
       if (usarAssin && !nomeAssin) { $("#fr-erro", el).innerHTML = '<div class="aviso erro">Escreva o nome de quem assinou.</div>'; $("#fr-assin-nome", el).focus(); return; }
+      if (concl && !pref && s0pre && etapaDe(s0pre) === "orcamento" && !A.confirmar("⚠️ Este serviço está marcado como 📐 ORÇAMENTO (não executar). Se você só visitou e orçou, cancele e marque “Foi só a visita para o orçamento”. Concluir mesmo assim?")) return;
       if (concl && !A.confirmar("Marcar o serviço como CONCLUÍDO? Ele sai da sua lista.")) return;
       if (orc && !A.confirmar("Enviar como VISITA DE ORÇAMENTO? O serviço sai da sua lista e fica aguardando a aprovação do orçamento.")) return;
       $("#fr-erro", el).innerHTML = "";

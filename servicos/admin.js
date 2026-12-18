@@ -2309,8 +2309,8 @@
           if (pv && (/finaliz/i.test(pv.status || "") || /finaliz/i.test(pv.osSit || "")) && !problemaPortal(pv) && x.status !== "concluido" && x.status !== "cancelado") {
             dados.status = "concluido"; dados.concluido_em = new Date().toISOString(); finalizados++;
           }
-          // OS aprovada no portal: o serviço passa a ser de EXECUTAR (antes ficava marcado como orçamento e o funcionário só orçava de novo)
-          if (pv && /aprov/i.test(pv.osSit || "") && !problemaPortal(pv) && !/finaliz|cancel/i.test((pv.status || "") + " " + (pv.osSit || "")) && x.status !== "concluido" && x.status !== "cancelado" && !c.outro && etapaDe(x) !== "servico") { dados.etapa = "servico"; etapasAt++; }
+          // OS aprovada no portal: o serviço passa a ser de EXECUTAR (antes ficava marcado como orçamento e o funcionário só orçava de novo); se estava "orçamento feito, aguardando", volta a Aberto para o funcionário executar (igual ao botão ✅ Aprovado → executar)
+          if (pv && /aprov/i.test(pv.osSit || "") && !problemaPortal(pv) && !/finaliz|cancel/i.test((pv.status || "") + " " + (pv.osSit || "")) && x.status !== "concluido" && x.status !== "cancelado" && !c.outro && etapaDe(x) !== "servico") { if (!S.semEtapa) dados.etapa = "servico"; if (x.status === "aguardando") { dados.status = "aberto"; dados.concluido_em = null; } etapasAt++; }
           // revisão: o chamado é de outro prestador — cancela o que ainda não foi feito
           if (c.outro && x.status !== "concluido" && x.status !== "cancelado") { dados.status = "cancelado"; dados.descricao = l1 + "\nNão pertence à AGE" + (pv && pv.outroPrest ? " (" + pv.outroPrest + ")" : "") + ".\n" + corpo; cancelados++; return tarefas.push({ serv: x, dados: dados }); }
           // reprovado pela loja: o serviço volta a ficar aberto para a equipe voltar lá
