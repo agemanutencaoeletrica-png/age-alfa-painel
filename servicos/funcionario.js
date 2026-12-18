@@ -336,7 +336,7 @@
       '<button class="prim" data-ponto="servico"><span class="ic">📷</span>Foto do serviço</button>' +
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
-      ((D.veiculos || []).length ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
+      ((D.veiculos || []).length && !carroEmUso() ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
       ((D.veiculos || []).length ? '<button class="perigo" id="b-ajuda"><span class="ic">🆘</span>Preciso de ajuda (carro com problema)</button><button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
 
     h += htmlAgenda();
@@ -695,6 +695,8 @@
     var tem = (D.km_hoje || []).some(function (k) { return k.tipo === "chegada" && new Date(k.criado_em).getTime() >= t; });
     return tem ? null : dentro;
   }
+  // carro em uso (saída, chegada ou saída da loja já registrada, sem Fim): o KM é pedido pela Chegada, pela Saída e pelo Fim; o botão avulso some para não duplicar
+  function carroEmUso() { var u = ultimoKmHoje(null); return !!u && (u.tipo === "inicio" || u.tipo === "loja" || u.tipo === "chegada"); }
   function textoKmHoje() {
     var u = ultimoKmHoje(null), v = u ? veiculoPorId(u.veiculo_id) : null, p = v ? v.placa : "";
     if (!u) return "Veículo: registrar KM";
