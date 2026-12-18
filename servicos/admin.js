@@ -906,7 +906,7 @@
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
         }).join("") + "</div>" : "") +
-        htmlAtualizacao() +
+        htmlAtualizacao() + htmlSemFuncionario() +
         (pend.length ? '<div class="cartao" style="margin-bottom:12px;border-left:4px solid var(--atencao)"><h3 style="margin:0 0 6px">📌 Pendências dos chamados (' + pend.length + ")</h3>" + pend.map(function (x) {
           return '<div class="peq" style="margin:4px 0;cursor:pointer" data-h-prob="' + x.serv.id + '" role="button" tabindex="0"><span class="selo ' + x.cor + '">' + esc(x.txt) + "</span> <b>" + esc(x.obra.cliente) + "</b> · chamado " + esc(x.obra.chamado) + "</div>";
         }).join("") + '<div class="mudo peq" style="margin-top:6px">Some sozinha quando você atualiza o chamado (colando os Detalhes) ou muda o serviço no app.</div></div>' : "") +
@@ -960,6 +960,7 @@
       if (window.AGE_BOLETOS) window.AGE_BOLETOS.aviso($("#bl-aviso", c), P);
       if (window.AGE_PASTA) window.AGE_PASTA.auto(P, $("#pf-aviso", c));
       ligarContagemChamados(c);
+      if ($("#h-semfunc", c)) $("#h-semfunc", c).onclick = function () { filtroServ.st = "ativos"; filtroServ.func = "-"; filtroServ.cat = ""; filtroServ.busca = ""; filtroServ.coord = ""; };
       if ($("#h-visitas-orc")) $("#h-visitas-orc").onclick = function () { filtroServ.st = "aguardando"; };
       if ($("#h-reprov")) $("#h-reprov").onclick = function () { filtroServ.st = "reprovados"; };
       $$("[data-h-prob]", c).forEach(function (d) { d.onclick = function () { abrirServico(d.dataset.hProb); }; });
@@ -1007,6 +1008,27 @@
     });
     r.abertos = r.aberto + r.andamento + r.aguardando;
     return r;
+  }
+  // 👷 chamados do BH abertos que ainda não têm funcionário: alerta na tela Hoje; tocar leva a Serviços já filtrado em "Sem funcionário"
+  function chamadosSemFuncionario() {
+    var vistos = {}, lista = [];
+    S.serv.forEach(function (x) {
+      if (x.funcionario_id || (x.status !== "aberto" && x.status !== "em_andamento")) return;
+      var o = porId(S.obras, x.obra_id); if (!o || !o.chamado || ehPrefObra(o) || vistos[o.chamado]) return;
+      vistos[o.chamado] = 1;
+      var p = o.portal || {};
+      lista.push({ obra: o, serv: x, aprovado: /aprov/i.test(p.osSit || "") && !problemaPortal(p), valor: Number(p.valor) || 0 });
+    });
+    return lista.sort(function (a, b) { return (b.aprovado ? 1 : 0) - (a.aprovado ? 1 : 0) || dataObra(a.obra) - dataObra(b.obra); });
+  }
+  function htmlSemFuncionario() {
+    var l = chamadosSemFuncionario(); if (!l.length) return "";
+    var ap = l.filter(function (x) { return x.aprovado; });
+    return '<a href="#servicos" id="h-semfunc" class="cartao" style="display:block;margin-bottom:12px;border-left:4px solid var(--critico);text-decoration:none;color:inherit">' +
+      '<h3 style="margin:0 0 4px">👷 ' + l.length + " chamado" + (l.length > 1 ? "s" : "") + " sem funcionário</h3>" +
+      '<div class="peq"><b>Chamados:</b> ' + l.slice(0, 14).map(function (x) { return esc(x.obra.chamado); }).join(", ") + (l.length > 14 ? " e mais " + (l.length - 14) : "") + "</div>" +
+      (ap.length ? '<div class="peq" style="margin-top:4px"><span class="selo critico">já aprovados: precisam de funcionário para executar</span> ' + ap.map(function (x) { return "<b>" + esc(x.obra.chamado) + "</b>" + (x.valor ? " (" + esc(A.dinheiro(x.valor)) + ")" : ""); }).join(", ") + "</div>" : "") +
+      '<div class="peq mudo" style="margin-top:4px">Toque para abrir a lista e escolher o funcionário de cada um.</div></a>';
   }
   function tilesChamados() {
     var n = contagemChamados();
@@ -1120,6 +1142,7 @@
               (s.status === "aguardando" ? '<button class="peq bom" data-aprovar="' + s.id + '" title="O cliente aprovou o orçamento">✅ Aprovado → executar</button>' : "") +
               (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe</span>' : "") +
               '<span class="peq">' + (s.funcionario_id ? "👷 " + esc(nomeFunc(s.funcionario_id)) : '<span class="selo critico">sem funcionário</span>') + "</span>" +
+              (!s.funcionario_id && (s.status === "aberto" || s.status === "em_andamento") ? escolherFuncionario(o, s) : "") +
               (s.pede_assinatura ? '<span class="selo">✍️ pede assinatura</span>' : "") +
               (s.data_prevista ? '<span class="dir peq mudo">📅 ' + A.dataSimples(s.data_prevista) + "</span>" : "") + "</div>" +
               (s.descricao ? '<div class="peq" style="margin-top:4px;white-space:pre-wrap">' + esc(s.descricao.length > 220 ? s.descricao.slice(0, 220) + "…" : s.descricao) + "</div>" : "") +
@@ -1129,6 +1152,10 @@
       $$("[data-serv]", l).forEach(function (d) {
         d.onclick = function () { abrirServico(d.dataset.serv); };
         d.onkeydown = function (ev) { if (ev.key === "Enter") abrirServico(d.dataset.serv); };
+      });
+      $$("[data-escolher]", l).forEach(function (sel) {
+        sel.onclick = function (ev) { ev.stopPropagation(); };
+        sel.onchange = function (ev) { ev.stopPropagation(); if (sel.value) atribuirFuncionario(sel.dataset.escolher, sel.value, listar); };
       });
       $$("[data-aprovar]", l).forEach(function (b) {
         b.onclick = function (ev) { ev.stopPropagation(); A.ocupado(b, true, "..."); aprovarOrcamento(b.dataset.aprovar).then(function () { listar(); }).catch(function (e) { A.ocupado(b, false); falhou(e); }); };
@@ -1243,6 +1270,26 @@
   }
   // chamado novo de uma loja que já tem chamado ABERTO da mesma área com um funcionário: vai para o mesmo (o do chamado aberto mais recente).
   // Só funcionário ativo e da área. Devolve o id ou "" (loja sem chamado aberto com funcionário). Prefeituras ficam de fora (mesmaLoja).
+  // lista para escolher o funcionário direto na linha do serviço (só os ativos da área; o que já atende a loja vem marcado)
+  function escolherFuncionario(o, s) {
+    var sug = funcionarioDaLoja(o, s.categoria);
+    var fs = S.func.filter(function (f) { return f.ativo && (f.area === s.categoria || f.area === "ambos"); });
+    if (!fs.length) return "";
+    return '<select class="peq" data-escolher="' + s.id + '" aria-label="Escolher o funcionário" style="max-width:190px"><option value="">👷 Escolher funcionário…</option>' +
+      fs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + (f.id === sug ? " ⭐ já atende esta loja" : "") + "</option>"; }).join("") + "</select>";
+  }
+  // grava o funcionário; os outros chamados abertos da mesma loja e da mesma área que também estão sem funcionário vão junto (mesma visita)
+  function atribuirFuncionario(servId, funcId, depois) {
+    var s = porId(S.serv, servId), o = s && porId(S.obras, s.obra_id), f = porId(S.func, funcId); if (!s || !f) return;
+    var outros = S.serv.filter(function (x) {
+      return x.id !== s.id && !x.funcionario_id && x.categoria === s.categoria && (x.status === "aberto" || x.status === "em_andamento") && mesmaLoja(o, porId(S.obras, x.obra_id));
+    });
+    var alvo = [s];
+    if (outros.length && A.confirmar("Levar também para " + nomeProprio(f.nome, true) + " os outros " + outros.length + " chamado(s) sem funcionário desta loja (mesma área)?")) alvo = alvo.concat(outros);
+    Promise.all(alvo.map(function (x) { return q(sb.from("servicos").update({ funcionario_id: f.id }).eq("id", x.id).select().single()).then(function (n) { trocar(S.serv, n); }); }))
+      .then(function () { A.avisar(alvo.length + " chamado" + (alvo.length > 1 ? "s" : "") + " para " + nomeProprio(f.nome, true) + ". Já aparece no app dele.", "ok"); depois(); })
+      .catch(function (e) { falhou(e); depois(); });
+  }
   function funcionarioDaLoja(obra, cat) {
     if (!obra || !cat) return "";
     var ok = function (id) { var f = porId(S.func, id); return !!f && f.ativo && (f.area === cat || f.area === "ambos"); };
@@ -1703,7 +1750,7 @@
     // ordens de serviço
     var iO = achar("ordens de servico"), osAge = {}, prest = {}, sitOS = {}, ordem = {};
     for (i = iO + 1; iO >= 0 && i < ls.length; i++) {
-      var cl = cels(ls[i]);
+      var cl = cels(ls[i]).reduce(function (o, x) { var m = /^(\d{1,3}(?:\.\d{3})*,\d{2})\s+(Pendente|Aprovada|Or[cç]ada|Reprovada|Finalizada|Executada|Conclu[ií]da|Cancelada)$/i.exec(x); return o.concat(m ? [m[1], m[2]] : [x]); }, []);   // "1.500,00 Aprovada" numa célula só
       if (cl.length && /^(total|requisi)/i.test(semAcento(cl[0]))) break;
       if (!cl.length || !/^\d{3,8}$/.test(cl[0]) || cl.length < 3) continue;
       var n = cl[0], pr = cl[2] + " " + (/^\(?\d{2}\.\d{3}/.test((ls[i + 1] || "").trim()) ? ls[i + 1].trim() : ""), so = cl.filter(function (x) { return SIT.test(x); }).pop() || "", vs = cl.filter(function (x) { return DIN.test(x); });
@@ -2247,7 +2294,7 @@
   }
   // chamado que já virou serviço: troca o "o que fazer" pela descrição completa da tela Detalhes
   function atualizarJaLancados(b, sel, redesenhar) {
-    var tarefas = [], obrasAt = [], reabrir = 0, cancelados = 0, finalizados = 0;
+    var tarefas = [], obrasAt = [], reabrir = 0, cancelados = 0, finalizados = 0, etapasAt = 0;
     sel.forEach(function (c) {
       S.obras.filter(function (o) { return o.chamado === c.numero; }).forEach(function (o) {
         var pv = juntarPortal(o.portal, c.portal);
@@ -2262,6 +2309,8 @@
           if (pv && (/finaliz/i.test(pv.status || "") || /finaliz/i.test(pv.osSit || "")) && !problemaPortal(pv) && x.status !== "concluido" && x.status !== "cancelado") {
             dados.status = "concluido"; dados.concluido_em = new Date().toISOString(); finalizados++;
           }
+          // OS aprovada no portal: o serviço passa a ser de EXECUTAR (antes ficava marcado como orçamento e o funcionário só orçava de novo)
+          if (pv && /aprov/i.test(pv.osSit || "") && !problemaPortal(pv) && !/finaliz|cancel/i.test((pv.status || "") + " " + (pv.osSit || "")) && x.status !== "concluido" && x.status !== "cancelado" && !c.outro && etapaDe(x) !== "servico") { dados.etapa = "servico"; etapasAt++; }
           // revisão: o chamado é de outro prestador — cancela o que ainda não foi feito
           if (c.outro && x.status !== "concluido" && x.status !== "cancelado") { dados.status = "cancelado"; dados.descricao = l1 + "\nNão pertence à AGE" + (pv && pv.outroPrest ? " (" + pv.outroPrest + ")" : "") + ".\n" + corpo; cancelados++; return tarefas.push({ serv: x, dados: dados }); }
           // reprovado pela loja: o serviço volta a ficar aberto para a equipe voltar lá
@@ -2282,6 +2331,7 @@
       if (tarefas.length) A.avisar(tarefas.length + " serviço" + (tarefas.length > 1 ? "s" : "") + " atualizado" + (tarefas.length > 1 ? "s" : ""), "ok");
       if (finalizados) A.avisar("✅ " + finalizados + " serviço" + (finalizados > 1 ? "s finalizados" : " finalizado") + " no portal: marcado" + (finalizados > 1 ? "s" : "") + " como concluído no app.", "ok");
       if (cancelados) A.avisar("✖ " + cancelados + " serviço" + (cancelados > 1 ? "s cancelados" : " cancelado") + ": o chamado não pertence à AGE.", "erro");
+      if (etapasAt) A.avisar("🔧 " + etapasAt + " serviço" + (etapasAt > 1 ? "s aprovados" : " aprovado") + " no portal: etapa trocada de orçamento para executar.", "ok");
       if (reabrir) A.avisar("⚠️ " + reabrir + " serviço" + (reabrir > 1 ? "s reprovados voltaram" : " reprovado voltou") + " para Aberto: a loja reprovou ou reclamou.", "erro");
       redesenhar();
     }).catch(function (e) { if (b) A.ocupado(b, false); falhou(e); });
