@@ -237,6 +237,22 @@
   }
   var UNIDADES = ["un", "m", "m²", "barra", "rolo", "L", "galão", "lata", "balde", "kg", "cx", "pç", "par", "cento", "kit", "serv", "h", "dia", "vb"];
 
+  // 🔎 conferência dos itens do orçamento (unidade de cabo em m², "4,mm", descrição toda em MAIÚSCULAS): corrige e avisa o que mudou
+  function conferirItemOrc(i) {
+    var f = [], d = String(i.descricao || ""), un = i.un;
+    var d2 = d.replace(/(\d)\s*,\s*(mm²|mm2|mm|cm)(?![a-zà-ú])/gi, function (m, n, u) { return n + " " + u.replace(/2$/, "²"); });
+    if (d2 !== d) { f.push("medida \"" + d.match(/\d\s*,\s*(mm²|mm2|mm|cm)/i)[0] + "\" → \"" + d2.match(/\d \S*(mm²|mm|cm)/i)[0] + "\""); d = d2; }
+    d2 = d.replace(/(\d)(mm²|mm2|mm)(?![a-zà-ú])/gi, function (m, n, u) { return n + " " + u.replace(/2$/, "²"); });
+    d = d2;
+    if (un === "m²" && /\b(cabo|fio|mangueira|eletroduto|conduíte|conduite|cordoalha|corda|fita|cabinho)s?\b/i.test(d) && !/\b(pintura|piso|parede|teto|área|area|reboco|massa)\b/i.test(d)) { un = "m"; f.push("unidade m² → m (" + d.split(" ").slice(0, 3).join(" ") + ")"); }
+    var letras = d.replace(/[^A-Za-zÀ-ú]/g, "");
+    if (letras.length >= 6 && letras === letras.toUpperCase()) {
+      var sig = ["3M", "PVC", "LED", "DR", "DPS", "IP", "NBR", "UV", "CA", "BR", "AC", "DC", "CFTV", "RJ", "USB", "HDMI", "TV", "QDC", "QL"];
+      var t = d.toLowerCase().replace(/\b(\d+)\s*mts?\b/g, "$1 m").replace(/\bisol\b/g, "isolante").replace(/[a-zà-ú0-9]+/gi, function (w) { var u = w.toUpperCase(); return sig.indexOf(u) >= 0 ? u : w; });
+      d = t.charAt(0).toUpperCase() + t.slice(1); f.push("descrição em maiúsculas → minúsculas");
+    }
+    return { descricao: d, un: un, feitas: f };
+  }
   // ---------- utilidades ----------
   function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
   function falhou(e) {
@@ -4398,7 +4414,8 @@
         // ao salvar pelo botão, o corretor passa em todos os itens (inclusive os escritos antes dele existir)
         var corr = [];
         M.itens.forEach(function (i) { var r = corrigirTexto(i.descricao); if (r.feitas.length) { i.descricao = r.texto; corr = corr.concat(r.feitas); } });
-        if (corr.length) A.avisar("✍ Corrigido: " + corr.join(", "), "ok");
+        M.itens.forEach(function (i) { var r = conferirItemOrc(i); if (r.feitas.length) { i.descricao = r.descricao; i.un = r.un; corr = corr.concat(r.feitas); } });
+        if (corr.length) A.avisar("✍ Corrigido: " + corr.join("; "), "ok");
       }
       var itens = M.itens.filter(function (i) { return i.descricao.trim(); }).map(function (i) {
         var x = { tipo: i.tipo, descricao: maiusculaInicial(i.descricao.trim()), qtd: Number(i.qtd) || 0, un: i.un, valor: Math.round((Number(i.valor) || 0) * 100) / 100 };
