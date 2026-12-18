@@ -1982,10 +1982,15 @@
   var CHAVE_LIB = "age_chamados_liberados";
   function liberados() { try { return JSON.parse(localStorage.getItem(CHAVE_LIB) || "{}") || {}; } catch (e) { return {}; } }
   function liberar(lista) { var l = liberados(); lista.forEach(function (c) { l[c.numero] = 1; }); try { localStorage.setItem(CHAVE_LIB, JSON.stringify(l)); } catch (e) { /* sem armazenamento: vale só agora */ } }
+  function centroLixo(c) {
+    var t = String((c && (c.centro || c.loja)) || "") + " " + String((c && c.desc) || "").slice(0, 80);
+    return /selecione\s+uma\s+op/i.test(t) || /^\s*0+\s*$/.test(String((c && (c.centro || c.loja)) || "x"));
+  }
   function juntarNaCaixa(itens) {
     var cx = lerCaixa().slice().filter(function (c) { return !retroativo(c); }), novos = 0, atual = 0, antigos = 0, listaNovos = [], listaAntigos = [];
     itens.forEach(function (it) {
       if (!/^\d*[1-9]\d*$/.test(String(it.numero || ""))) return;
+      if (centroLixo(it)) return;   // filtro da página do portal ("0 Centro / Selecione uma opção"), não é chamado
       if (retroativo(it)) { antigos++; listaAntigos.push(it); return; }
       var ex = cx.filter(function (c) { return c.numero === it.numero; })[0];
       var limpo = {}; Object.keys(it).forEach(function (k) { if (it[k] !== "" && it[k] !== null && it[k] !== undefined && it[k] !== false) limpo[k] = it[k]; });
@@ -2475,7 +2480,7 @@
   }
   function lancarCaixa(b, sel, catPadrao, janela, historico, etapaPadrao, auto) {
     marcarAtualizacao();
-    sel = sel.filter(function (c) { return /^\d*[1-9]\d*$/.test(String(c.numero || "")); });   // nunca lança "chamado nº 0"
+    sel = sel.filter(function (c) { return /^\d*[1-9]\d*$/.test(String(c.numero || "")) && !centroLixo(c); });   // nunca lança "chamado nº 0"
     if (!sel.length) { if (auto) auto(false, 0); return; }
     A.ocupado(b, true, "Lançando...");
     var mesmoFunc = {};   // quantos chamados foram direto para o funcionário que já atende a loja
