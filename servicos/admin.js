@@ -996,6 +996,27 @@
     return '<span class="selo ' + (e === "orcamento" ? "atencao" : "bom") + '" title="' + (e === "orcamento" ? "Visita para orçamento: fotos do local e medidas" : "Executar o serviço: fecha só com foto do serviço feito") + '">' + ETAPAS[e] + "</span>";
   }
   // orçamento aprovado: volta para aberto como serviço a executar (mesmo funcionário, se tiver)
+  // 🔎 busca em Serviços BH: cada palavra precisa bater. Número: nº do chamado (3+ dígitos: trecho; 1–2 dígitos: exato), nº da loja (0320 = 320),
+  // OS/protocolo; texto: cliente, endereço, telefone (sem acento/maiúscula).
+  function bateBuscaServ(o, termo) {
+    var l = o.loja_id ? porId(S.lojas, o.loja_id) : null, p = o.portal || {};
+    var nl = l ? parseInt(String(l.codigo || "").replace(/\D/g, ""), 10) : NaN;
+    var ml = String(o.cliente || "").match(/(?:loja|l|posto|p)\s*0*(\d{1,5})\b/i);
+    var lojas = [];
+    if (!isNaN(nl)) lojas.push(String(nl));
+    if (ml) lojas.push(String(parseInt(ml[1], 10)));
+    var numeros = [String(o.chamado || ""), String(p.os || ""), String(o.protocolo || "")].filter(Boolean);
+    (p.req || []).forEach(function (x) { if (x && x.n) numeros.push(String(x.n)); });
+    var txt = semAcento((o.cliente || "") + " " + (o.endereco || "") + " " + (o.telefone || ""));
+    return semAcento(termo).split(/\s+/).filter(Boolean).every(function (t) {
+      if (/^\d+$/.test(t)) {
+        var sem0 = t.replace(/^0+/, "") || "0";
+        if (lojas.indexOf(sem0) >= 0) return true;
+        return numeros.some(function (n) { return t.length >= 3 ? n.indexOf(t) >= 0 : n === t; }) || (t.length >= 3 && txt.indexOf(t) >= 0);
+      }
+      return txt.indexOf(t) >= 0;
+    });
+  }
   function aprovarOrcamento(sid) {
     var dados = { status: "aberto", concluido_em: null };
     if (!S.semEtapa) dados.etapa = "servico";
@@ -1045,6 +1066,8 @@
     var F = filtroServ;
     var h = '<div class="cab-secao"><h2>Serviços BH</h2><span><button class="prim" id="b-entrada">📥 Entrada de arquivos</button> <button id="b-contador">📤 Contador</button> <button id="b-chamado">📋 Chamados BH' + (lerCaixa().length ? " (" + lerCaixa().length + " na caixa)" : "") + '</button> <button id="b-feriados">📅 Feriados</button> <button class="prim" id="b-novo-serv">+ Novo serviço</button></span></div><div id="fer-aviso"></div>' +
       htmlContagemChamados() +
+      '<div class="busca-lupa" style="display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 12px;border:2px solid var(--prim,#1d4ed8);border-radius:12px;background:var(--cartao,#fff)"><span style="font-size:1.4em" aria-hidden="true">🔎</span>' +
+      '<input id="fs-busca" type="search" inputmode="search" autocomplete="off" style="flex:1;border:0;outline:0;background:transparent;font-size:1.05em;min-width:0" aria-label="Buscar por número do chamado ou da loja" placeholder="Nº do chamado ou da loja (ex.: 63668 ou 710) · nome · endereço"></div>' +
       '<div class="filtros"><select id="fs-cat" aria-label="Categoria"><option value="">Elétrica e pintura</option><option value="eletrica">⚡ Só elétrica</option><option value="pintura">🖌️ Só pintura</option></select>' +
       '<select id="fs-st" aria-label="Situação"><option value="ativos">Abertos, em andamento e orçamentos</option><option value="aberto">Abertos</option><option value="em_andamento">Em andamento</option>' +
       '<option value="aguardando">🧾 Orçamento feito (aguardando aprovação)</option><option value="reprovados">🚨 Reprovados / reclamações da loja</option>' +
@@ -1053,7 +1076,7 @@
       S.func.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join("") + "</select>" +
       '<select id="fs-coord" aria-label="Coordenador do BH"><option value="">Coordenador (orçamentos feitos)</option></select>' +
       '<select id="fs-ordem" aria-label="Ordem"><option value="recentes">📅 Mais recentes primeiro</option><option value="antigos">📅 Mais antigos primeiro</option><option value="loja">🏪 Por nº da loja</option></select>' +
-      '<input id="fs-busca" type="search" placeholder="Buscar cliente, endereço ou nº do chamado"></div>' +
+      '</div>' +
       (S.pref.length ? '<p class="mudo peq" style="margin:-4px 0 10px">Aqui ficam os clientes particulares e as lojas. As OS da prefeitura ficam na aba <a href="#prefeitura">🏛️ Prefeitura</a>.</p>' : "") +
       '<div id="barra-coord" style="margin:0 0 10px"></div><div id="lista-serv"></div>';
     c.innerHTML = h;
@@ -1081,7 +1104,7 @@
     $("#b-entrada").onclick = function () { if (window.AGE_ENTRADA) window.AGE_ENTRADA.abrir(P); else A.avisar("Atualize o app (feche e abra).", "erro"); };
     $("#b-feriados").onclick = function () { if (window.AGE_FER) window.AGE_FER.ver(P); };
     if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso"), P, function () { if ($("#lista-serv")) listar(); });
-    function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.coord = $("#fs-coord").value; F.busca = $("#fs-busca").value.trim().toLowerCase(); }
+    function lerFiltro() { F.ordem = $("#fs-ordem").value; F.cat = $("#fs-cat").value; F.st = $("#fs-st").value; F.func = $("#fs-func").value; F.coord = $("#fs-coord").value; F.busca = $("#fs-busca").value.trim(); }
 
     function passa(s) {
       if (F.cat && s.categoria !== F.cat) return false;
@@ -1097,7 +1120,7 @@
       var obras = S.obras.filter(function (o) {
         if (ehPrefObra(o)) return false;
         if (F.coord) { var cdo = coordenadorObra(o); if (F.coord === "-" ? (cdo || !o.chamado) : (!cdo || cdo.chave !== F.coord)) return false; }
-        if (F.busca && ((o.cliente || "") + " " + (o.endereco || "") + " " + (o.telefone || "") + " " + (o.chamado || "")).toLowerCase().indexOf(F.busca) < 0) return false;
+        if (F.busca && !bateBuscaServ(o, F.busca)) return false;
         var partes = S.serv.filter(function (s) { return s.obra_id === o.id; });
         if (!partes.length) return F.st === "todos" && !F.cat && !F.func;
         return partes.some(passa);
@@ -1126,7 +1149,12 @@
         bc.innerHTML = nomeSel ? '<button class="prim" id="b-msg-coord">📋 Mensagem para ' + esc(nomeSel.split(" ")[0]) + " com estes " + obras.length + " chamado(s)</button>" : "";
         if (nomeSel) $("#b-msg-coord").onclick = function () { mensagemCoordenador(obras.slice().sort(function (a, b) { return dataObra(a) - dataObra(b); }), nomeSel); };
       }
-      if (!obras.length) { l.innerHTML = '<div class="cartao vazio">Nenhum serviço com este filtro.</div>'; return; }
+      if (!obras.length) {
+        var dica = F.busca && F.st !== "todos" ? ' <button class="peq" id="fs-todos">🔎 Procurar em todos (inclusive concluídos e cancelados)</button>' : "";
+        l.innerHTML = '<div class="cartao vazio">Nenhum serviço com este filtro.' + dica + "</div>";
+        if ($("#fs-todos", l)) $("#fs-todos", l).onclick = function () { F.st = "todos"; F.cat = ""; F.func = ""; $("#fs-st").value = "todos"; $("#fs-cat").value = ""; $("#fs-func").value = ""; listar(); };
+        return;
+      }
       l.innerHTML = ordemG.map(function (k) {
         var g = grupos[k];
         return (g.length > 1 ? '<div class="peq mudo" style="margin:12px 0 4px;font-weight:600">🏪 ' + esc(g[0].cliente) + " · " + g.length + " nesta loja</div>" : "") +
