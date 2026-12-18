@@ -2652,6 +2652,10 @@
     };
     // 📦 aguardando material (o serviço NÃO é concluído nem cancelado; o chamado continua aberto)
     $("#es-semmat", el).onclick = function () {
+      // só serviço APROVADO (etapa 🔧 Serviço ou OS aprovada no portal) pode ficar "aguardando material"; para retomar não exige nada
+      if (!semMaterial(s) && !(etapaDe(s) === "servico" || /aprov/i.test(((porId(S.obras, s.obra_id) || {}).portal || {}).osSit || ""))) {
+        A.avisar("📦 Aguardando material é só para serviço APROVADO. Este ainda é orçamento: quando o cliente aprovar, use “✅ Aprovado → executar” (ou jogue o PDF do chamado com a OS aprovada).", "erro"); return;
+      }
       var br = function (iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); }, hojeIso = A.isoLocal(new Date());
       function gravarLinha(linha, extra, aviso, jj) {
         var dados = Object.assign({ status: "em_andamento", concluido_em: null, descricao: ((s.descricao || "").trim() ? (s.descricao || "").trim() + "\n" : "") + linha }, extra || {});
@@ -6618,6 +6622,7 @@
     calcOrc: function (o) { return calcOrc(o); }, textoCondicao: textoCondicao,
     laudos: { lista: function () { return modelosLaudo(); }, salvar: salvarModeloLaudo, apagar: apagarModeloLaudo },
     acharEndereco: acharEndereco,
+    semMaterial: semMaterial,
     novoOrcamento: function (base) { editarOrcamento(null, base || {}); }, editarOrcamento: function (o, base) { editarOrcamento(o, base || {}); },
     areas: function () { return CAT_ORC; }, editarAreas: function (depois) { editarAreas(depois); },
     orcMateriais: function (c) { editarOrcamento(null, { tipo: "materiais", categoria: c.area === "eletrica" || c.area === "pintura" ? c.area : "", _nota: c }); }
