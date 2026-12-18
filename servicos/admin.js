@@ -2940,7 +2940,7 @@
     for (var i = 1; i < seq.length; i++) {
       var a = seq[i - 1], b = seq[i], d = b.km - a.km;
       t.push({ de: a, para: b, km: d, ruim: d < 0,
-        nome: (a.tipo === "inicio" ? "Saída do carro" : (lojaDoKm(a) || "loja")) + " → " + (b.tipo === "fim" ? "fim (devolveu)" : (lojaDoKm(b) || "loja")) });
+        nome: (a.tipo === "inicio" ? "Saída do carro" : (a.tipo === "chegada" ? "Chegada " : "Saída ") + (lojaDoKm(a) || "loja")) + " → " + (b.tipo === "fim" ? "fim (devolveu)" : (b.tipo === "chegada" ? "chegada " : "saída ") + (lojaDoKm(b) || "loja")) });
     }
     return t;
   }
@@ -2953,7 +2953,7 @@
   function abastDe(u) { return [u.ini].concat(u.lojas || [], [u.fim]).filter(function (k) { return k && Number(k.abast_total) > 0; }); }
   function htmlAbast(u) {
     var a = abastDe(u); if (!a.length) return "";
-    return '<div class="peq" style="margin-top:4px">' + a.map(function (k) { return "⛽ Abasteceu <b>" + A.dinheiro(Number(k.abast_total)) + "</b> (" + A.numero(Number(k.abast_litros), 2) + " L × " + A.dinheiro(Number(k.abast_preco_litro)) + "/L) · " + A.hora(k.criado_em) + (k.tipo === "loja" && lojaDoKm(k) ? " · " + esc(lojaDoKm(k)) : ""); }).join("<br>") + "</div>";
+    return '<div class="peq" style="margin-top:4px">' + a.map(function (k) { return "⛽ Abasteceu <b>" + A.dinheiro(Number(k.abast_total)) + "</b> (" + A.numero(Number(k.abast_litros), 2) + " L × " + A.dinheiro(Number(k.abast_preco_litro)) + "/L) · " + A.hora(k.criado_em) + ((k.tipo === "loja" || k.tipo === "chegada") && lojaDoKm(k) ? " · " + esc(lojaDoKm(k)) : ""); }).join("<br>") + "</div>";
   }
   // 🚦 luzes de alerta marcadas pelo motorista (servicos/luzes-painel.sql)
   function luzesDe(u) { return [u.ini].concat(u.lojas || [], [u.fim]).filter(function (k) { return k && Array.isArray(k.luzes) && k.luzes.length; }); }
@@ -2964,7 +2964,7 @@
   function refUso(u) { return u.ini || u.fim || (u.lojas && u.lojas[0]); }
   function lojaDoKm(k) { var s = k && k.servico_id ? porId(S.serv, k.servico_id) : null, o = s ? porId(S.obras, s.obra_id) : null; return o ? o.cliente : ""; }
   function registrarInfoKm(k) {
-    infoFoto[k.foto] = "<b>🚗 " + esc(placaVeic(k.veiculo_id)) + " · " + (k.tipo === "fim" ? "fim do uso" : k.tipo === "loja" ? "saída da loja / serviço" : "início do uso") + "</b> · " + esc(nomeFunc(k.funcionario_id)) +
+    infoFoto[k.foto] = "<b>🚗 " + esc(placaVeic(k.veiculo_id)) + " · " + (k.tipo === "fim" ? "fim do uso" : k.tipo === "loja" ? "saída da loja / serviço" : k.tipo === "chegada" ? "chegada na loja / serviço" : "início do uso") + "</b> · " + esc(nomeFunc(k.funcionario_id)) +
       "<br>KM informado: <b>" + A.numero(k.km, 0) + "</b>" + (k.combustivel ? " · ⛽ combustível: <b>" + esc(nomeComb(k.combustivel)) + "</b>" : "") + (Array.isArray(k.luzes) && k.luzes.length && window.AGE_LUZES ? " · 🚦 " + esc(window.AGE_LUZES.txt(k.luzes)) : "") + " · " + A.dataHora(k.criado_em) + " (hora do servidor)<br>" +
       (k.lat !== null ? '<a href="' + A.linkMapa(k.lat, k.lng) + '" target="_blank" rel="noopener">📍 Ver no mapa</a> <span class="mudo peq">(precisão ±' + Math.round(k.precisao || 0) + " m)</span>" :
         '<span class="selo critico">sem GPS</span>');
@@ -2977,7 +2977,7 @@
       if (k.tipo === "inicio") {
         if (abertos[c]) usos.push(abertos[c]);
         abertos[c] = { func: k.funcionario_id, veic: k.veiculo_id, ini: k, fim: null, lojas: [] };
-      } else if (k.tipo === "loja") {
+      } else if (k.tipo === "loja" || k.tipo === "chegada") {
         if (!abertos[c]) abertos[c] = { func: k.funcionario_id, veic: k.veiculo_id, ini: null, fim: null, lojas: [] };
         abertos[c].lojas.push(k);
       } else if (abertos[c]) { abertos[c].fim = k; usos.push(abertos[c]); delete abertos[c]; }
@@ -2990,7 +2990,7 @@
   function linhaUsoHoje(u) {
     return '<div class="peq" style="margin-top:4px">🚗 <b>' + esc(placaVeic(u.veic)) + "</b> · " +
       (u.ini ? "início " + A.hora(u.ini.criado_em) + " (" + A.numero(u.ini.km, 0) + " km" + (u.ini.combustivel ? ", ⛽ " + esc(nomeComb(u.ini.combustivel)) : "") + ")" : "sem início") +
-      (u.lojas || []).map(function (k) { return " → 🏪 " + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " (" + A.numero(k.km, 0) + " km" + (k.combustivel ? ", ⛽ " + esc(nomeComb(k.combustivel)) : "") + ")"; }).join("") + " → " +
+      (u.lojas || []).map(function (k) { return (k.tipo === "chegada" ? " → 📍 chegada " : " → 🏪 saída ") + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " (" + A.numero(k.km, 0) + " km" + (k.combustivel ? ", ⛽ " + esc(nomeComb(k.combustivel)) : "") + ")"; }).join("") + " → " +
       (u.fim ? "fim " + A.hora(u.fim.criado_em) + " (" + A.numero(u.fim.km, 0) + " km" + (u.fim.combustivel ? ", ⛽ " + esc(nomeComb(u.fim.combustivel)) : "") + ")" : '<span class="selo atencao">em uso</span>') +
       (u.km !== null ? " · <b>" + A.numero(u.km, 0) + " km rodados</b>" : "") + "</div>" + (u.lojas && u.lojas.length ? htmlTrechos(u) : "");
   }
@@ -3054,8 +3054,8 @@
             (u.km !== null ? '<span class="dir forte">' + A.numero(u.km, 0) + " km</span>" : '<span class="dir selo atencao">' + (u.ini ? "sem registro de fim" : "sem registro de início") + "</span>") + "</div>" +
             '<div class="peq mudo">' + A.data(dia) + " · " + (u.ini ? "início " + A.hora(u.ini.criado_em) + " com " + A.numero(u.ini.km, 0) + " km" + (u.ini.combustivel ? " · ⛽ " + esc(nomeComb(u.ini.combustivel)) : "") + (u.ini.lat === null ? " (sem GPS)" : "") : "—") +
             " → " + (u.fim ? "fim " + A.hora(u.fim.criado_em) + " com " + A.numero(u.fim.km, 0) + " km" + (u.fim.combustivel ? " · ⛽ " + esc(nomeComb(u.fim.combustivel)) : "") + (u.fim.lat === null ? " (sem GPS)" : "") : "—") + "</div>" +
-            (u.lojas && u.lojas.length ? '<div class="peq" style="margin-top:4px">' + u.lojas.map(function (k) { return "🏪 Saída " + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " · " + A.numero(k.km, 0) + " km" + (k.combustivel ? " · ⛽ " + esc(nomeComb(k.combustivel)) : ""); }).join("<br>") + "</div>" : "") + htmlTrechos(u) + htmlAbast(u) + htmlLuzes(u) +
-            '<div class="fotos">' + [u.ini].concat(u.lojas || [], [u.fim]).filter(Boolean).map(function (k) { return htmlFoto(k.foto, (k.tipo === "fim" ? "Fim " : k.tipo === "loja" ? "Saída loja " : "Início ") + A.hora(k.criado_em)); }).join("") + "</div></div>";
+            (u.lojas && u.lojas.length ? '<div class="peq" style="margin-top:4px">' + u.lojas.map(function (k) { return (k.tipo === "chegada" ? "📍 Chegada " : "🏪 Saída ") + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " · " + A.numero(k.km, 0) + " km" + (k.combustivel ? " · ⛽ " + esc(nomeComb(k.combustivel)) : ""); }).join("<br>") + "</div>" : "") + htmlTrechos(u) + htmlAbast(u) + htmlLuzes(u) +
+            '<div class="fotos">' + [u.ini].concat(u.lojas || [], [u.fim]).filter(Boolean).map(function (k) { return htmlFoto(k.foto, (k.tipo === "fim" ? "Fim " : k.tipo === "loja" ? "Saída loja " : k.tipo === "chegada" ? "Chegada loja " : "Início ") + A.hora(k.criado_em)); }).join("") + "</div></div>";
         }).join("") + '<p class="mudo peq">Toque na foto para ver o painel do carro e o local (GPS). Os lugares visitados aparecem no <a href="#ponto">Ponto</a> (chegada e saída com GPS).</p>';
         hidratarFotos(l);
       }).catch(function (e) { l.innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
