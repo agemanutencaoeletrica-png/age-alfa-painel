@@ -336,7 +336,7 @@
       '<button class="prim" data-ponto="servico"><span class="ic">📷</span>Foto do serviço</button>' +
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
-      ((D.veiculos || []).length ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
+      ((D.veiculos || []).length && !carroEmUso() ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
       ((D.veiculos || []).length ? '<button class="perigo" id="b-ajuda"><span class="ic">🆘</span>Preciso de ajuda (carro com problema)</button><button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
 
     h += htmlAgenda();
@@ -383,14 +383,14 @@
       b.onclick = function () {
         var a = b.dataset.passo, sid = b.dataset.passoS || null;
         if (a === "ini") fluxoKm({ tipo: "inicio" }); else if (a === "dest") proximosDestinos(null);
-        else if (a === "cheg") fluxoPonto("chegada", sid); else if (a === "foto") fluxoPonto("servico", sid);
+        else if (a === "kmcheg") fluxoKm({ tipo: "chegada", servicoId: sid }); else if (a === "cheg") fluxoPonto("chegada", sid); else if (a === "foto") fluxoPonto("servico", sid);
         else if (a === "rel") fluxoRelatorio(sid); else if (a === "saida") fluxoPonto("saida", sid); else if (a === "fim") fluxoKm({ tipo: "fim" });
       };
     });
     $$("[data-pend]").forEach(function (b) {
       b.onclick = function () {
         var x = pendenciasFechamento()[+b.dataset.pend]; if (!x) return;
-        if (x.a === "saida") fluxoPonto("saida", x.id); else if (x.a === "rel") fluxoRelatorio(x.id); else if (x.a === "concl") fluxoRelatorio(x.id, null, true); else if (x.a === "fim") fluxoKm({ tipo: "fim" });
+        if (x.a === "saida") fluxoPonto("saida", x.id); else if (x.a === "rel") fluxoRelatorio(x.id); else if (x.a === "concl") fluxoRelatorio(x.id, null, true); else if (x.a === "fim") fluxoKm({ tipo: "fim" }); else if (x.a === "kmcheg") fluxoKm({ tipo: "chegada", servicoId: x.id });
       };
     });
     $$("[data-dest-cheguei]").forEach(function (b) { b.onclick = function () { fluxoPonto("chegada", b.dataset.destCheguei); }; });
@@ -555,6 +555,8 @@
     var svIni = servicoId ? servicoPorId(servicoId) : null, jaNaLoja = tipo === "chegada" && svIni ? chegadaNaLoja(svIni) : null;
     if (jaNaLoja) { A.avisar("Você já está nesta loja desde as " + A.hora(jaNaLoja.criado_em) + ". Registre a Saída quando terminar aqui.", "erro"); return; }
     var bq0 = bloqueioPasso(tipo, svIni); if (bq0) { avisoBloqueio(bq0); return; }
+    // 🚗 motorista: a chegada e a saída da loja são registradas pelo KM com a foto do painel (+ GPS); o app grava também o ponto, com a mesma foto
+    if ((tipo === "chegada" || tipo === "saida") && (D.veiculos || []).length) { fluxoKm({ tipo: tipo === "chegada" ? "chegada" : "loja", servicoId: servicoId || null, ponto: tipo }); return; }
     var aberto = Date.now(), melhor = null, vigia = null, foto = null;
 
     var j = A.janela(
@@ -668,7 +670,9 @@
         j.fechar();
         var sv = servicoPorId($("#fp-serv", el).value), n = tipo === "chegada" && sv ? mesmaLoja(sv).length : 0;
         A.avisar(A.TIPO_PONTO[tipo] + " registrada às " + A.hora(r.data.criado_em) + (n > 1 ? " · vale para os " + n + " chamados desta loja" : ""), "ok");
-        carregar().then(function () { if (tipo === "saida") depoisDaSaida(sv); });
+        carregar().then(function () {
+          if (tipo === "saida") depoisDaSaida(sv);
+        });
       }).catch(function (e) {
         A.ocupado(b, false);
         b.innerHTML = "↻ Tentar enviar de novo";
@@ -683,10 +687,20 @@
     var l = (D.km_hoje || []).filter(function (k) { return !vid || k.veiculo_id === vid; });
     return l[l.length - 1] || null;
   }
+  // 📍 KM + foto do painel na chegada à loja (servicos/km-chegada.sql): pendente se há chegada hoje, o motorista dirige e ainda não registrou o KM da chegada depois dela
+  function kmChegadaPendente() {
+    if (!(D.veiculos || []).length) return null;
+    var dentro = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0]; if (!dentro) return null;
+    var ch = chegadaNaLoja(dentro), t = new Date(ch.criado_em).getTime() - 120000;
+    var tem = (D.km_hoje || []).some(function (k) { return k.tipo === "chegada" && new Date(k.criado_em).getTime() >= t; });
+    return tem ? null : dentro;
+  }
+  // carro em uso (saída, chegada ou saída da loja já registrada, sem Fim): o KM é pedido pela Chegada, pela Saída e pelo Fim; o botão avulso some para não duplicar
+  function carroEmUso() { var u = ultimoKmHoje(null); return !!u && (u.tipo === "inicio" || u.tipo === "loja" || u.tipo === "chegada"); }
   function textoKmHoje() {
     var u = ultimoKmHoje(null), v = u ? veiculoPorId(u.veiculo_id) : null, p = v ? v.placa : "";
     if (!u) return "Veículo: registrar KM";
-    if (u.tipo === "inicio" || u.tipo === "loja") return p + " em uso · registrar KM";
+    if (u.tipo === "inicio" || u.tipo === "loja" || u.tipo === "chegada") return p + " em uso · registrar KM";
     var l = (D.km_hoje || []).filter(function (k) { return k.veiculo_id === u.veiculo_id; }), ini = null;
     for (var i = l.length - 2; i >= 0; i--) if (l[i].tipo === "inicio") { ini = l[i]; break; }
     return p + " devolvido" + (ini ? " · " + A.numero(u.km - ini.km, 0) + " km hoje" : "");
@@ -727,13 +741,14 @@
       if ((sai || r) && !r) l.push({ t: "📝 Falta o <b>relatório</b> de <b>" + esc(s.cliente) + "</b> (você já saiu de lá).", b: "Enviar relatório", a: "rel", id: s.id });
       else if (r && !r.concl && !r.orc && !r.volta) l.push({ t: "⚠️ <b>" + esc(s.cliente) + "</b>: relatório enviado, mas o serviço <b>continua em andamento</b>. Conclua, ou informe que precisa voltar.", b: "✅ Concluir", a: "concl", id: s.id });
     });
+    var pc = kmChegadaPendente(); if (pc) l.push({ t: "📍 Falta o <b>KM e a foto do painel</b> da chegada em <b>" + esc(pc.cliente) + "</b>.", b: "Registrar KM da chegada", a: "kmcheg", id: pc.id });
     var u = ultimoKmHoje(null), temIni = (D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; }), temFim = (D.km_hoje || []).some(function (k) { return k.tipo === "fim"; });
     var dentro = D.servicos.some(function (s) { return chegadaNaLoja(s); }), teveSaida = (D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; });
     if ((D.veiculos || []).length && temIni && !temFim && teveSaida && !dentro && !(u && u.tipo === "fim")) l.push({ t: "🅿️ O carro está em uso: ao terminar, registre o <b>Fim do veículo</b> (KM e combustível).", b: "Registrar Fim", a: "fim" });
     return l;
   }
   // ---------- 🧭 passo a passo do dia: sempre mostra o PRÓXIMO passo, na ordem (carro → rota → chegada → foto → relatório → saída → … → volta à empresa) ----------
-  var PASSOS = ["🔑 Saída do veículo (foto do painel: KM e combustível)", "➡️ Escolher o destino e a rota", "📍 Chegada no local (foto)", "📷 Foto do serviço", "📝 Relatório", "🏁 Saída do local (foto, KM e combustível)", "🅿️ Voltar à empresa e fechar o veículo"];
+  var PASSOS = ["🔑 Saída do veículo (foto do painel: KM e combustível)", "➡️ Escolher o destino e a rota", "📍 Chegada no local (KM e foto do painel)", "📷 Foto do serviço", "📝 Relatório", "🏁 Saída do local (foto, KM e combustível)", "🅿️ Voltar à empresa e fechar o veículo"];
   function passoAtual() {
     var dirige = (D.veiculos || []).length > 0, km = D.km_hoje || [];
     var temIni = km.some(function (k) { return k.tipo === "inicio"; }), temFim = km.some(function (k) { return k.tipo === "fim"; });
@@ -745,6 +760,7 @@
       var ids = mesmaLoja(dentro).map(function (x) { return x.id; });
       var temFoto = (D.pontos_hoje || []).some(function (p) { return p.tipo === "servico" && ids.indexOf(p.servico_id) >= 0 && new Date(p.criado_em) >= new Date(chegadaNaLoja(dentro).criado_em); });
       var temRel = ids.some(function (i) { return rel[i]; });
+      if (dirige && kmChegadaPendente()) return { n: 2, s: dentro, kmcheg: true };
       if (!temFoto) return { n: 3, s: dentro };
       if (!temRel) return { n: 4, s: dentro };
       return { n: 5, s: dentro };
@@ -764,14 +780,15 @@
     var txt = [
       ["Antes de sair, tire a foto do painel do carro (KM) e informe o combustível.", "📷 Foto do painel e KM", "ini"],
       ["Escolha para onde vai. O app mostra o endereço, o chamado e a rota.", "➡️ Escolher o destino", "dest"],
-      ["Siga a rota. Ao chegar, registre a chegada com foto.", "📍 Cheguei: registrar chegada", "cheg"],
+      ["Siga a rota. Ao chegar, registre a chegada: KM, combustível e foto do painel (vale como chegada, com o GPS).", "📍 Cheguei: registrar chegada", "cheg"],
       ["Tire a foto do serviço (antes e/ou depois).", "📷 Foto do serviço", "foto"],
       ["Envie o relatório: concluído, só orçamento, ou que precisa voltar.", "📝 Enviar relatório", "rel"],
-      ["Terminou aqui? Registre a saída (foto), o KM e o combustível. Depois escolha o próximo destino.", "🏁 Registrar saída", "saida"],
+      ["Terminou aqui? Registre a saída: KM, combustível e foto do painel. Depois escolha o próximo destino.", "🏁 Registrar saída", "saida"],
       ["Siga para a empresa. Ao chegar, registre o Fim do veículo (foto do painel, KM e combustível).", "🅿️ Cheguei: fechar o veículo", "fim"]
     ];
     // índice do passo ativo para o texto: 0..6 (passo 2/destino com serviço escolhido = chegada)
     var k = p.n === 2 ? 2 : p.n, t = txt[k];
+    if (p.kmcheg) t = ["Chegou. Tire agora a foto do painel do carro (KM da chegada) e informe o combustível.", "📷 KM da chegada", "kmcheg"];
     return '<div class="cartao" style="border-left:4px solid var(--prim,#2563eb)"><b>🧭 Passo a passo do dia</b><div class="peq" style="margin:6px 0">' + lista + "</div>" +
       '<div style="margin:6px 0">' + esc(t[0]) + (p.s ? " <b>" + esc(p.s.cliente) + "</b>" : "") + '</div><div class="acoes"><button class="prim grande" data-passo="' + t[2] + '"' + (p.s ? ' data-passo-s="' + esc(p.s.id) + '"' : "") + ">" + esc(t[1]) + "</button></div></div>";
   }
@@ -957,11 +974,13 @@
   function fluxoKm(op) {
     op = op || {};
     var u = ultimoKmHoje(null), vid = u ? u.veiculo_id : (D.veiculos.length === 1 ? D.veiculos[0].id : "");
-    var aberto = Date.now(), melhor = null, vigia = null, foto = null;
+    var aberto = Date.now(), melhor = null, vigia = null, foto = null, fotoKmRes = null;
     var j = A.janela(
       '<label for="fk-veic">Veículo</label><select id="fk-veic"><option value="">Escolha a placa</option>' +
       D.veiculos.map(function (v) { return '<option value="' + v.id + '">' + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
+      (op.ponto ? '<label for="fk-serv">Loja / serviço *</label><select id="fk-serv">' + opcoesServico(op.servicoId, true) + '</select>' : "") +
       '<label>Momento</label><div class="duas"><label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="inicio"> 🔑 Saída (pegou o carro)</label>' +
+      '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="chegada"> 📍 Cheguei na loja / serviço</label>' +
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="loja"> 🏪 Saí da loja / serviço</label>' +
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="fim"> 🅿️ Fim (devolveu o carro)</label></div>' +
       '<label for="fk-km">KM do painel *</label><input id="fk-km" inputmode="numeric" maxlength="9" placeholder="Ex.: 123456" style="font-size:22px;font-weight:800">' +
@@ -983,6 +1002,7 @@
       { titulo: "Veículo — KM", fixa: true, aoFechar: pararGps });
     var el = j.el;
     $("#fk-veic", el).value = vid;
+    if (op.ponto) $$('[name="fk-tipo"]', el).forEach(function (r) { r.disabled = true; });
     // ⛽ abastecimento: valor por litro + litros = total; "Ler o comprovante" preenche (confira antes de enviar)
     function numAb(v) { v = String(v || "").replace(/\s/g, ""); if (v.indexOf(",") >= 0) v = v.replace(/\./g, "").replace(",", "."); var n = Number(v); return isFinite(n) ? n : 0; }
     // dois dos três campos bastam: o terceiro sai da conta (total ÷ litros, total ÷ preço ou litros × preço)
@@ -1036,7 +1056,9 @@
     function tipoSugerido() {
       if (op.tipo) return op.tipo;
       var x = ultimoKmHoje($("#fk-veic", el).value);
-      return !x || x.tipo === "fim" ? "inicio" : "loja";
+      if (!x || x.tipo === "fim") return "inicio";
+      if (kmChegadaPendente()) return "chegada";
+      return "loja";
     }
     function atualizar() {
       var v = veiculoPorId($("#fk-veic", el).value), x = v ? ultimoKmHoje(v.id) : null;
@@ -1061,7 +1083,7 @@
     var arq = $("#fk-arq", el);
     $("#fk-foto", el).onclick = function () {
       if (!$("#fk-veic", el).value) { erro("Escolha o veículo."); return; }
-      if (!$('[name="fk-tipo"]:checked', el)) { erro("Marque saída, saída da loja ou fim."); return; }
+      if (!$('[name="fk-tipo"]:checked', el)) { erro("Marque saída, chegada, saída da loja ou fim."); return; }
       if (lerKm() === null) { erro("Escreva o KM do painel antes da foto."); $("#fk-km", el).focus(); return; }
       if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível antes da foto."); $("#fk-comb", el).focus(); return; }
       erro(""); arq.value = ""; arq.click();
@@ -1070,10 +1092,11 @@
       var f = arq.files && arq.files[0];
       erro("");
       if (!f) return;
-      if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) { erro("Esta foto é antiga. Tire a foto do painel agora."); return; }
+      var tipo0 = ($('[name="fk-tipo"]:checked', el) || {}).value;
+      if (f.lastModified > 0 && Date.now() - f.lastModified > (tipo0 === "chegada" ? 3 : 15) * 60 * 1000) { erro("Esta foto é antiga. Tire a foto do painel agora, na hora do registro."); return; }
       var v = veiculoPorId($("#fk-veic", el).value), tipo = ($('[name="fk-tipo"]:checked', el) || {}).value, km = lerKm(), quando = new Date(), pos = melhor;
       if (pos && (tipo === "inicio" || tipo === "fim") && pos.coords.accuracy <= 300) guardarBasePos(pos.coords.latitude, pos.coords.longitude);   // base = onde o carro sai e volta
-      var linhas = ["AGE · VEÍCULO " + (v ? v.placa : "") + " · " + (tipo === "fim" ? "FIM" : tipo === "loja" ? "SAÍDA DA LOJA" : "SAÍDA"),
+      var linhas = ["AGE · VEÍCULO " + (v ? v.placa : "") + " · " + (tipo === "fim" ? "FIM" : tipo === "loja" ? "SAÍDA DA LOJA" : tipo === "chegada" ? "CHEGADA NA LOJA" : "SAÍDA"),
         "KM informado: " + (km === null ? "-" : A.numero(km, 0)) + " · ⛽ " + $("#fk-comb", el).value + " · " + D.funcionario.nome,
         quando.toLocaleString("pt-BR"),
         pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS"];
@@ -1090,7 +1113,7 @@
     $("#fk-enviar", el).onclick = function () {
       var b = this, v = veiculoPorId($("#fk-veic", el).value), tipo = ($('[name="fk-tipo"]:checked', el) || {}).value, km = lerKm();
       if (!v) { erro("Escolha o veículo."); return; }
-      if (!tipo) { erro("Marque saída, saída da loja ou fim."); return; }
+      if (!tipo) { erro("Marque saída, chegada, saída da loja ou fim."); return; }
       if (km === null) { erro("Escreva o KM do painel."); $("#fk-km", el).focus(); return; }
       if (!$("#fk-comb", el).value) { erro("Escolha o nível de combustível."); $("#fk-comb", el).focus(); return; }
       var luzes = luzesMarcadas();
@@ -1101,7 +1124,15 @@
         if (dentroKm) { erro("🏁 Você ainda está em " + dentroKm.cliente + ". Registre a Saída dessa loja antes do Fim do veículo."); return; }
         if (!(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes do Fim."); return; }
       }
-      if (tipo === "loja" && !(D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; })) { erro("🏁 Registre primeiro a Saída da loja (foto) e depois o KM da saída."); return; }
+      var servKm = op.ponto ? ($("#fk-serv", el) || {}).value || "" : (op.servicoId || "");
+      if (op.ponto && !servKm) { erro("Escolha a loja / serviço."); return; }
+      if (op.ponto === "chegada") { var jaCh = chegadaNaLoja(servicoPorId(servKm) || {}); if (jaCh) { erro("Você já registrou a chegada nesta loja às " + A.hora(jaCh.criado_em) + ". Registre a saída quando terminar aqui."); return; } }
+      if (op.ponto) { var bqk = bloqueioPasso(op.ponto, servicoPorId(servKm)); if (bqk) { erro(bqk.replace(/<[^>]+>/g, "")); return; } }
+      if (tipo === "chegada" && !op.ponto) {
+        if (!(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes."); return; }
+        if (!(D.pontos_hoje || []).some(function (p) { return p.tipo === "chegada"; })) { erro("📍 Registre primeiro a chegada (foto do local) e depois o KM da chegada."); return; }
+      }
+      if (tipo === "loja" && !op.ponto && !(D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; })) { erro("🏁 Registre primeiro a Saída da loja (foto) e depois o KM da saída."); return; }
       if (!foto) { erro("Tire a foto do painel."); return; }
       if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id || foto.comb !== $("#fk-comb", el).value) { erro("Você mudou o KM, o combustível, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
       var x = ultimoKmHoje(v.id);
@@ -1118,12 +1149,14 @@
         p_token: TOKEN, p_veiculo_id: v.id, p_tipo: tipo, p_km: km, p_foto: foto.caminho,
         p_lat: foto.pos ? foto.pos.coords.latitude : null, p_lng: foto.pos ? foto.pos.coords.longitude : null,
         p_precisao: foto.pos ? foto.pos.coords.accuracy : null, p_capturado_em: foto.quando.toISOString(),
-        p_combustivel: foto.comb, p_servico_id: op.servicoId || null
+        p_combustivel: foto.comb, p_servico_id: servKm || null
       };
       var semAbast = false, semLuzes = false;
       if (luzes.length) args.p_luzes = luzes;
       if (abOn) { args.p_abast_litros = abL; args.p_abast_preco_litro = abP; }
+      var kmRes = fotoKmRes, semKmCheg = false;
       enviarFoto(foto).then(function () {
+        if (kmRes) return kmRes;   // o KM já foi gravado numa tentativa anterior (só faltou o ponto)
         return sb.rpc("registrar_km", args).then(function (r) {
           // banco ainda sem o SQL luzes-painel.sql: guarda o KM sem as luzes (e avisa)
           if (r.error && luzes.length && /p_luzes|schema cache|could not find/i.test(r.error.message || "")) { semLuzes = true; delete args.p_luzes; return sb.rpc("registrar_km", args); }
@@ -1134,18 +1167,33 @@
           return r;
         }).then(function (r) {
           // banco ainda sem o SQL km-combustivel.sql: guarda o KM sem o combustível (e avisa)
-          if (r.error && /p_combustivel|p_servico_id|schema cache|could not find/i.test(r.error.message || "") && tipo !== "loja") {
+          if (r.error && /p_combustivel|p_servico_id|schema cache|could not find/i.test(r.error.message || "") && tipo !== "loja" && tipo !== "chegada") {
             semComb = true; delete args.p_combustivel; delete args.p_servico_id; return sb.rpc("registrar_km", args);
           }
           return r;
         });
       }).then(function (r) {
+        // 🚗 chegada/saída da loja do motorista: o KM com a foto do painel também vira o ponto (mesma foto, mesmo GPS)
+        if (!op.ponto) return r;
+        var tipoSql = r.error && tipo === "chegada" && /Escolha sa.da|tipo_check|check constraint/i.test(r.error.message || "");
+        if (r.error && !tipoSql) return r;   // erro de verdade: não registra o ponto
+        if (!r.error) fotoKmRes = r;
+        return sb.rpc("registrar_ponto", {
+          p_token: TOKEN, p_tipo: op.ponto, p_foto: foto.caminho, p_servico_id: servKm || null,
+          p_lat: foto.pos ? foto.pos.coords.latitude : null, p_lng: foto.pos ? foto.pos.coords.longitude : null,
+          p_precisao: foto.pos ? foto.pos.coords.accuracy : null, p_capturado_em: foto.quando.toISOString(), p_observacao: "KM do painel: " + km
+        }).then(function (rp) {
+          if (rp.error) throw rp.error;
+          if (tipoSql) { semKmCheg = true; return { data: rp.data, error: null }; }
+          return r;
+        });
+      }).then(function (r) {
         if (r.error) throw r.error;
         j.fechar();
-        A.avisar("KM " + (tipo === "fim" ? "final" : tipo === "loja" ? "da saída da loja" : "da saída") + " e combustível registrados às " + A.hora(r.data.criado_em) +
+        A.avisar((op.ponto === "chegada" ? "📍 Chegada registrada (KM e foto do painel)" : op.ponto === "saida" ? "🏁 Saída registrada (KM e foto do painel)" : "KM " + (tipo === "fim" ? "final" : tipo === "loja" ? "da saída da loja" : tipo === "chegada" ? "da chegada na loja" : "da saída")) + " e combustível registrados às " + A.hora(r.data.criado_em) + (semKmCheg ? " — ATENÇÃO: o KM da chegada NÃO foi guardado (falta rodar o SQL km-chegada.sql no painel); avise o responsável" : "") +
           (semLuzes ? " — ATENÇÃO: as luzes NÃO foram guardadas (falta rodar o SQL no painel); AVISE o responsável pelo telefone" : (luzes.length ? " · 🚦 luzes avisadas ao responsável" : "")) + (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : "") + (semAbast ? " — ATENÇÃO: o abastecimento NÃO foi guardado (falta rodar o SQL no painel); avise o responsável" : (abOn ? " · ⛽ abastecimento R$ " + (Math.round(abP * abL * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + " registrado" : "")), (semComb || semAbast || semLuzes) ? "erro" : "ok");
-        carregar().then(function () { if (op.depois) op.depois(); });
-      }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(A.msgErro(e)); });
+        carregar().then(function () { if (op.depois) op.depois(); else if (op.ponto === "saida") proximosDestinos(servicoPorId(servKm)); });
+      }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(tipo === "chegada" && !op.ponto && /Escolha sa.da|tipo_check|check constraint/i.test((e && e.message) || "") ? "⚠️ O servidor ainda não aceita o KM da chegada (falta rodar o SQL km-chegada.sql no painel). A chegada já está registrada. Avise o responsável." : A.msgErro(e)); });
     };
   }
 
