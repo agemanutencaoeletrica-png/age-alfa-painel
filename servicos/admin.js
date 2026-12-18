@@ -903,7 +903,7 @@
       var aguard = S.orc.filter(function (o) { return o.status === "enviado"; });
       var visitasOrc = S.serv.filter(function (s) { return s.status === "aguardando"; }).length;
       var probl = S.obras.filter(function (o) { return problemaPortal(o.portal); }), reprov = probl.length, pend = pendencias();
-      var h = '<div id="fer-aviso"></div><div id="oc-aviso"></div><div id="sg-aviso"></div><div id="mv-aviso"></div><div id="col-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div><div id="pf-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
+      var h = '<div id="fer-aviso"></div><div id="cp-aviso"></div><div id="oc-aviso"></div><div id="sg-aviso"></div><div id="mv-aviso"></div><div id="col-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div><div id="pf-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
           var pr = o.portal.reprovado || o.portal.reclamacao, sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0];
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
@@ -954,6 +954,7 @@
       });
       c.innerHTML = h;
       if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso", c), P);
+      avisoCanceladosPortal($("#cp-aviso", c));
       if (window.AGE_OCVEIC) window.AGE_OCVEIC.aviso($("#oc-aviso", c), P);
       if (window.AGE_SEGURO) window.AGE_SEGURO.aviso($("#sg-aviso", c), P);
       if (window.AGE_MANVEIC) window.AGE_MANVEIC.aviso($("#mv-aviso", c), P);
@@ -1737,7 +1738,8 @@
     function achar(rot, a) { for (var i = a || 0; i < ls.length; i++) { var c = cels(ls[i]); if (c.length && semAcento(c[0]).replace(/\s+/g, " ") === rot) return i; } return -1; }
     var SIT = /^(Pendente|Aprovada|Or[cç]ada|Reprovada|Finalizada|Executada|Conclu[ií]da|Cancelada|Em atendimento|Em execu[cç][aã]o)$/i, DIN = /^\d{1,3}(\.\d{3})*,\d{2}$/;
     var p = { outros: [], comentarios: [] }, iC = achar("centro"), iS = achar("solicitante"), iD = achar("descricao"), cC = iC >= 0 ? cels(ls[iC + 1]) : [], cS = iS >= 0 ? cels(ls[iS + 1]) : [];
-    var status = cS[3] || "";
+    // nome do solicitante cortado cola no do coordenador ("Erica de Jesus Francisca R Gustavo Moreira"): vêm só 3 células; o status é sempre a última
+    var cS4 = cS.length >= 4, status = cS4 ? (cS[3] || "") : (cS.length && /^(Em atendimento|Em andamento|Aguardando|Aberto|Novo|Pendente|Finalizado|Cancelado)/i.test(cS[cS.length - 1]) ? cS[cS.length - 1] : "");
     if (iS >= 0 && ls[iS + 2] && /^[a-zà-ú]{3,20}$/.test(ls[iS + 2].trim())) status += " " + ls[iS + 2].trim();   // "Em" + "atendimento" em duas linhas
     // descrição: da linha abaixo do rótulo até a linha da data de abertura; o que vem antes de "R$" é o texto
     var dsc = [], abertura = "", i;
@@ -1783,7 +1785,7 @@
     if (/finaliz|cancel/i.test(status)) sit = status;
     var sa = semAcento(dsc.join(" ")), local = cC[1] || "";
     return { numero: mN[1], data: abertura, loja: String(cod).replace(/\s+/g, ""), prioridade: cC[3] || "",
-      desc: [dsc.join(" "), nomeLoja ? "Loja: " + nomeLoja : "", local ? "Local: " + local : "", cS[0] ? "Solicitante: " + cS[0] : "", cS[1] ? "Coordenador: " + cS[1] : "", p.os ? "OS da AGE: " + p.os : ""].filter(Boolean).join(" · "),
+      desc: [dsc.join(" "), nomeLoja ? "Loja: " + nomeLoja : "", local ? "Local: " + local : "", cS[0] ? "Solicitante: " + cS[0] : "", cS4 && cS[1] ? "Coordenador: " + cS[1] : "", p.os ? "OS da AGE: " + p.os : ""].filter(Boolean).join(" · "),
       situacao: sit, outro: !!p.outroPrest, detalhes: true, portal: p, encerramento: enc,
       cat: /pintura|pintar|parede|piso|alvenaria/.test(sa) && !/tomada|eletric|ilumina|lumin|quadro|disjuntor|cabo|fio/.test(sa) ? "pintura" : "eletrica" };
   }
@@ -2010,6 +2012,70 @@
       } catch (e) { /* sem armazenamento: só não guarda o registro */ }
     });
   }
+  // 🚫 Cancelado no portal 360 = referência: o app obedece. Sem serviço executado: apaga (como antes). Com serviço concluído ou OS "Executada":
+  // o serviço é marcado como CANCELADO (sai das listas, contagens e do que se fatura; o histórico fica) e o dono é AVISADO na tela Hoje.
+  // Registro auditável em app_config "cancelados_portal" = {hist:[{em, chamado, cliente, os, valor, osSit, acao, aviso, visto}]}
+  var CH_CP = "cancelados_portal", cpExiste = false;
+  function cpLer() {
+    return Promise.resolve(sb.from("app_config").select("*").eq("chave", CH_CP)).then(function (r) {
+      var c = !r.error && r.data && r.data[0]; cpExiste = !!c; return c && c.valor && c.valor.hist ? c.valor.hist : [];
+    }).catch(function () { return []; });
+  }
+  function cpGravar(hist) {
+    var d = { valor: { hist: hist.slice(-1000) }, atualizado_em: new Date().toISOString() };
+    return Promise.resolve(cpExiste ? sb.from("app_config").update(d).eq("chave", CH_CP) : sb.from("app_config").insert(Object.assign({ chave: CH_CP }, d)))
+      .then(function (r) { if (r && r.error) throw r.error; cpExiste = true; });
+  }
+  var MARCA_CANC = "CANCELADO NO PORTAL 360";
+  var cpEmCurso = {};
+  function retirarCancelados(lista) {
+    // o mesmo chamado pode chegar por dois caminhos (Detalhes/PDF e resumo da lista): processa uma vez só
+    lista = lista.filter(function (g) {
+      if (cpEmCurso[g.o.id] || !S.obras.some(function (o) { return o.id === g.o.id; })) return false;
+      var sv = S.serv.filter(function (x) { return x.obra_id === g.o.id; });
+      if (sv.length && sv.every(function (x) { return x.status === "cancelado" && String(x.descricao || "").indexOf(MARCA_CANC) >= 0; })) return false;
+      cpEmCurso[g.o.id] = 1; return true;
+    });
+    if (!lista.length) return Promise.resolve({ soft: [], apagados: [] });
+    var agora = new Date().toISOString(), dia = new Date().toLocaleDateString("pt-BR"), apagar = [], soft = [], regs = [];
+    lista.forEach(function (g) {
+      var o = g.o, sv = S.serv.filter(function (x) { return x.obra_id === o.id; }), pv = juntarPortal(o.portal, g.c && g.c.portal) || o.portal || {};
+      var exec = sv.some(function (x) { return x.status === "concluido"; }) || /execut|finaliz|conclu/i.test(pv.osSit || "");
+      var reg = { em: agora, chamado: o.chamado, cliente: o.cliente || "", os: pv.os || "", valor: pv.valor || 0, osSit: pv.osSit || "", acao: exec ? "cancelado" : "apagado", aviso: exec, visto: false };
+      regs.push(reg);
+      (exec ? soft : apagar).push({ o: o, c: g.c, sv: sv, pv: pv, reg: reg, motivo: g.motivo });
+    });
+    var tarefas = soft.map(function (g) {
+      var linha = "✖ " + dia + ": " + MARCA_CANC + (g.pv.os ? " (OS " + g.pv.os + (g.pv.osSit ? " " + g.pv.osSit : "") + (g.pv.valor ? " · " + A.dinheiro(g.pv.valor) : "") + ")" : "") + ". Retirado do sistema; o portal é a referência.";
+      return Promise.all(g.sv.filter(function (x) { return x.status !== "cancelado"; }).map(function (x) {
+        return q(sb.from("servicos").update({ status: "cancelado", descricao: String(x.descricao || "") + (String(x.descricao || "").indexOf(MARCA_CANC) < 0 ? "\n" + linha : "") }).eq("id", x.id).select().single()).then(function (n) { trocar(S.serv, n); });
+      })).then(function () {
+        if (!g.c || !g.c.portal) return;
+        return q(sb.from("obras").update({ portal: g.pv }).eq("id", g.o.id).select().single()).then(function (n) { trocar(S.obras, n); }).catch(function () { return null; });
+      });
+    });
+    return Promise.all(tarefas).then(function () { return apagarCancelados(apagar.map(function (g) { return { o: g.o, motivo: g.motivo || "cancelado no portal" }; })); })
+      .then(function () { return cpLer(); }).then(function (h) { return cpGravar(h.concat(regs)); }).catch(function () { return null; })
+      .then(function () {
+        if (soft.length) A.avisar("⚠️ " + soft.length + " chamado(s) CANCELADO(S) no portal 360 já tinham serviço executado: retirados do sistema. Veja o aviso na tela Hoje.", "erro");
+        return { soft: soft, apagados: apagar };
+      });
+  }
+  function avisoCanceladosPortal(el) {
+    if (!el) return;
+    cpLer().then(function (h) {
+      var l = h.filter(function (x) { return x.aviso && !x.visto; });
+      if (!l.length) { el.innerHTML = ""; return; }
+      var tot = l.reduce(function (t, x) { return t + (Number(x.valor) || 0); }, 0);
+      el.innerHTML = '<div class="aviso erro" style="margin-bottom:12px"><b>⚠️ ' + l.length + " chamado" + (l.length > 1 ? "s" : "") + " CANCELADO" + (l.length > 1 ? "S" : "") + " no portal 360 com serviço já executado</b> (retirado" + (l.length > 1 ? "s" : "") + " do sistema)" +
+        l.map(function (x) { return '<div class="peq" style="margin:4px 0">• <b>' + esc(x.chamado) + "</b> " + esc(x.cliente) + (x.os ? " · OS " + esc(x.os) + " " + esc(x.osSit) : "") + (x.valor ? " · <b>" + A.dinheiro(x.valor) + "</b>" : "") + "</div>"; }).join("") +
+        '<div class="peq">' + (tot ? "Total: <b>" + A.dinheiro(tot) + "</b>. " : "") + "O portal manda: o serviço ficou como cancelado no app (histórico guardado). Confirme com o coordenador se esse serviço será pago.</div>" +
+        '<div class="acoes"><button class="peq" id="cp-ok">✔ Entendi</button></div></div>';
+      $("#cp-ok", el).onclick = function () {
+        cpLer().then(function (h2) { h2.forEach(function (x) { if (x.aviso) x.visto = true; }); return cpGravar(h2); }).then(function () { el.innerHTML = ""; }).catch(falhou);
+      };
+    });
+  }
   function txtApagados(lista) { return lista.map(function (g) { return esc(g.o.chamado) + " (" + esc(g.o.cliente || "") + ")"; }).join(", "); }
   // lista do portal com situação: cancelados saem da caixa (e, se já estavam no app sem serviço concluído, são apagados depois de você confirmar);
   // finalizados são informados (os que estão abertos no app já foram marcados como concluídos acima)
@@ -2022,21 +2088,16 @@
     var html = "";
     if (canc.length) {
       gravarCaixa(lerCaixa().filter(function (c) { return !canc.some(function (x) { return x.numero === c.numero; }); }));
-      var apagar = [], guardados = [];
-      canc.forEach(function (c) {
-        obrasDe(c).forEach(function (o) {
-          var feito = S.serv.some(function (x) { return x.obra_id === o.id && x.status === "concluido"; });
-          (feito ? guardados : apagar).push({ o: o, c: c });
-        });
-      });
+      var apagar = [];
+      canc.forEach(function (c) { obrasDe(c).forEach(function (o) { apagar.push({ o: o, c: c, motivo: "cancelado no portal" }); }); });
       html += '<div class="peq" style="margin-top:6px">🗑 <b>' + canc.length + " cancelado" + (canc.length > 1 ? "s" : "") + " no portal</b> (" + lista(canc) + "): saíram da caixa" +
-        (apagar.length ? "; <b>" + apagar.length + " estava" + (apagar.length > 1 ? "m" : "") + " lançado" + (apagar.length > 1 ? "s" : "") + " no app</b>." : "; nenhum estava lançado no app.") + "</div>";
-      if (guardados.length) html += '<div class="peq mudo">⚠️ ' + guardados.length + " já tinha" + (guardados.length > 1 ? "m" : "") + " serviço concluído no app e foi mantido: " + guardados.map(function (g) { return esc(g.c.numero); }).join(", ") + ".</div>";
+        (apagar.length ? "; <b>" + apagar.length + " estava" + (apagar.length > 1 ? "m" : "") + " lançado" + (apagar.length > 1 ? "s" : "") + " no app</b> (retirado" + (apagar.length > 1 ? "s" : "") + ")." : "; nenhum estava lançado no app.") + "</div>";
       if (apagar.length) {
-        var lst = apagar.map(function (g) { return { o: g.o, motivo: "cancelado no portal" }; });
-        apagarCancelados(lst).then(function () {
-          A.avisar("🗑 " + lst.length + " serviço(s) cancelado(s) no portal apagado(s) do app.", "ok");
-          if (msg) msg.insertAdjacentHTML("beforeend", '<div class="peq">🗑 <b>Apagados do app (cancelados no portal):</b> ' + txtApagados(lst) + ".</div>");
+        retirarCancelados(apagar).then(function (r) {
+          if (!r) return;
+          A.avisar("🗑 " + apagar.length + " chamado(s) cancelado(s) no portal retirado(s) do app.", "ok");
+          if (msg) msg.insertAdjacentHTML("beforeend", '<div class="peq">🗑 <b>Retirados do app (cancelados no portal):</b> ' + txtApagados(apagar) + ".</div>" +
+            (r.soft.length ? '<div class="aviso erro peq">⚠️ Já tinham serviço executado (ficaram como cancelados, com aviso na tela Hoje): ' + txtApagados(r.soft) + ".</div>" : ""));
           redesenhar();
         }).catch(falhou);
       }
@@ -2055,7 +2116,7 @@
   function limparChamados() {
     var lidos = {};   // nº do chamado -> item lido do portal
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Cole aqui <b>a lista completa</b> de <b>Ordens de serviço</b> do portal (cada página, com Ctrl+C na tabela), mesmo que os chamados já estejam lançados. ' +
-      "O app compara com o que está no app e <b>apaga sozinho</b> o que foi <b>cancelado no portal</b> (e o que já está marcado como cancelado aqui). Serviço com parte <b>concluída</b> é mantido.</p>" +
+      "O app compara com o que está no app e <b>retira sozinho</b> o que foi <b>cancelado no portal</b> (o portal é a referência). Se já havia serviço <b>executado</b>, ele fica como cancelado e você é avisado na tela Hoje.</p>" +
       '<textarea id="lp-txt" rows="3" placeholder="Cole aqui (Ctrl+V)"></textarea><div id="lp-msg" class="peq" style="margin:4px 0"></div><div id="lp-res"></div>',
       { titulo: "🧹 Limpar chamados cancelados", larga: true });
     var el = j.el;
@@ -2073,7 +2134,7 @@
       S.obras.forEach(function (o) {
         if (vistos[o.id] || !o.chamado) return;
         var sv = obrasComServicos(o);
-        if (sv.length && sv.every(function (x) { return x.status === "cancelado"; })) { vistos[o.id] = 1; r.push({ o: o, motivo: "já cancelado no app", feito: false }); }
+        if (sv.length && sv.every(function (x) { return x.status === "cancelado"; }) && !sv.some(function (x) { return String(x.descricao || "").indexOf(MARCA_CANC) >= 0; })) { vistos[o.id] = 1; r.push({ o: o, motivo: "já cancelado no app", feito: false }); }
       });
       return r;
     }
@@ -2086,15 +2147,15 @@
       if (!cand.length) { $("#lp-res", el).innerHTML = '<div class="cartao vazio">' + (ls.length ? "Nada para limpar: nenhum chamado cancelado está lançado no app." : "Cole a lista do portal acima. Se houver serviços já marcados como cancelados no app, eles aparecem aqui.") + "</div>"; return; }
       $("#lp-res", el).innerHTML = '<div class="tabela-caixa"><table><thead><tr><th></th><th>Chamado</th><th>Cliente</th><th>Situação</th></tr></thead><tbody>' +
         cand.map(function (g) {
-          return '<tr><td><input type="checkbox" data-lp="' + esc(g.o.id) + '"' + (g.feito ? " disabled" : " checked") + '></td><td><b>' + esc(g.o.chamado) + "</b></td><td>" + esc(g.o.cliente || "") + '</td><td class="peq">' + esc(g.motivo) +
-            (g.feito ? ' · <b>tem serviço concluído: mantido</b>' : "") + "</td></tr>";
+          return '<tr><td><input type="checkbox" data-lp="' + esc(g.o.id) + '" checked></td><td><b>' + esc(g.o.chamado) + "</b></td><td>" + esc(g.o.cliente || "") + '</td><td class="peq">' + esc(g.motivo) +
+            (g.feito ? ' · <b>tinha serviço concluído: fica como cancelado, com aviso</b>' : "") + "</td></tr>";
         }).join("") + '</tbody></table></div><div class="acoes"><button class="perigo" id="lp-apagar">🗑 Apagar os marcados</button></div>';
       $("#lp-apagar", el).onclick = function () {
         var ids = $$("[data-lp]", el).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.lp; });
         if (!ids.length) { A.avisar("Marque o que quer apagar.", "erro"); return; }
         if (!A.confirmar("Apagar " + ids.length + " serviço(s) cancelado(s)?\n\nO serviço e as partes dele são apagados (os registros de ponto e as fotos continuam guardados). Não vai para a lixeira.")) return;
         var b = this; A.ocupado(b, true, "Apagando...");
-        apagarCancelados(candidatos().filter(function (g) { return ids.indexOf(g.o.id) >= 0; })).then(function () {
+        retirarCancelados(candidatos().filter(function (g) { return ids.indexOf(g.o.id) >= 0; })).then(function () {
           gravarCaixa(lerCaixa().filter(function (c) { return !canc.some(function (x) { return x.numero === c.numero; }); }));
           A.avisar("🗑 " + ids.length + " serviço(s) apagado(s).", "ok"); j.fechar(); rota();
         }).catch(function (e) { A.ocupado(b, false); falhou(e); });
@@ -2107,10 +2168,10 @@
       if (!it.length) { $("#lp-msg", el).innerHTML = '<span class="selo critico">não reconheci chamados neste texto</span>'; return; }
       it.forEach(function (c) { lidos[c.numero] = Object.assign(lidos[c.numero] || {}, c); });
       // cancelado no portal (ou já cancelado no app) e sem serviço concluído: apaga sozinho
-      var auto = candidatos().filter(function (g) { return !g.feito; });
+      var auto = candidatos();
       var cancLidos = Object.keys(lidos).filter(function (n) { return /cancel/i.test(lidos[n].situacao || ""); });
       if (!auto.length) { desenhar(); return; }
-      apagarCancelados(auto).then(function () {
+      retirarCancelados(auto.map(function (g) { return { o: g.o, c: lidos[g.o.chamado], motivo: g.motivo }; })).then(function () {
         gravarCaixa(lerCaixa().filter(function (c) { return cancLidos.indexOf(c.numero) < 0; }));
         desenhar();
         $("#lp-msg", el).insertAdjacentHTML("beforeend", '<div class="peq" style="margin-top:4px">🗑 <b>' + auto.length + " apagado" + (auto.length > 1 ? "s" : "") + " automaticamente:</b> " + txtApagados(auto) + ".</div>");
@@ -2296,9 +2357,11 @@
   }
   // chamado que já virou serviço: troca o "o que fazer" pela descrição completa da tela Detalhes
   function atualizarJaLancados(b, sel, redesenhar) {
-    var tarefas = [], obrasAt = [], reabrir = 0, cancelados = 0, finalizados = 0, etapasAt = 0;
+    var tarefas = [], obrasAt = [], reabrir = 0, cancelados = 0, finalizados = 0, etapasAt = 0, paraCancelar = [];
     sel.forEach(function (c) {
       S.obras.filter(function (o) { return o.chamado === c.numero; }).forEach(function (o) {
+        // chamado CANCELADO no portal 360 (o portal é a referência): retira do app e avisa
+        if (c.portal && /cancel/i.test(c.portal.status || "") && !c.outro) { paraCancelar.push({ o: o, c: c, motivo: "cancelado no portal" }); return; }
         var pv = juntarPortal(o.portal, c.portal);
         if (pv) obrasAt.push({ obra: o, portal: pv });
         S.serv.filter(function (x) { return x.obra_id === o.id; }).forEach(function (x) {
@@ -2321,13 +2384,13 @@
         });
       });
     });
-    if (!tarefas.length && !obrasAt.length) return;
+    if (!tarefas.length && !obrasAt.length && !paraCancelar.length) return;
     if (b) A.ocupado(b, true, "Atualizando...");
     Promise.all(obrasAt.map(function (t) {
       return q(sb.from("obras").update({ portal: t.portal }).eq("id", t.obra.id).select().single()).then(function (n) { trocar(S.obras, n); });
     }).concat(tarefas.map(function (t) {
       return q(sb.from("servicos").update(t.dados).eq("id", t.serv.id).select().single()).then(function (n) { trocar(S.serv, n); });
-    }))).then(function () {
+    })).concat(paraCancelar.length ? [retirarCancelados(paraCancelar)] : [])).then(function () {
       var feitos = {}; sel.forEach(function (c) { feitos[c.numero] = 1; });
       gravarCaixa(lerCaixa().filter(function (c) { return !feitos[c.numero]; }));
       if (tarefas.length) A.avisar(tarefas.length + " serviço" + (tarefas.length > 1 ? "s" : "") + " atualizado" + (tarefas.length > 1 ? "s" : ""), "ok");
