@@ -95,6 +95,8 @@ button, .botao { appearance: none; border: 0; border-radius: 10px; padding: 10px
 button.prim, .botao.prim { background: var(--prim); color: var(--prim-t); border-color: transparent; }
 button.bom, .botao.bom { background: var(--bom); color: #fff; border-color: transparent; }
 button.perigo, .botao.perigo { background: var(--critico); color: #fff; border-color: transparent; }
+button.atencao, .botao.atencao { background: #f59e0b; color: #1f1300; border-color: transparent; font-weight: 700; }
+button.atencao:hover { background: #d97706; color: #fff; }
 button.zap, .botao.zap { background: #1fa855; color: #fff; border-color: transparent; }
 button.texto { background: transparent; border-color: transparent; color: var(--link); padding: 6px 8px; min-height: 0; }
 button.peq, .botao.peq { padding: 6px 10px; min-height: 34px; font-size: 13px; }
