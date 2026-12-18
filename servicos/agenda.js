@@ -114,7 +114,10 @@
     ((P.S.serv) || []).forEach(function (s) {
       if (s.data_prevista === dIso && s.status !== "concluido" && s.status !== "cancelado") {
         var o = P.porId(P.S.obras, s.obra_id);
-        out.push({ src: "serv", s: s, hora: "", titulo: (o ? o.cliente : "Serviço") + (s.descricao ? " — " + s.descricao : ""), tipo: "servico", onde: o && o.endereco });
+        // 📦 aguardando material: com "voltar em" aparece só no dia da volta (com o aviso); sem data, sai da Agenda e fica nas Pendências da tela Hoje
+        var sm = P.semMaterial ? P.semMaterial(s) : null;
+        if (sm && dIso < A.isoLocal(new Date())) return;
+        out.push({ src: "serv", s: s, hora: "", titulo: (sm ? "📦 AGUARDANDO MATERIAL — " : "") + (o ? o.cliente : "Serviço") + (s.descricao ? " — " + s.descricao : ""), tipo: "servico", onde: o && o.endereco });
       }
     });
     ((P.S.impParcelas) || []).forEach(function (p) {
