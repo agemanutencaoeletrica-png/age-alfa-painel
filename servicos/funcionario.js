@@ -249,9 +249,7 @@
         (e.onde ? '<div class="peq" style="margin-top:4px">📍 ' + esc(e.onde) + "</div>" : "") +
         (e.obs ? '<div class="peq mudo" style="white-space:pre-wrap;margin-top:4px">' + esc(e.obs) + "</div>" : "") +
         (e.data === hojeIso ? '<div class="acoes" style="margin-top:8px"><button class="bom grande" data-ag-iniciar="' + esc(e.id) + '">📍 Iniciar atendimento (chegada, fotos, relatório)</button></div>' : "") +
-        (lk ? '<div class="acoes" style="margin-top:8px"><a class="botao prim" target="_blank" rel="noopener" href="' + esc(lk.maps) + '">🧭 Ir agora (rota no Maps)</a>' +
-          '<a class="botao" target="_blank" rel="noopener" href="' + esc(lk.waze) + '">Waze</a>' +
-          (lk.outro ? '<a class="botao" href="' + esc(lk.outro) + '">' + (lk.ios ? "Apple Mapas" : "Outro app") + "</a>" : "") + "</div>" : "") + "</div>";
+        (e.onde ? '<div class="acoes" style="margin-top:8px">' + btnMapa("🗺️ Ver rota no mapa", e.onde, e.titulo, "prim") + "</div>" : "") + "</div>";
     });
     return h;
   }
@@ -345,14 +343,11 @@
     (D.rotas || []).filter(function (r) { return (r.paradas || []).length; }).forEach(function (r) {
       var G = window.AGE_GEO, paradas = r.paradas || [], links = G.linksGoogle(null, paradas, false);
       h += '<div class="cab-secao" ><h2>🧭 ' + esc(r.nome) + "</h2>" + (r.data ? '<span class="mudo peq">' + A.dataSimples(r.data) + "</span>" : "") + "</div>" +
-        '<div class="cartao"><div class="acoes" style="margin-top:0">' + links.map(function (u, k) {
-          return '<a class="botao prim" target="_blank" rel="noopener" href="' + esc(u) + '">🗺 Rota completa' + (links.length > 1 ? " (parte " + (k + 1) + ")" : "") + "</a>";
-        }).join("") + "</div>" +
+        '<div class="cartao"><div class="acoes" style="margin-top:0">' + btnMapa("🗺 Rota completa no mapa", paradas.slice(0, 9), r.nome, "prim") + "</div>" +
         paradas.map(function (p, i) {
           return '<div class="rota-parada" data-busca="' + esc(norm([p.codigo, p.nome, p.endereco, p.numero, p.bairro, p.cidade, "rota"].filter(Boolean).join(" \n "))) + '"><div class="n">' + (i + 1) + "</div><div><b>" + esc((p.codigo ? (p.tipo === "loja" ? "Loja " : "") + p.codigo + " – " : "") + p.nome) + "</b>" +
             '<div class="peq mudo">' + esc([[p.endereco, p.numero].filter(Boolean).join(", "), p.bairro, p.cidade].filter(Boolean).join(" - ")) + "</div>" + seloFerLoja(p.loja_id) +
-            '<div class="linha" style="margin-top:6px"><a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkNavegar(p)) + '">🧭 Ir (Google Maps)</a>' +
-            '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(p)) + '">Waze</a></div></div></div>';
+            '<div class="linha" style="margin-top:6px">' + btnMapa("🗺️ Ver rota no mapa", p, p.nome, "prim peq") + '</div></div></div>';
         }).join("") + "</div>";
     });
 
@@ -439,7 +434,7 @@
         '<div class="aviso" style="margin:8px 0 0;border-left-color:var(--bom)">🔧 <b>EXECUTAR O SERVIÇO</b>. Para concluir, tire as <b>fotos do serviço realizado</b>.</div>') +
       '<h3 style="margin-top:8px">' + esc(s.cliente) + "</h3>" + seloFerLoja(s.loja_id) +
       (s.referencia ? '<div class="peq">🔖 ' + esc(s.referencia) + "</div>" : "") +
-      (s.endereco ? '<div class="peq"><a href="' + A.linkEndereco(s.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(s.endereco) + "</a></div>" : "") +
+      (s.endereco ? '<div class="peq">📍 ' + esc(s.endereco) + " " + btnMapa("🗺️ Mapa", s.endereco, s.cliente, "peq") + "</div>" : "") +
       (s.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s.telefone)) + '">📞 ' + esc(s.telefone) + "</a></div>" : "") +
       htmlColeta(s) +
       (s.descricao ? '<p style="white-space:pre-wrap;margin:8px 0 0">' + esc(s.descricao) + "</p>" : "") +
@@ -460,7 +455,7 @@
     var cats = {}; gr.forEach(function (x) { cats[x.categoria] = 1; });
     var h = '<div class="cartao" data-busca="' + esc(norm(gr.map(textoBusca).join(" \n "))) + '"><div class="linha">' + Object.keys(cats).map(function (c) { return A.seloCategoria(c); }).join("") +
       '<span class="selo">' + gr.length + " chamados</span></div><h3 style=\"margin-top:8px\">" + esc(s0.cliente) + "</h3>" + seloFerLoja(s0.loja_id) +
-      (s0.endereco ? '<div class="peq"><a href="' + A.linkEndereco(s0.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(s0.endereco) + "</a></div>" : "") +
+      (s0.endereco ? '<div class="peq">📍 ' + esc(s0.endereco) + " " + btnMapa("🗺️ Mapa", s0.endereco, s0.cliente, "peq") + "</div>" : "") +
       (s0.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s0.telefone)) + '">📞 ' + esc(s0.telefone) + "</a></div>" : "") +
       '<div class="acoes">' + (cheg ? '<span class="selo bom">✔ Chegada ' + A.hora(cheg.criado_em) + '</span><button class="peq" data-ponto="saida" data-serv="' + s0.id + '">🏁 Saída da loja</button>' :
         (sai ? '<span class="selo">🏁 Saiu ' + A.hora(sai.criado_em) + '</span><button class="peq" data-dest-onde="' + s0.id + '">➡️ Para onde agora?</button>' : "") +
@@ -551,6 +546,41 @@
   // até registrar relatório e saída. Vale para links e para "Vou para cá". O link do endereço da própria loja continua livre.
   function lojaAberta() { return D && D.servicos ? D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0] || null : null; }
   function semAcentoMin(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+  // ---------- 🗺️ mapa DENTRO do app (sem abrir Maps/Waze): janela com a rota da posição atual até o destino ----------
+  function alvoDe(p) {
+    if (!p || typeof p === "string") return p || "";
+    var G = window.AGE_GEO, ok = typeof p.lat === "number" && typeof p.lng === "number";
+    if (ok && (p.geo_precisao === "endereco" || p.geo_precisao === "gps" || p.geo_precisao === "manual" || !p.endereco)) return p.lat.toFixed(6) + "," + p.lng.toFixed(6);
+    return G ? G.enderecoTexto(p) : (p.endereco || p.nome || "");
+  }
+  function btnMapa(rotulo, destinos, nome, cls) {
+    var l = (Array.isArray(destinos) ? destinos : [destinos]).map(function (x) { return x && typeof x === "object" && x.lat != null && x.endereco === undefined && x.nome === undefined ? x.lat.toFixed(6) + "," + x.lng.toFixed(6) : alvoDe(x); }).filter(Boolean);
+    if (!l.length) return "";
+    return '<button class="' + (cls || "prim peq") + '" data-mapa="' + esc(JSON.stringify(l)) + '" data-mapa-nome="' + esc(nome || "") + '">' + rotulo + "</button>";
+  }
+  function urlMapa(pos, dest) {
+    return "https://maps.google.com/maps?output=embed&hl=pt-BR&z=14" + (pos ? "&saddr=" + encodeURIComponent(pos.lat.toFixed(6) + "," + pos.lng.toFixed(6)) : "") + "&daddr=" + encodeURIComponent(dest.join(" to:"));
+  }
+  function abrirMapa(dest, nome) {
+    var msg = bloqueioNavegacao(dest[dest.length - 1]);
+    if (msg) { avisoBloqueio(msg); return; }
+    var j = A.janela('<div id="mp-st" class="peq mudo" style="margin:0 0 6px">📡 Procurando sua localização para traçar a rota…</div>' +
+      '<div id="mp-box" style="height:62vh;min-height:320px;border-radius:10px;overflow:hidden;background:#e5e7eb"></div>' +
+      '<div class="peq mudo" style="margin-top:6px">📍 ' + dest.map(esc).join(" → ") + '</div>' +
+      '<div class="peq mudo">O mapa mostra a rota e o tempo; não fala as curvas. Precisa de internet.</div>' +
+      '<div class="acoes"><button class="grande" id="mp-fechar">Fechar o mapa</button></div>', { titulo: "🗺️ " + (nome || "Rota") });
+    var box = $("#mp-box", j.el), st = $("#mp-st", j.el);
+    posAgora().then(function (pos) {
+      st.textContent = pos ? "✅ Rota da sua posição atual até o destino." : "⚠️ Sem a sua localização: mostrando só o destino. Ative o GPS e abra de novo.";
+      box.innerHTML = '<iframe title="Mapa" style="border:0;width:100%;height:100%" referrerpolicy="no-referrer" allow="geolocation" src="' + esc(urlMapa(pos, dest)) + '"></iframe>';
+    });
+    $("#mp-fechar", j.el).onclick = function () { j.fechar(); };
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("[data-mapa]") : null; if (!b) return;
+    e.preventDefault(); var l; try { l = JSON.parse(b.getAttribute("data-mapa")); } catch (x) { return; }
+    abrirMapa(l, b.getAttribute("data-mapa-nome"));
+  });
   function bloqueioNavegacao(href) {
     if (emTeste()) return "";
     var dentro = lojaAberta(); if (!dentro) return "";
@@ -783,10 +813,7 @@
     try { var d = JSON.parse(localStorage.getItem("age_destino") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d : null; } catch (e) { return null; }
   }
   function guardarDestino(d) { if (d) { var bqn = bloqueioNavegacao(""); if (bqn) { avisoBloqueio(bqn); return; } } try { if (d) localStorage.setItem("age_destino", JSON.stringify(Object.assign({ dia: A.isoLocal(new Date()) }, d))); else localStorage.removeItem("age_destino"); } catch (e) { /* sem armazenamento */ } }
-  function linksDe(end, nome) {
-    var o = { endereco: end, nome: nome || "" }, G = window.AGE_GEO;
-    return '<a class="botao prim peq" target="_blank" rel="noopener" href="' + esc(G ? G.linkNavegar(o) : A.linkEndereco(end)) + '">🧭 Ir agora (Maps)</a>' + (G ? '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(o)) + '">Waze</a>' : "");
-  }
+  function linksDe(end, nome) { return btnMapa("🗺️ Ver rota no mapa", end, nome || "Rota", "prim peq"); }
   function numChamado(s) { var m = String(s.descricao || "").match(/chamado\s*n[º°o]?\s*(\d+)/i); return m ? m[1] : ""; }
   // ---------- 📋 pendências de fechamento (relatório, conclusão, saída esquecida, Fim do veículo) — avisos dentro do app ----------
   function lerRel() {
@@ -994,7 +1021,7 @@
       (ordem.length > 9 ? '<div class="peq mudo">O Maps aceita até 9 paradas no link: as primeiras 9 vão nele.</div>' : "") +
       (semPos ? '<div class="peq mudo">' + semPos + (semPos === 1 ? " serviço não tem" : " serviços não têm") + " a posição da loja cadastrada e " + (semPos === 1 ? "ficou" : "ficaram") + " fora desta rota.</div>" : "") +
       (!base ? '<div class="peq mudo">A volta para a empresa entra na conta depois da primeira Saída do veículo registrada neste celular.</div>' : "") +
-      '<div class="acoes"><button class="prim peq" data-rota-1="' + esc(ordem[0].s.id) + '">➡️ Vou para a 1ª parada</button><a class="botao peq" target="_blank" rel="noopener" href="' + esc(linkRotaCompleta(pos, ordem, base)) + '">🧭 Abrir a rota completa no Maps</a></div></div>';
+      '<div class="acoes"><button class="prim peq" data-rota-1="' + esc(ordem[0].s.id) + '">➡️ Vou para a 1ª parada</button>' + btnMapa("🗺️ Ver a rota completa no mapa", ordem.map(function (x) { return x.lat.toFixed(6) + "," + x.lng.toFixed(6); }).concat(baseEndereco() ? [baseEndereco()] : []).slice(0, 9), "Rota de hoje", "peq") + '</div></div>';
     $$("[data-rota-1]", box).forEach(function (b) { b.onclick = function () { guardarDestino({ tipo: "servico", id: b.dataset.rota1 }); j.fechar(); desenhar(); window.scrollTo(0, 0); }; });
   }
   function orcamentosPerto(j, sv) {
