@@ -309,7 +309,7 @@
         (P.S.erroReceitas ? '<div class="peq mudo" style="margin-top:6px">Erro do banco: ' + esc(P.S.erroReceitas) + "</div>" : "") + "</div>";
       return;
     }
-    c.innerHTML = '<div class="cab-secao"><h2>💼 Notas e resultado</h2><span><button class="prim" id="ft-arq-b">📷 Nota de serviço</button> <button id="ft-dep">💰 Recebi um depósito</button> <button id="ft-sn" title="Anexo e faturamento dos últimos 12 meses: o app calcula o DAS de cada nota">⚙ Simples</button> <button id="ft-mao">➕ Lançar à mão</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>💼 Notas e resultado</h2><span><button class="prim" id="ft-arq-b">📷 Nota de serviço</button> <button id="ft-dep">💰 Recebi um depósito</button> <button id="ft-sn" title="Anexo e faturamento dos últimos 12 meses: o app calcula o DAS de cada nota">⚙ Simples</button> <button id="ft-mao">➕ Lançar à mão</button> <button id="ft-cnpj" title="Notas e arquivos separados pelo CNPJ de quem recebeu o serviço">📁 Por CNPJ</button></span></div>' +
       '<input type="file" id="ft-arq" accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml,.zip,application/zip,.docx" multiple class="oculto">' +
       '<p class="mudo peq" style="margin-top:-4px">Lance a nota fiscal de serviço que você emitiu (foto, PDF ou XML da prefeitura). Em <b>Resultado por obra</b>: o que entrou menos material, mão de obra e despesas avulsas.</p>' +
       '<div class="filtros">' + [["notas", "🧾 Notas de serviço"], ["empresas", "🏢 Por empresa"], ["resultado", "📊 Resultado por obra"], ["caixa", "💵 Caixa"], ["boletos", "🏦 Boletos"], ["emails", "✉️ E-mails"], ["contador", "🧮 Contador"], ["fluxo", "📈 Fluxo de caixa"]].map(function (x) { var nb = x[0] === "boletos" && window.AGE_BOLETOS ? window.AGE_BOLETOS.contar() : 0; return '<button class="' + (filtro.aba === x[0] ? "prim" : "") + '" data-ftaba="' + x[0] + '">' + x[1] + (nb ? ' <span class="cont" style="background:var(--atencao)">' + nb + "</span>" : "") + "</button>"; }).join("") + "</div>" +
@@ -337,6 +337,7 @@
     };
     $("#ft-mao").onclick = function () { formulario({}, function () { ver(c, P); }); };
     $("#ft-sn").onclick = function () { configSimples(function () { ver(c, P); }); };
+    $("#ft-cnpj").onclick = arquivoPorCnpj;
     $("#ft-dep").onclick = function () { deposito(function () { ver(c, P); }); };
     if (P.atualizarAbas) P.atualizarAbas();
     desenhar();
@@ -533,6 +534,29 @@
       P.baixar(doc.output("blob"), "notas-emitidas-" + A.isoLocal(new Date()) + ".pdf");
       A.ocupado(botao, false);
     }).catch(function (e) { A.ocupado(botao, false); P.falhou(e); });
+  }
+  // arquivo da nota guardado numa pasta por CNPJ do tomador: admin/notas/<cnpj>/<emissão>-<nº>-<id>.<ext>
+  function caminhoNota(d, ext) {
+    var c = dig(d.tomador_cnpj); if (c.length !== 14 && c.length !== 11) c = "sem-cnpj";
+    return "admin/notas/" + c + "/" + (d.emitida_em || A.isoLocal(new Date())) + "-" + (dig(d.numero_nota) || "sem-numero") + "-" + A.uuid() + "." + ext;
+  }
+  // 📁 Por CNPJ: todas as notas separadas pelo CNPJ do tomador, com o arquivo de cada uma (e aviso das que estão sem arquivo)
+  function arquivoPorCnpj() {
+    var g = {};
+    (P.S.receitas || []).filter(function (n) { return !n.avulso; }).forEach(function (n) {
+      var c = dig(n.tomador_cnpj), k = c || "sem-cnpj"; (g[k] = g[k] || { nome: n.cliente || "", itens: [] }).itens.push(n); if (!g[k].nome) g[k].nome = n.cliente || "";
+    });
+    var ks = Object.keys(g).sort(function (a, b) { return a === "sem-cnpj" ? 1 : b === "sem-cnpj" ? -1 : g[a].nome.localeCompare(g[b].nome); });
+    var h = ks.map(function (k) {
+      var it = g[k].itens.sort(function (a, b) { return String(b.emitida_em).localeCompare(String(a.emitida_em)); }), semArq = it.filter(function (n) { return !n.arquivo; }).length;
+      var tot = it.reduce(function (t, n) { return t + (Number(n.valor_bruto) || Number(n.valor) || 0); }, 0);
+      return '<details open><summary><b>' + (k === "sem-cnpj" ? "Sem CNPJ na nota" : esc(fmtCnpj(k)) + " · " + esc(g[k].nome)) + "</b> · " + it.length + " nota(s) · bruto " + dinheiro(tot) + (semArq ? ' · <span style="color:#b91c1c">⚠️ ' + semArq + " sem arquivo</span>" : "") + "</summary>" +
+        '<table class="tabela"><tbody>' + it.map(function (n) {
+          return "<tr><td>" + esc("nº " + (n.numero_nota || "-")) + "</td><td>" + esc(A.dataSimples(n.emitida_em)) + "</td><td>" + dinheiro(Number(n.valor_bruto) || Number(n.valor) || 0) + "</td><td>" + (n.recebido ? "✅" : "⏳") + "</td><td>" + (n.arquivo ? '<button class="peq" data-pc-arq="' + n.id + '">🧾 Abrir</button>' : "sem arquivo") + "</td></tr>";
+        }).join("") + "</tbody></table></details>";
+    }).join("") || '<p class="mudo">Nenhuma nota lançada.</p>';
+    var j = A.janela('<p class="peq mudo" style="margin-top:0">O arquivo de cada nota é guardado sozinho ao lançar, na pasta do CNPJ de quem recebeu o serviço.</p>' + h, { titulo: "📁 Notas por CNPJ", larga: true });
+    $$("[data-pc-arq]", j.el || document).forEach(function (bt) { bt.onclick = function () { abrirArquivo(P.porId(P.S.receitas, bt.dataset.pcArq).arquivo); }; });
   }
   function abrirArquivo(cam) {
     var w = window.open("", "_blank");
@@ -1116,8 +1140,8 @@
               descricao: d.descricao || null, recebido: false, recebido_em: null, chave_nfse: d.chave || null };
             var f = it.f, ehPdf = /pdf/.test(f.type) || /\.pdf$/i.test(f.name || "");
             var pArq = (/^image\//.test(f.type) ? A.prepararFoto(f, [], 1800).then(function (bl) { return { bl: bl, ext: "jpg", tipo: "image/jpeg" }; }) : Promise.resolve({ bl: f, ext: ehPdf ? "pdf" : "xml", tipo: ehPdf ? "application/pdf" : "text/xml" }))
-              .then(function (a) { var cam = "admin/receitas/" + dados.emitida_em + "-" + A.uuid() + "." + a.ext; return P.q(P.sb.storage.from("fotos").upload(cam, a.bl, { contentType: a.tipo })).then(function () { return cam; }); })
-              .catch(function () { return null; });
+              .then(function (a) { var cam = caminhoNota(dados, a.ext); return P.q(P.sb.storage.from("fotos").upload(cam, a.bl, { contentType: a.tipo })).then(function () { return cam; }); })
+              .catch(function () { A.avisar("⚠️ A nota " + (dados.numero_nota || "") + " foi lançada, mas o ARQUIVO não foi guardado. Abra a nota e anexe de novo.", "erro"); return null; });
             return pArq.then(function (cam) { if (cam) dados.arquivo = cam; return gravarReceita(null, dados); })
               .then(function (n) { P.trocar(P.S.receitas, n); it.salva = true; })
               .catch(function (e) { it.falhou = /duplicate|receitas_chave_idx/i.test(A.msgErro(e)) ? "já lançada" : "erro: " + A.msgErro(e).slice(0, 60); });
@@ -1319,9 +1343,9 @@
       var f = op.arquivo, ehPdf = f && (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || ""));
       var pArq = !f ? Promise.resolve(null) : (/^image\//.test(f.type) ? A.prepararFoto(f, [], 1800).then(function (bl) { return { bl: bl, ext: "jpg", tipo: "image/jpeg" }; })
         : Promise.resolve({ bl: f, ext: ehPdf ? "pdf" : "xml", tipo: ehPdf ? "application/pdf" : "text/xml" })).then(function (a) {
-          var cam = "admin/receitas/" + dados.emitida_em + "-" + A.uuid() + "." + a.ext;
+          var cam = caminhoNota(dados, a.ext);
           return P.q(P.sb.storage.from("fotos").upload(cam, a.bl, { contentType: a.tipo })).then(function () { return cam; });
-        }).catch(function () { return null; });   // sem o arquivo, a nota é salva do mesmo jeito
+        }).catch(function () { A.avisar("⚠️ A nota será salva, mas o ARQUIVO não foi guardado. Abra a nota depois e anexe de novo.", "erro"); return null; });   // sem o arquivo, a nota é salva do mesmo jeito
       pArq.then(function (cam) {
         if (cam) dados.arquivo = cam;
         return gravarReceita(n0 && n0.id, dados);
