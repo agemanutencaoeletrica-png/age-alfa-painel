@@ -1595,7 +1595,7 @@
   // vale até o dono registrar "✔ dd/mm/aaaa: material disponível — retomar". O serviço e o chamado continuam abertos.
   var RE_SEMMAT = /^📦 (\d{2}\/\d{2}\/\d{4}): AGUARDANDO MATERIAL(?:: (.*))?$/, RE_MATOK = /^✔ \d{2}\/\d{2}\/\d{4}: material disponível/;
   function semMaterial(s) {
-    if (!s || (s.status !== "aberto" && s.status !== "em_andamento")) return null;
+    if (!s || s.status === "concluido" || s.status === "cancelado") return null;   // vale também em "Orçamento feito (aguardando aprovação)": o aviso não pode sumir (e o botão voltar a registrar de novo)
     var r = null;
     String(s.descricao || "").split("\n").forEach(function (l) { var m = l.match(RE_SEMMAT); if (m) r = { data: m[1], falta: m[2] || "" }; else if (RE_MATOK.test(l)) r = null; });
     return r;
