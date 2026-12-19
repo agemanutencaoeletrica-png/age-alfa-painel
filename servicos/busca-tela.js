@@ -24,10 +24,12 @@
     e.querySelectorAll("select").forEach(function (s) { if (s.selectedOptions && s.selectedOptions[0]) t += " " + s.selectedOptions[0].textContent; });
     return norm(t);
   }
-  function aplicar() {
+  // rolar=true só quando a pessoa digita/aperta ▲▼; redesenho automático da tela NUNCA mexe na rolagem (evita o efeito mola)
+  function aplicar(rolar) {
     var r = raiz(), ps = palavras();
     if (!r) return;
     if (obs) obs.disconnect();
+    var posAnt = pos;
     limpar();
     if (!ps.length) { info(""); religar(); return; }
     aplicando = true;
@@ -69,15 +71,15 @@
     marcas = Array.prototype.slice.call(r.querySelectorAll("mark.bt-mark"));
     aplicando = false;
     info(cands.length ? bateu + " de " + cands.length + " itens · " + marcas.length + " trechos" : marcas.length + " trechos achados");
-    if (marcas.length) ir(0);
+    if (marcas.length) { if (rolar === true) ir(0); else { ir(Math.max(0, Math.min(posAnt, marcas.length - 1)), true); } }
     religar();
   }
-  function ir(i) {
+  function ir(i, semRolar) {
     if (!marcas.length) return;
     pos = (i + marcas.length) % marcas.length;
     marcas.forEach(function (m) { m.classList.remove("bt-atual"); });
     var m = marcas[pos]; m.classList.add("bt-atual");
-    try { m.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { m.scrollIntoView(); }
+    if (!semRolar) { try { m.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { m.scrollIntoView(); } }
     var c = document.getElementById("bt-cont"); if (c) c.textContent = (pos + 1) + "/" + marcas.length;
   }
   function info(t) { var e = document.getElementById("bt-info"); if (e) e.textContent = t || ""; var c = document.getElementById("bt-cont"); if (c && !marcas.length) c.textContent = ""; }
@@ -85,7 +87,7 @@
     if (!window.MutationObserver) return;
     if (!obs) obs = new MutationObserver(function () {
       if (aplicando || !termo) return;
-      clearTimeout(timer); timer = setTimeout(aplicar, 400);   // a tela foi redesenhada: aplica de novo
+      clearTimeout(timer); timer = setTimeout(function () { aplicar(false); }, 400);   // a tela foi redesenhada: aplica de novo
     });
     var r = raiz(); if (r) obs.observe(r, { childList: true, subtree: true });
   }
@@ -97,11 +99,11 @@
       '<div class="bt-lin bt-peq"><label><input type="checkbox" id="bt-esc" checked> esconder o que não bate</label><span id="bt-cont"></span><span id="bt-info"></span></div>';
     document.body.appendChild(p);
     var inp = document.getElementById("bt-in");
-    inp.oninput = function () { termo = inp.value; clearTimeout(timer); timer = setTimeout(aplicar, 150); };
+    inp.oninput = function () { termo = inp.value; clearTimeout(timer); timer = setTimeout(function () { pos = 0; aplicar(true); }, 150); };
     inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); ir(pos + (e.shiftKey ? -1 : 1)); } else if (e.key === "Escape") fechar(); };
     document.getElementById("bt-prox").onclick = function () { ir(pos + 1); };
     document.getElementById("bt-ant").onclick = function () { ir(pos - 1); };
-    document.getElementById("bt-esc").onchange = function () { esconder = this.checked; aplicar(); };
+    document.getElementById("bt-esc").onchange = function () { esconder = this.checked; aplicar(false); };
     document.getElementById("bt-x").onclick = fechar;
     inp.focus();
   }
@@ -123,7 +125,7 @@
     var b = document.createElement("button"); b.id = "bt-btn"; b.type = "button"; b.title = "Localizar nesta tela"; b.setAttribute("aria-label", "Localizar nesta tela"); b.textContent = "🔎";
     b.onclick = function () { var p = document.getElementById("bt-painel"); if (p && !p.hidden) fechar(); else abrir(); };
     document.body.appendChild(b);
-    window.addEventListener("hashchange", function () { if (document.getElementById("bt-painel")) { var v = termo; if (v) { clearTimeout(timer); timer = setTimeout(aplicar, 700); } } });
+    window.addEventListener("hashchange", function () { if (document.getElementById("bt-painel")) { var v = termo; if (v) { clearTimeout(timer); timer = setTimeout(function () { pos = 0; aplicar(true); }, 700); } } });
     document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "f" || e.key === "F")) { e.preventDefault(); abrir(); } });
   }
   window.AGE_BUSCATELA = { abrir: abrir, fechar: fechar };
