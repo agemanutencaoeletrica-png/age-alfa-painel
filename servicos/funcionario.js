@@ -521,7 +521,10 @@
   // ---------- Registro de ponto (chegada / foto do serviço / saída) ----------
   // 🔒 ordem do dia: o app NÃO deixa pular passo (carro → chegada → foto → relatório → saída → … → Fim do veículo).
   // Devolve o motivo do bloqueio (texto) ou "" se pode seguir. Os passos do carro valem só para quem dirige; os do ponto (chegada, foto, relatório, saída) valem para todos.
+  // 🧪 Modo de teste (link com &teste=1): as travas da ordem do dia ficam liberadas, para repetir o fluxo sem relatório/saída. Funcionário comum não é afetado.
+  function emTeste() { try { return !!(window.AGE_TESTCAMPO && window.AGE_TESTCAMPO.ativo && window.AGE_TESTCAMPO.ativo()); } catch (e) { return false; } }
   function bloqueioPasso(tipo, sv) {
+    if (emTeste()) return "";
     var dirige = (D.veiculos || []).length > 0, km = D.km_hoje || [];
     var temIni = km.some(function (k) { return k.tipo === "inicio"; });
     var dentro = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0] || null;
@@ -549,6 +552,7 @@
   function lojaAberta() { return D && D.servicos ? D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0] || null : null; }
   function semAcentoMin(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
   function bloqueioNavegacao(href) {
+    if (emTeste()) return "";
     var dentro = lojaAberta(); if (!dentro) return "";
     if (href && dentro.endereco) {
       var h; try { h = semAcentoMin(decodeURIComponent(href)); } catch (e) { h = semAcentoMin(href); }
@@ -1184,18 +1188,18 @@
       if (abOn && !(abP >= 0.5 && abP <= 30 && abL >= 0.5 && abL <= 300)) { erro("Abastecimento: informe dois dos três (valor por litro de R$ 0,50 a 30,00, litros até 300, total pago), ou desmarque."); return; }
       if (tipo === "fim") {
         var dentroKm = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0];
-        if (dentroKm) { erro("🏁 Você ainda está em " + dentroKm.cliente + ". Registre a Saída dessa loja antes do Fim do veículo."); return; }
-        if (!(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes do Fim."); return; }
+        if (dentroKm && !emTeste()) { erro("🏁 Você ainda está em " + dentroKm.cliente + ". Registre a Saída dessa loja antes do Fim do veículo."); return; }
+        if (!emTeste() && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes do Fim."); return; }
       }
       var servKm = op.ponto ? ($("#fk-serv", el) || {}).value || "" : (op.servicoId || "");
       if (op.ponto && !servKm) { erro("Escolha a loja / serviço."); return; }
       if (op.ponto === "chegada") { var jaCh = chegadaNaLoja(servicoPorId(servKm) || {}); if (jaCh) { erro("Você já registrou a chegada nesta loja às " + A.hora(jaCh.criado_em) + ". Registre a saída quando terminar aqui."); return; } }
       if (op.ponto) { var bqk = bloqueioPasso(op.ponto, servicoPorId(servKm)); if (bqk) { erro(bqk.replace(/<[^>]+>/g, "")); return; } }
-      if (tipo === "chegada" && !op.ponto) {
+      if (tipo === "chegada" && !op.ponto && !emTeste()) {
         if (!(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes."); return; }
         if (!(D.pontos_hoje || []).some(function (p) { return p.tipo === "chegada"; })) { erro("📍 Registre primeiro a chegada (foto do local) e depois o KM da chegada."); return; }
       }
-      if (tipo === "loja" && !op.ponto && !(D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; })) { erro("🏁 Registre primeiro a Saída da loja (foto) e depois o KM da saída."); return; }
+      if (tipo === "loja" && !op.ponto && !emTeste() && !(D.pontos_hoje || []).some(function (p) { return p.tipo === "saida"; })) { erro("🏁 Registre primeiro a Saída da loja (foto) e depois o KM da saída."); return; }
       if (!foto) { erro("Tire a foto do painel."); return; }
       if (foto.km !== km || foto.tipo !== tipo || foto.veic !== v.id || foto.comb !== $("#fk-comb", el).value) { erro("Você mudou o KM, o combustível, o veículo ou o momento depois da foto. Tire a foto de novo."); return; }
       var x = ultimoKmHoje(v.id);
