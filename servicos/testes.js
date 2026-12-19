@@ -7,6 +7,7 @@
   var CH = "testes_app", LOCAL = "age_testes_app";
   // [id, grupo, título, como testar, aba do painel (opcional), PR]
   var ITENS = [
+    ["p-tel-lojas", "🖥️ Painel do dono", "Telefones das lojas (PDF, foto ou texto)", "Lojas → 📞 Telefones: enviar a lista, conferir (nº da loja → telefone) e salvar; abrir o app do funcionário e ver 📞 Ligar no cartão da loja; no serviço, ➕ Incluir telefone.", "lojas"],
     ["f-passos", "📱 App do funcionário (celular)", "Passo a passo do dia", "Abrir o app do funcionário: o cartão 🧭 mostra o próximo passo certo (saída do veículo → destino → chegada → foto → relatório → saída → volta à empresa).", "", "#342"],
     ["f-saida-carro", "📱 App do funcionário (celular)", "Saída do veículo com foto do painel (KM + combustível)", "Registrar a saída do carro: pede KM e nível de combustível; aparece no painel (Hoje / 🚗 Veículos).", "veiculos", ""],
     ["f-destino", "📱 App do funcionário (celular)", "Para onde agora? e rota (Maps/Waze)", "Depois da saída: escolher outra loja da rota ou 🏢 Voltar para a empresa (Rua das Canárias, 249); testar os botões de rota.", "", "#340"],
