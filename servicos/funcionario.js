@@ -542,6 +542,26 @@
     var j = A.janela('<div class="aviso erro">' + msg + '</div><div class="acoes"><button class="prim grande" id="bq-ok">Entendi</button></div>', { titulo: "🔒 Siga a ordem do dia" });
     $("#bq-ok", j.el).onclick = function () { j.fechar(); };
   }
+  // 🔒 Dentro de uma loja (chegada sem saída) o app não abre navegação (Maps, Waze, Apple Mapas, rota completa) para OUTRO lugar
+  // até registrar relatório e saída. Vale para links e para "Vou para cá". O link do endereço da própria loja continua livre.
+  function lojaAberta() { return D && D.servicos ? D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0] || null : null; }
+  function semAcentoMin(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+  function bloqueioNavegacao(href) {
+    var dentro = lojaAberta(); if (!dentro) return "";
+    if (href && dentro.endereco) {
+      var h; try { h = semAcentoMin(decodeURIComponent(href)); } catch (e) { h = semAcentoMin(href); }
+      var e0 = semAcentoMin(dentro.endereco); if (e0 && h.indexOf(e0) >= 0) return "";
+    }
+    return "🏁 Você está em <b>" + esc(dentro.cliente) + "</b>. Antes de seguir para outra loja ou lugar, envie o <b>relatório</b> (concluído, só orçamento ou que precisa voltar) e registre a <b>Saída</b>.";
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a) return;
+    var href = a.getAttribute("href") || "";
+    if (!/^(https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps|waze\.com|ul\.waze\.com|maps\.apple\.com)|geo:)/i.test(href)) return;
+    var msg = bloqueioNavegacao(href);
+    if (msg) { e.preventDefault(); e.stopPropagation(); avisoBloqueio(msg); }
+  }, true);
   function fluxoPonto(tipo, servicoId) {
     var nomeTipo = { chegada: "chegada", servico: "foto do serviço", saida: "saída" }[tipo];
     if (!servicoId && D.pontos_hoje.length) {
@@ -715,7 +735,7 @@
   function lerDestino() {
     try { var d = JSON.parse(localStorage.getItem("age_destino") || "null"); return d && d.dia === A.isoLocal(new Date()) ? d : null; } catch (e) { return null; }
   }
-  function guardarDestino(d) { try { if (d) localStorage.setItem("age_destino", JSON.stringify(Object.assign({ dia: A.isoLocal(new Date()) }, d))); else localStorage.removeItem("age_destino"); } catch (e) { /* sem armazenamento */ } }
+  function guardarDestino(d) { if (d) { var bqn = bloqueioNavegacao(""); if (bqn) { avisoBloqueio(bqn); return; } } try { if (d) localStorage.setItem("age_destino", JSON.stringify(Object.assign({ dia: A.isoLocal(new Date()) }, d))); else localStorage.removeItem("age_destino"); } catch (e) { /* sem armazenamento */ } }
   function linksDe(end, nome) {
     var o = { endereco: end, nome: nome || "" }, G = window.AGE_GEO;
     return '<a class="botao prim peq" target="_blank" rel="noopener" href="' + esc(G ? G.linkNavegar(o) : A.linkEndereco(end)) + '">🧭 Ir agora (Maps)</a>' + (G ? '<a class="botao peq" target="_blank" rel="noopener" href="' + esc(G.linkWaze(o)) + '">Waze</a>' : "");
