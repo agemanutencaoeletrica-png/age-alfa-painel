@@ -309,7 +309,7 @@
         (P.S.erroReceitas ? '<div class="peq mudo" style="margin-top:6px">Erro do banco: ' + esc(P.S.erroReceitas) + "</div>" : "") + "</div>";
       return;
     }
-    c.innerHTML = '<div class="cab-secao"><h2>💼 Notas e resultado</h2><span><button class="prim" id="ft-arq-b">📷 Nota de serviço</button> <button id="ft-dep">💰 Recebi um depósito</button> <button id="ft-sn" title="Anexo e faturamento dos últimos 12 meses: o app calcula o DAS de cada nota">⚙ Simples</button> <button id="ft-mao">➕ Lançar à mão</button> <button id="ft-cnpj" title="Notas e arquivos separados pelo CNPJ de quem recebeu o serviço">📁 Por CNPJ</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>💼 Notas e resultado</h2><span><button class="prim" id="ft-arq-b" title="Vários arquivos juntos: o app separa as notas e os orçamentos e recusa o resto">📥 Notas e orçamentos</button> <button id="ft-dep">💰 Recebi um depósito</button> <button id="ft-sn" title="Anexo e faturamento dos últimos 12 meses: o app calcula o DAS de cada nota">⚙ Simples</button> <button id="ft-mao">➕ Lançar à mão</button> <button id="ft-cnpj" title="Notas e arquivos separados pelo CNPJ de quem recebeu o serviço">📁 Por CNPJ</button></span></div>' +
       '<input type="file" id="ft-arq" accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml,.zip,application/zip,.docx" multiple class="oculto">' +
       '<p class="mudo peq" style="margin-top:-4px">Lance a nota fiscal de serviço que você emitiu (foto, PDF ou XML da prefeitura). Em <b>Resultado por obra</b>: o que entrou menos material, mão de obra e despesas avulsas.</p>' +
       '<div class="filtros">' + [["notas", "🧾 Notas de serviço"], ["empresas", "🏢 Por empresa"], ["resultado", "📊 Resultado por obra"], ["caixa", "💵 Caixa"], ["boletos", "🏦 Boletos"], ["emails", "✉️ E-mails"], ["contador", "🧮 Contador"], ["fluxo", "📈 Fluxo de caixa"]].map(function (x) { var nb = x[0] === "boletos" && window.AGE_BOLETOS ? window.AGE_BOLETOS.contar() : 0; return '<button class="' + (filtro.aba === x[0] ? "prim" : "") + '" data-ftaba="' + x[0] + '">' + x[1] + (nb ? ' <span class="cont" style="background:var(--atencao)">' + nb + "</span>" : "") + "</button>"; }).join("") + "</div>" +
@@ -330,9 +330,8 @@
       if (!this.files.length) return;
       A.abrirZips(this.files).then(function (fs) {
         if (!fs.length) { A.avisar("O ZIP não tem fotos, PDF nem XML de nota.", "erro"); return; }
-        // várias notas: lê todas e mostra uma tabela para conferir e salvar juntas
-        if (fs.length > 1) lote(fs, function () { ver(c, P); });
-        else receber(fs[0], function () { ver(c, P); });
+        // notas e orçamentos juntos: separa, manda cada um ao seu destino e RECUSA o resto
+        separarNotasOrcamentos(fs, function () { ver(c, P); });
       }).catch(function (e) { A.avisar(A.msgErro(e), "erro"); });
     };
     $("#ft-mao").onclick = function () { formulario({}, function () { ver(c, P); }); };
@@ -540,6 +539,37 @@
     var c = dig(d.tomador_cnpj); if (c.length !== 14 && c.length !== 11) c = "sem-cnpj";
     return "admin/notas/" + c + "/" + (d.emitida_em || A.isoLocal(new Date())) + "-" + (dig(d.numero_nota) || "sem-numero") + "-" + A.uuid() + "." + ext;
   }
+  // 📥 Notas e orçamentos: cada arquivo é lido e vai para o seu destino (nota → Notas e resultado; orçamento da AGE → guardado por CNPJ). O que não for um dos dois é recusado.
+  function separarNotasOrcamentos(fs, depois) {
+    var itens = [], j = A.janela('<div id="sp-st" class="peq">📖 Separando os arquivos...</div><div id="sp-res"></div>', { titulo: "📥 Notas e orçamentos", larga: true, fixa: true }), el = j.el;
+    fs.reduce(function (pr, f, i) {
+      return pr.then(function () {
+        $("#sp-st", el).textContent = "📖 Lendo " + (i + 1) + " de " + fs.length + ": " + (f.name || "arquivo") + "...";
+        return window.AGE_PAG.lerArquivo(f).then(function (r) {
+          var d = lerNFSe(r.texto, r.pecas), t = r.texto || "", it = { f: f, tipo: "", motivo: "" };
+          if (ehNFSe(d, t)) it.tipo = "nota";
+          else if (window.AGE_ORCARQ && window.AGE_ORCARQ.reconhece(t)) it.tipo = "orcamento";
+          else it.motivo = motivoRecusa(d, t) || "Não é nota fiscal de serviço nem orçamento da AGE";
+          itens.push(it);
+        }, function () { itens.push({ f: f, tipo: "", motivo: "Não consegui ler o arquivo" }); });
+      });
+    }, Promise.resolve()).then(function () {
+      var notas = itens.filter(function (x) { return x.tipo === "nota"; }), orcs = itens.filter(function (x) { return x.tipo === "orcamento"; }), nao = itens.filter(function (x) { return !x.tipo; });
+      var h = '<div class="cartao">🧾 <b>' + notas.length + " nota(s) fiscal(is)</b> → Notas e resultado<br>📐 <b>" + orcs.length + " orçamento(s)</b> → guardados por CNPJ do cliente" +
+        (nao.length ? '<br>⛔ <b>' + nao.length + " recusado(s)</b> (não é nota nem orçamento):" : "") + "</div>" +
+        (nao.length ? '<div class="aviso erro">' + nao.map(function (x) { return esc(x.f.name || "arquivo") + " — " + esc(x.motivo); }).join("<br>") + "</div>" : "") +
+        '<div class="acoes">' + (notas.length || orcs.length ? '<button class="prim" id="sp-ir">Continuar ▸</button>' : "") + '<button id="sp-fechar">Fechar</button></div>';
+      $("#sp-st", el).textContent = "Pronto."; $("#sp-res", el).innerHTML = h; $("#sp-fechar", el).onclick = j.fechar;
+      if (!$("#sp-ir", el)) return;
+      $("#sp-ir", el).onclick = function () {
+        j.fechar();
+        var irOrc = function () { if (orcs.length) window.AGE_ORCARQ.lerArquivos(P, orcs.map(function (x) { return x.f; }), depois); else if (depois) depois(); };
+        if (notas.length > 1) lote(notas.map(function (x) { return x.f; }), irOrc);
+        else if (notas.length === 1) receber(notas[0].f, irOrc);
+        else irOrc();
+      };
+    });
+  }
   // 📁 Por CNPJ: todas as notas separadas pelo CNPJ do tomador, com o arquivo de cada uma (e aviso das que estão sem arquivo)
   function arquivoPorCnpj() {
     var g = {};
@@ -555,8 +585,22 @@
           return "<tr><td>" + esc("nº " + (n.numero_nota || "-")) + "</td><td>" + esc(A.dataSimples(n.emitida_em)) + "</td><td>" + dinheiro(Number(n.valor_bruto) || Number(n.valor) || 0) + "</td><td>" + (n.recebido ? "✅" : "⏳") + "</td><td>" + (n.arquivo ? '<button class="peq" data-pc-arq="' + n.id + '">🧾 Abrir</button>' : "sem arquivo") + "</td></tr>";
         }).join("") + "</tbody></table></details>";
     }).join("") || '<p class="mudo">Nenhuma nota lançada.</p>';
-    var j = A.janela('<p class="peq mudo" style="margin-top:0">O arquivo de cada nota é guardado sozinho ao lançar, na pasta do CNPJ de quem recebeu o serviço.</p>' + h, { titulo: "📁 Notas por CNPJ", larga: true });
-    $$("[data-pc-arq]", j.el || document).forEach(function (bt) { bt.onclick = function () { abrirArquivo(P.porId(P.S.receitas, bt.dataset.pcArq).arquivo); }; });
+    var O = window.AGE_ORCARQ;
+    (O ? O.carregar(P) : Promise.resolve()).then(function () {
+      var cf = O ? O.conferir() : null, ho = "";
+      if (cf) {
+        var orcs = O.itens().slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
+        ho = '<h4 style="margin:10px 0 4px">📐 Orçamentos guardados</h4>' + (orcs.length ? '<table class="tabela"><tbody>' + orcs.map(function (o) {
+          var par = cf.casados.filter(function (x) { return x.o.id === o.id; })[0];
+          return "<tr><td>" + esc(o.cliente) + '<br><span class="peq mudo">' + esc(fmtCnpj(o.cnpj) || "sem CNPJ") + "</span></td><td>" + esc(A.dataSimples(o.data)) + "</td><td>" + dinheiro(o.valor) + "</td><td>" + esc(o.descricao || "") + "</td><td>" +
+            (par ? "✅ nota nº " + esc(par.n.numero_nota || "-") : '<b style="color:#b91c1c">sem nota</b>') + "</td><td>" + (o.arquivo ? '<button class="peq" data-pc-orc="' + o.id + '">📐 Abrir</button>' : "sem arquivo") + "</td></tr>";
+        }).join("") + "</tbody></table>" : '<p class="mudo peq">Nenhum orçamento guardado.</p>') +
+          (cf.notasSemOrc.length ? '<p class="peq"><b>Notas sem orçamento:</b> ' + cf.notasSemOrc.map(function (n) { return "nº " + esc(n.numero_nota || "-") + " (" + dinheiro(Number(n.valor_bruto) || Number(n.valor) || 0) + ")"; }).join(" · ") + "</p>" : "");
+      }
+      var j = A.janela('<p class="peq mudo" style="margin-top:0">O arquivo de cada nota e de cada orçamento é guardado sozinho ao lançar, na pasta do CNPJ do cliente.</p>' + h + ho, { titulo: "📁 Notas e orçamentos por CNPJ", larga: true });
+      $$("[data-pc-arq]", j.el).forEach(function (bt) { bt.onclick = function () { abrirArquivo(P.porId(P.S.receitas, bt.dataset.pcArq).arquivo); }; });
+      $$("[data-pc-orc]", j.el).forEach(function (bt) { bt.onclick = function () { var o = O.itens().filter(function (x) { return x.id === bt.dataset.pcOrc; })[0]; if (o) abrirArquivo(o.arquivo); }; });
+    });
   }
   function abrirArquivo(cam) {
     var w = window.open("", "_blank");
@@ -1057,7 +1101,7 @@
     window.AGE_BOLETOS.importar(P, fs, function () { filtro.aba = "boletos"; depois(); });
   }
   function lote(fs, depois) {
-    var itens = [], aliq = aliqGuardada();
+    var itens = [], aliq = aliqGuardada(), recMarcado = false, recEm = "";
     var j = A.janela('<div id="lt-st" class="peq">📖 Lendo as notas...</div><div id="lt-res"></div>', { titulo: "🧾 Lançar várias notas", larga: true, fixa: true });
     var el = j.el;
     fs.reduce(function (pr, f, i) {
@@ -1113,6 +1157,8 @@
         itens.map(linha).join("") + "</tbody></table></div>" +
         '<div class="duas"><div><label for="lt-aliq">Imposto da empresa (DAS / Simples, % do bruto) — para todas</label><input id="lt-aliq" inputmode="decimal" placeholder="Ex.: 6" value="' + esc(aliq) + '"></div>' +
         '<div><label for="lt-obra">Obra / cliente (vazio = o app sugere pela empresa)</label><input id="lt-obra" list="lt-dl" maxlength="200">' + datalist("lt-dl") + "</div></div>" +
+        '<label class="linha" style="margin:6px 0"><input type="checkbox" id="lt-rec"' + (recMarcado ? " checked" : "") + '> ✅ <b>Estas notas já foram recebidas</b> (não entram em "A receber")</label>' +
+        '<div id="lt-rec-d"' + (recMarcado ? "" : ' class="oculto"') + '><label for="lt-rec-em">Recebidas em (se não souber, deixe vazio: usa a data da emissão de cada nota)</label><input type="date" id="lt-rec-em" value="' + esc(recEm) + '"></div>' +
         '<div class="acoes"><button class="prim" id="lt-salvar"' + (prontas.length ? "" : " disabled") + ">💾 Lançar " + prontas.length + " nota(s) · líquido " + dinheiro(tot) + '</button><button id="lt-fechar">Fechar</button></div>';
       $$("[data-lt]", el).forEach(function (cb) { cb.onchange = function () { itens[Number(cb.dataset.lt)].usar = cb.checked; desenhar(); }; });
       $$("[data-lt-ed]", el).forEach(function (b) {
@@ -1121,6 +1167,8 @@
           formulario({ lida: it.d, arquivo: it.f, bruto: it.texto }, function () { if (notaRepetida(it.d.numero, it.d.chave, null)) it.salva = true; desenhar(); });
         };
       });
+      $("#lt-rec", el).onchange = function () { recMarcado = this.checked; $("#lt-rec-d", el).classList.toggle("oculto", !recMarcado); };
+      $("#lt-rec-em", el).onchange = function () { recEm = this.value; };
       $("#lt-aliq", el).oninput = function () { aliq = this.value.trim(); try { localStorage.setItem(CHAVE_ALIQ, aliq); } catch (e) { /* sem armazenamento */ } };
       $("#lt-fechar", el).onclick = function () { j.fechar(); if (depois) depois(); };
       $("#lt-salvar", el).onclick = function () {
@@ -1137,7 +1185,7 @@
             var rs = resolver(obraTxt || sugerirObra(d.tomador) || d.tomador || "Sem empresa");
             var dados = { obra_id: rs.obra_id, destino: rs.destino, cliente: d.tomador || null, numero_nota: d.numero || null, emitida_em: d.data || A.isoLocal(new Date()),
               valor: liq, valor_bruto: bruto, retencoes: ret, imposto_empresa: al > 0 ? Math.round(bruto * al) / 100 : null, tomador_cnpj: d.cnpj || null,
-              descricao: d.descricao || null, recebido: false, recebido_em: null, chave_nfse: d.chave || null };
+              descricao: d.descricao || null, recebido: !!recMarcado, recebido_em: recMarcado ? (recEm || d.data || A.isoLocal(new Date())) : null, chave_nfse: d.chave || null };
             var f = it.f, ehPdf = /pdf/.test(f.type) || /\.pdf$/i.test(f.name || "");
             var pArq = (/^image\//.test(f.type) ? A.prepararFoto(f, [], 1800).then(function (bl) { return { bl: bl, ext: "jpg", tipo: "image/jpeg" }; }) : Promise.resolve({ bl: f, ext: ehPdf ? "pdf" : "xml", tipo: ehPdf ? "application/pdf" : "text/xml" }))
               .then(function (a) { var cam = caminhoNota(dados, a.ext); return P.q(P.sb.storage.from("fotos").upload(cam, a.bl, { contentType: a.tipo })).then(function () { return cam; }); })
