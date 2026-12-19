@@ -579,7 +579,7 @@
     var bq0 = bloqueioPasso(tipo, svIni); if (bq0) { avisoBloqueio(bq0); return; }
     // 🚗 motorista: a chegada e a saída da loja são registradas pelo KM com a foto do painel (+ GPS); o app grava também o ponto, com a mesma foto
     if ((tipo === "chegada" || tipo === "saida") && (D.veiculos || []).length) { fluxoKm({ tipo: tipo === "chegada" ? "chegada" : "loja", servicoId: servicoId || null, ponto: tipo }); return; }
-    var aberto = Date.now(), melhor = null, vigia = null, foto = null;
+    var aberto = Date.now(), melhor = null, vigia = null, fotos = [], multi = tipo === "servico";
 
     var j = A.janela(
       (tipo === "saida" && !D.pontos_hoje.some(function (p) { return p.tipo === "chegada"; }) ?
@@ -590,8 +590,10 @@
       '<button class="texto peq" id="fp-gps-de-novo">↻ Tentar localização de novo</button>' +
       '<label for="fp-obs">Observação (opcional)</label><textarea id="fp-obs" rows="2" maxlength="1000" placeholder="Ex.: cliente pediu para voltar amanhã"></textarea>' +
       '<input type="file" accept="image/*" capture="environment" id="fp-arq" class="oculto">' +
+      (multi ? '<input type="file" accept="image/*" multiple id="fp-gal" class="oculto">' : "") +
       '<div id="fp-prev" class="previa"></div><div id="fp-erro"></div>' +
-      '<div class="acoes"><button class="prim grande" id="fp-foto">📷 Tirar foto</button>' +
+      '<div class="acoes"><button class="prim grande" id="fp-foto">📷 Tirar foto agora</button>' +
+      (multi ? '<button class="grande" id="fp-galbt" type="button">🖼️ Escolher da galeria (fotos de até 15 min)</button>' : "") +
       '<button class="bom grande oculto" id="fp-enviar">✔ Enviar ' + esc(nomeTipo) + "</button></div>",
       { titulo: "Registrar " + nomeTipo, fixa: true, aoFechar: pararGps });
     var el = j.el;
@@ -636,68 +638,107 @@
     };
 
     var arq = $("#fp-arq", el);
-    $("#fp-foto", el).onclick = function () { arq.value = ""; arq.click(); };
-    arq.onchange = function () {
-      var f = arq.files && arq.files[0];
+    function desenharFotos() {
+      var h = fotos.map(function (x, i) { return '<div style="position:relative;margin-bottom:8px"><img alt="Foto ' + (i + 1) + '" src="' + x.url + '">' + (multi ? '<button class="texto peq" data-fp-del="' + i + '" style="position:absolute;top:6px;right:6px;background:#fff;border-radius:8px">✖ Tirar esta</button>' : "") + "</div>"; }).join("");
+      $("#fp-prev", el).innerHTML = (multi && fotos.length ? '<div class="aviso ok">📷 ' + fotos.length + " foto" + (fotos.length > 1 ? "s" : "") + " pronta" + (fotos.length > 1 ? "s" : "") + ". Toque em “Tirar mais uma foto” para incluir outras (até 10).</div>" : "") + h;
+      Array.prototype.forEach.call(el.querySelectorAll("[data-fp-del]"), function (bt) {
+        bt.onclick = function () {
+          var x = fotos.splice(+bt.getAttribute("data-fp-del"), 1)[0]; if (x) URL.revokeObjectURL(x.url);
+          desenharFotos();
+          if (!fotos.length) { $("#fp-enviar", el).classList.add("oculto"); $("#fp-foto", el).innerHTML = "📷 Tirar foto agora"; }
+        };
+      });
+    }
+    $("#fp-foto", el).onclick = function () {
+      if (multi && fotos.length >= 10) { A.avisar("Máximo de 10 fotos por envio. Envie estas e registre outras depois.", "erro"); return; }
+      arq.value = ""; arq.click();
+    };
+    function adicionar(lista) {
       $("#fp-erro", el).innerHTML = "";
-      if (!f) return;
-      if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) {
-        $("#fp-erro", el).innerHTML = '<div class="aviso erro">Esta foto é antiga. Tire a foto agora, na hora do registro.</div>';
-        return;
-      }
-      var quando = new Date(), pos = melhor, s = servicoPorId($("#fp-serv", el).value);
-      var linhas = [
-        "AGE ELÉTRICA E PINTURA · " + A.TIPO_PONTO[tipo].toUpperCase(),
-        D.funcionario.nome + " · " + quando.toLocaleString("pt-BR"),
-        pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS",
-        s ? (s.protocolo ? "OS " + s.protocolo + " · " : "") + s.cliente : ""
-      ];
-      var bFoto = $("#fp-foto", el);
+      var arqs = Array.prototype.slice.call(lista || []);
+      if (!arqs.length) return;
+      var bFoto = $("#fp-foto", el), velhas = 0, vagas = 10 - fotos.length;
+      arqs = arqs.filter(function (f) { if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) { velhas++; return false; } return true; });
+      if (multi && arqs.length > vagas) { arqs = arqs.slice(0, Math.max(vagas, 0)); A.avisar("Máximo de 10 fotos por envio.", "erro"); }
+      if (velhas) $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + velhas + (velhas > 1 ? " fotos são antigas e não entraram" : " foto é antiga e não entrou") + ". Só vale foto tirada nos últimos 15 minutos (use “Tirar foto agora”).</div>";
+      if (!arqs.length) return;
+      if (!multi) arqs = arqs.slice(0, 1);
       A.ocupado(bFoto, true, "Preparando foto...");
-      A.prepararFoto(f, linhas).then(function (blob) {
-        if (foto && foto.url) URL.revokeObjectURL(foto.url);
-        foto = { blob: blob, url: URL.createObjectURL(blob), pos: pos, quando: quando, caminho: null, enviada: false };
-        $("#fp-prev", el).innerHTML = '<img alt="Foto do registro" src="' + foto.url + '">';
+      var seq = Promise.resolve();
+      arqs.forEach(function (f) {
+        seq = seq.then(function () {
+          var quando = new Date(), pos = melhor, s = servicoPorId($("#fp-serv", el).value);
+          var linhas = [
+            "AGE ELÉTRICA E PINTURA · " + A.TIPO_PONTO[tipo].toUpperCase(),
+            D.funcionario.nome + " · " + quando.toLocaleString("pt-BR"),
+            pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS",
+            s ? (s.protocolo ? "OS " + s.protocolo + " · " : "") + s.cliente : ""
+          ];
+          return A.prepararFoto(f, linhas).then(function (blob) {
+            var nova = { blob: blob, url: URL.createObjectURL(blob), pos: pos, quando: quando, caminho: null, enviada: false, registrada: false };
+            if (multi) fotos.push(nova);
+            else { fotos.forEach(function (x) { URL.revokeObjectURL(x.url); }); fotos = [nova]; }
+          });
+        });
+      });
+      seq.then(function () {
+        desenharFotos();
         A.ocupado(bFoto, false);
-        bFoto.innerHTML = "📷 Tirar outra";
+        bFoto.innerHTML = multi ? "📷 Tirar mais uma foto agora" : "📷 Tirar outra";
         bFoto.className = "grande";
         $("#fp-enviar", el).classList.remove("oculto");
       }).catch(function (e) {
         A.ocupado(bFoto, false);
         $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>";
       });
-    };
+    }
+    arq.onchange = function () { adicionar(arq.files); };
+    var gal = $("#fp-gal", el);
+    if (gal) {
+      $("#fp-galbt", el).onclick = function () {
+        if (fotos.length >= 10) { A.avisar("Máximo de 10 fotos por envio. Envie estas e registre outras depois.", "erro"); return; }
+        gal.value = ""; gal.click();
+      };
+      gal.onchange = function () { adicionar(gal.files); };
+    }
 
     $("#fp-enviar", el).onclick = function () {
-      if (!foto) return;
+      if (!fotos.length) return;
       var svc = servicoPorId($("#fp-serv", el).value), jaDentro = tipo === "chegada" && svc ? chegadaNaLoja(svc) : null;
       var bq1 = bloqueioPasso(tipo, svc); if (bq1) { $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + bq1 + "</div>"; return; }
       if (jaDentro) { $("#fp-erro", el).innerHTML = '<div class="aviso erro">Você já registrou a chegada nesta loja às ' + A.hora(jaDentro.criado_em) + ". Não precisa de outra foto de chegada: registre a <b>Saída</b> quando terminar aqui.</div>"; return; }
-      if (!foto.pos && !A.confirmar("Sem localização GPS. Enviar mesmo assim? O responsável verá o aviso “sem GPS”.")) return;
+      if (fotos.some(function (x) { return !x.pos; }) && !A.confirmar("Sem localização GPS. Enviar mesmo assim? O responsável verá o aviso “sem GPS”.")) return;
       var b = this;
       A.ocupado(b, true, "Enviando...");
-      if (!foto.caminho) foto.caminho = TOKEN + "/" + A.isoLocal(foto.quando) + "/" + A.uuid() + ".jpg";
-      enviarFoto(foto).then(function () {
-        return sb.rpc("registrar_ponto", {
-          p_token: TOKEN, p_tipo: tipo, p_foto: foto.caminho,
-          p_servico_id: $("#fp-serv", el).value || null,
-          p_lat: foto.pos ? foto.pos.coords.latitude : null,
-          p_lng: foto.pos ? foto.pos.coords.longitude : null,
-          p_precisao: foto.pos ? foto.pos.coords.accuracy : null,
-          p_capturado_em: foto.quando.toISOString(),
-          p_observacao: $("#fp-obs", el).value || null
+      var seq = Promise.resolve(), ultimo = { data: { criado_em: new Date().toISOString() } };
+      fotos.forEach(function (foto, i) {
+        seq = seq.then(function () {
+          if (foto.registrada) return;
+          if (!foto.caminho) foto.caminho = TOKEN + "/" + A.isoLocal(foto.quando) + "/" + A.uuid() + ".jpg";
+          return enviarFoto(foto).then(function () {
+            return sb.rpc("registrar_ponto", {
+              p_token: TOKEN, p_tipo: tipo, p_foto: foto.caminho,
+              p_servico_id: $("#fp-serv", el).value || null,
+              p_lat: foto.pos ? foto.pos.coords.latitude : null,
+              p_lng: foto.pos ? foto.pos.coords.longitude : null,
+              p_precisao: foto.pos ? foto.pos.coords.accuracy : null,
+              p_capturado_em: foto.quando.toISOString(),
+              p_observacao: i === 0 ? ($("#fp-obs", el).value || null) : null
+            });
+          }).then(function (r) { if (r.error) throw r.error; foto.registrada = true; ultimo = r; return r; });
         });
-      }).then(function (r) {
-        if (r.error) throw r.error;
+      });
+      seq.then(function () { return ultimo; })
+      .then(function (r) {
         j.fechar();
         var sv = servicoPorId($("#fp-serv", el).value), n = tipo === "chegada" && sv ? mesmaLoja(sv).length : 0;
-        A.avisar(A.TIPO_PONTO[tipo] + " registrada às " + A.hora(r.data.criado_em) + (n > 1 ? " · vale para os " + n + " chamados desta loja" : ""), "ok");
+        A.avisar(A.TIPO_PONTO[tipo] + (fotos.length > 1 ? " · " + fotos.length + " fotos" : "") + " registrada às " + A.hora(r.data.criado_em) + (n > 1 ? " · vale para os " + n + " chamados desta loja" : ""), "ok");
         carregar().then(function () {
           if (tipo === "saida") depoisDaSaida(sv);
         });
       }).catch(function (e) {
         A.ocupado(b, false);
-        b.innerHTML = "↻ Tentar enviar de novo";
+        b.innerHTML = "↻ Tentar enviar de novo" + (fotos.some(function (x) { return x.registrada; }) ? " (as já enviadas não repetem)" : "");
         $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>";
       });
     };
