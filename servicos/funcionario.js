@@ -568,8 +568,10 @@
       '<button class="texto peq" id="fp-gps-de-novo">↻ Tentar localização de novo</button>' +
       '<label for="fp-obs">Observação (opcional)</label><textarea id="fp-obs" rows="2" maxlength="1000" placeholder="Ex.: cliente pediu para voltar amanhã"></textarea>' +
       '<input type="file" accept="image/*" capture="environment" id="fp-arq" class="oculto">' +
+      (multi ? '<input type="file" accept="image/*" multiple id="fp-gal" class="oculto">' : "") +
       '<div id="fp-prev" class="previa"></div><div id="fp-erro"></div>' +
-      '<div class="acoes"><button class="prim grande" id="fp-foto">📷 Tirar foto</button>' +
+      '<div class="acoes"><button class="prim grande" id="fp-foto">📷 Tirar foto agora</button>' +
+      (multi ? '<button class="grande" id="fp-galbt" type="button">🖼️ Escolher da galeria (fotos de até 15 min)</button>' : "") +
       '<button class="bom grande oculto" id="fp-enviar">✔ Enviar ' + esc(nomeTipo) + "</button></div>",
       { titulo: "Registrar " + nomeTipo, fixa: true, aoFechar: pararGps });
     var el = j.el;
@@ -621,7 +623,7 @@
         bt.onclick = function () {
           var x = fotos.splice(+bt.getAttribute("data-fp-del"), 1)[0]; if (x) URL.revokeObjectURL(x.url);
           desenharFotos();
-          if (!fotos.length) { $("#fp-enviar", el).classList.add("oculto"); $("#fp-foto", el).innerHTML = "📷 Tirar foto"; }
+          if (!fotos.length) { $("#fp-enviar", el).classList.add("oculto"); $("#fp-foto", el).innerHTML = "📷 Tirar foto agora"; }
         };
       });
     }
@@ -629,37 +631,54 @@
       if (multi && fotos.length >= 10) { A.avisar("Máximo de 10 fotos por envio. Envie estas e registre outras depois.", "erro"); return; }
       arq.value = ""; arq.click();
     };
-    arq.onchange = function () {
-      var f = arq.files && arq.files[0];
+    function adicionar(lista) {
       $("#fp-erro", el).innerHTML = "";
-      if (!f) return;
-      if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) {
-        $("#fp-erro", el).innerHTML = '<div class="aviso erro">Esta foto é antiga. Tire a foto agora, na hora do registro.</div>';
-        return;
-      }
-      var quando = new Date(), pos = melhor, s = servicoPorId($("#fp-serv", el).value);
-      var linhas = [
-        "AGE ELÉTRICA E PINTURA · " + A.TIPO_PONTO[tipo].toUpperCase(),
-        D.funcionario.nome + " · " + quando.toLocaleString("pt-BR"),
-        pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS",
-        s ? (s.protocolo ? "OS " + s.protocolo + " · " : "") + s.cliente : ""
-      ];
-      var bFoto = $("#fp-foto", el);
+      var arqs = Array.prototype.slice.call(lista || []);
+      if (!arqs.length) return;
+      var bFoto = $("#fp-foto", el), velhas = 0, vagas = 10 - fotos.length;
+      arqs = arqs.filter(function (f) { if (f.lastModified > 0 && Date.now() - f.lastModified > 15 * 60 * 1000) { velhas++; return false; } return true; });
+      if (multi && arqs.length > vagas) { arqs = arqs.slice(0, Math.max(vagas, 0)); A.avisar("Máximo de 10 fotos por envio.", "erro"); }
+      if (velhas) $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + velhas + (velhas > 1 ? " fotos são antigas e não entraram" : " foto é antiga e não entrou") + ". Só vale foto tirada nos últimos 15 minutos (use “Tirar foto agora”).</div>";
+      if (!arqs.length) return;
+      if (!multi) arqs = arqs.slice(0, 1);
       A.ocupado(bFoto, true, "Preparando foto...");
-      A.prepararFoto(f, linhas).then(function (blob) {
-        var nova = { blob: blob, url: URL.createObjectURL(blob), pos: pos, quando: quando, caminho: null, enviada: false, registrada: false };
-        if (multi) fotos.push(nova);
-        else { fotos.forEach(function (x) { URL.revokeObjectURL(x.url); }); fotos = [nova]; }
+      var seq = Promise.resolve();
+      arqs.forEach(function (f) {
+        seq = seq.then(function () {
+          var quando = new Date(), pos = melhor, s = servicoPorId($("#fp-serv", el).value);
+          var linhas = [
+            "AGE ELÉTRICA E PINTURA · " + A.TIPO_PONTO[tipo].toUpperCase(),
+            D.funcionario.nome + " · " + quando.toLocaleString("pt-BR"),
+            pos ? "GPS " + pos.coords.latitude.toFixed(6) + ", " + pos.coords.longitude.toFixed(6) + " (±" + Math.round(pos.coords.accuracy) + " m)" : "SEM GPS",
+            s ? (s.protocolo ? "OS " + s.protocolo + " · " : "") + s.cliente : ""
+          ];
+          return A.prepararFoto(f, linhas).then(function (blob) {
+            var nova = { blob: blob, url: URL.createObjectURL(blob), pos: pos, quando: quando, caminho: null, enviada: false, registrada: false };
+            if (multi) fotos.push(nova);
+            else { fotos.forEach(function (x) { URL.revokeObjectURL(x.url); }); fotos = [nova]; }
+          });
+        });
+      });
+      seq.then(function () {
         desenharFotos();
         A.ocupado(bFoto, false);
-        bFoto.innerHTML = multi ? "➕ Tirar mais uma foto" : "📷 Tirar outra";
+        bFoto.innerHTML = multi ? "📷 Tirar mais uma foto agora" : "📷 Tirar outra";
         bFoto.className = "grande";
         $("#fp-enviar", el).classList.remove("oculto");
       }).catch(function (e) {
         A.ocupado(bFoto, false);
         $("#fp-erro", el).innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>";
       });
-    };
+    }
+    arq.onchange = function () { adicionar(arq.files); };
+    var gal = $("#fp-gal", el);
+    if (gal) {
+      $("#fp-galbt", el).onclick = function () {
+        if (fotos.length >= 10) { A.avisar("Máximo de 10 fotos por envio. Envie estas e registre outras depois.", "erro"); return; }
+        gal.value = ""; gal.click();
+      };
+      gal.onchange = function () { adicionar(gal.files); };
+    }
 
     $("#fp-enviar", el).onclick = function () {
       if (!fotos.length) return;
