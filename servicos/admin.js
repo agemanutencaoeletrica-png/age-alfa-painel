@@ -2593,6 +2593,42 @@
     }).catch(function (e) { $("#hv-corpo", j.el).innerHTML = '<div class="aviso erro">' + esc(e && e.message || e) + "</div>"; });
   }
 
+  // 📞 telefone da loja: aparece no painel (ligar) e no app do funcionário (o app lê obras.telefone). Vale para todos os serviços/obras da mesma loja.
+  function fmtTel(t) {
+    var d = String(t || "").replace(/\D/g, "");
+    if (d.length === 11) return "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
+    if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
+    return String(t || "").trim();
+  }
+  function htmlTelLoja(o) {
+    var d = String(o.telefone || "").replace(/\D/g, "");
+    return d ? '📞 <a href="tel:' + esc(d) + '">' + esc(o.telefone) + '</a> <a class="botao peq prim" href="tel:' + esc(d) + '">Ligar</a> <button class="peq" type="button" data-es-tel="1">✏️ Alterar</button>'
+      : '📞 <span class="mudo">sem telefone</span> <button class="peq prim" type="button" data-es-tel="1">➕ Incluir telefone da loja</button>';
+  }
+  function gravarTelLoja(o, tel) {
+    var alvo = S.obras.filter(function (x) { return x.id === o.id || mesmaLoja(x, o); });
+    var seq = Promise.resolve();
+    alvo.forEach(function (x) { seq = seq.then(function () { return q(sb.from("obras").update({ telefone: tel }).eq("id", x.id)); }).then(function () { x.telefone = tel; }); });
+    if (o.loja_id) seq = seq.then(function () { return q(sb.from("lojas").update({ telefone: tel }).eq("id", o.loja_id)); }).then(function () { var l = porId(S.lojas, o.loja_id); if (l) l.telefone = tel; });
+    return seq.then(function () { return alvo.length; });
+  }
+  function editarTelLoja(o, depois) {
+    var j = A.janela('<p class="mudo peq">Telefone de <b>' + esc(o.cliente) + '</b>. Vale para todos os serviços desta loja' + (o.loja_id ? " e para o cadastro da loja" : "") + ' e aparece no app do funcionário, para ligar com um toque.</p>' +
+      '<label for="tl-tel">Telefone (com DDD)</label><input id="tl-tel" type="tel" inputmode="tel" maxlength="40" placeholder="(31) 3333-4444" value="' + esc(o.telefone || "") + '">' +
+      '<div class="acoes"><button class="prim grande" id="tl-ok">Salvar</button>' + (o.telefone ? '<button class="perigo" id="tl-limpar">Tirar o telefone</button>' : "") + "</div>", { titulo: "📞 Telefone da loja" });
+    var el = j.el;
+    function salvar(tel, b) {
+      A.ocupado(b, true, "Salvando...");
+      gravarTelLoja(o, tel).then(function (n) { j.fechar(); A.avisar(tel ? "Telefone salvo" + (n > 1 ? " em " + n + " serviços desta loja" : "") : "Telefone retirado", "ok"); if (depois) depois(); })
+        .catch(function (e) { A.ocupado(b, false); falhou(e); });
+    }
+    $("#tl-ok", el).onclick = function () {
+      var v = val(el, "#tl-tel"), d = v.replace(/\D/g, "");
+      if (d.length < 8 || d.length > 13) { A.avisar("Informe o telefone com DDD (10 ou 11 números).", "erro"); return; }
+      salvar(fmtTel(v), this);
+    };
+    if (o.telefone) $("#tl-limpar", el).onclick = function () { if (A.confirmar("Tirar o telefone desta loja?")) salvar(null, this); };
+  }
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
@@ -2611,6 +2647,7 @@
       (s.status === "aguardando" ? '<div class="aviso" style="margin:6px 0">🧾 Visita de orçamento feita: o serviço <b>ainda não foi executado</b>. ' + (o.chamado ? "Lance o orçamento do chamado " + esc(o.chamado) + " no portal. " : "") +
         'Quando o cliente aprovar: <button class="peq bom" id="es-aprovar">✅ Aprovado → executar</button></div>' : "") +
       (o.endereco ? '<div class="peq"><a href="' + A.linkEndereco(o.endereco) + '" target="_blank" rel="noopener">📍 ' + esc(o.endereco) + "</a></div>" : "") +
+      '<div class="peq" id="es-tel-linha">' + htmlTelLoja(o) + "</div>" +
       '<div class="duas"><div><label for="es-func">Funcionário</label><select id="es-func">' + opcoesFunc(s.categoria, s.funcionario_id) + "</select></div>" +
       '<div><label for="es-data">Data prevista</label><input type="date" id="es-data" value="' + esc(s.data_prevista || "") + '"></div></div>' +
       '<div class="duas"><div><label for="es-st">Situação</label><select id="es-st">' + Object.keys(A.STATUS).map(function (k) {
@@ -2733,6 +2770,10 @@
       };
     };
     $("#es-hist", el).onclick = function () { historicoVisitas(o); };
+    $("#es-tel-linha", el).onclick = function (e) {
+      if (!e.target.closest || !e.target.closest("[data-es-tel]")) return;
+      editarTelLoja(o, function () { $("#es-tel-linha", el).innerHTML = htmlTelLoja(o); });
+    };
     $("#es-osval", el).onclick = function () {
       var v = osValor(s) || {}, jo = A.janela('<p class="mudo peq" style="margin-top:0">Anote a <b>OS da AGE</b> e o <b>valor</b> como está no portal do cliente. Só grava uma linha na descrição; o serviço continua como está.</p>' +
         '<div class="duas"><div><label for="ov-os">Nº da OS *</label><input id="ov-os" inputmode="numeric" value="' + esc(v.os || "") + '"></div><div><label for="ov-val">Valor (R$) *</label><input id="ov-val" inputmode="decimal" placeholder="600,00" value="' + esc(v.valor || "") + '"></div></div>' +
@@ -5344,7 +5385,7 @@
     var F = filtroLojas, ativas = S.lojas.filter(function (l) { return l.ativo; });
     var sem = ativas.filter(function (l) { return !G.temLocal(l); }).length;
     var aprox = ativas.filter(function (l) { return G.temLocal(l) && NIVEL[l.geo_precisao] <= 2; }).length;
-    c.innerHTML = '<div class="cab-secao"><h2>Lojas</h2><button id="bl-imp">⬆ Atualizar lojas (Word ou planilha)</button><button id="bl-geo">📍 Localizar no mapa</button>' +
+    c.innerHTML = '<div class="cab-secao"><h2>Lojas</h2><button id="bl-imp">⬆ Atualizar lojas (Word ou planilha)</button><button id="bl-tel">📞 Telefones (PDF, foto ou texto)</button><button id="bl-geo">📍 Localizar no mapa</button>' +
       '<button class="prim" id="bl-nova">+ Nova loja</button></div>' +
       '<p class="peq mudo" style="margin-top:-6px">' + ativas.length + " lojas · " + (sem ? '<b style="color:var(--critico)">' + sem + " sem local</b> · " : "") +
       (aprox ? aprox + " com local aproximado · " : "") + (ativas.length - sem - aprox) + " com local bom</p>" +
@@ -5356,6 +5397,7 @@
     ligarFiltrosLojas(c, "fl", F, function () { limiteLojas = 150; listar(); });
     $("#bl-nova").onclick = function () { editarLoja(null); };
     $("#bl-geo").onclick = function () { localizarLojas(); };
+    $("#bl-tel").onclick = function () { if (window.AGE_TELLOJAS) window.AGE_TELLOJAS.abrir(P); else A.avisar("Atualize a página (Ctrl+F5).", "erro"); };
     $("#bl-imp").onclick = function () { $("#bl-arq").value = ""; $("#bl-arq").click(); };
     $("#bl-arq").onchange = function () { var f = this.files && this.files[0]; if (f) importarLojas(f); };
     function listar() {
@@ -5450,7 +5492,9 @@
       d.lat = G.temLocal(geo) ? geo.lat : null; d.lng = G.temLocal(geo) ? geo.lng : null; d.geo_precisao = G.temLocal(geo) ? geo.geo_precisao : null;
       var b = this; A.ocupado(b, true, "Salvando...");
       q(id ? sb.from("lojas").update(d).eq("id", id).select().single() : sb.from("lojas").insert(d).select().single()).then(function (n) {
-        trocar(S.lojas, n); ordenarLojas(); j.fechar(); A.avisar("Loja salva", "ok"); rota();
+        var tel0 = l.telefone || null, tel1 = n.telefone || null, prop = Promise.resolve();
+        if (id && tel1 && tel1 !== tel0) S.obras.filter(function (x) { return x.loja_id === id && x.telefone !== tel1; }).forEach(function (x) { prop = prop.then(function () { return q(sb.from("obras").update({ telefone: tel1 }).eq("id", x.id)); }).then(function () { x.telefone = tel1; }); });
+        return prop.then(function () { trocar(S.lojas, n); ordenarLojas(); j.fechar(); A.avisar("Loja salva", "ok"); rota(); });
       }).catch(function (e) { A.ocupado(b, false); falhou(e); });
     };
     if (id) $("#lj-apagar", el).onclick = function () {
