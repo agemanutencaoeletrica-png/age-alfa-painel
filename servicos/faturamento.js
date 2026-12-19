@@ -1101,7 +1101,7 @@
     window.AGE_BOLETOS.importar(P, fs, function () { filtro.aba = "boletos"; depois(); });
   }
   function lote(fs, depois) {
-    var itens = [], aliq = aliqGuardada();
+    var itens = [], aliq = aliqGuardada(), recMarcado = false, recEm = "";
     var j = A.janela('<div id="lt-st" class="peq">📖 Lendo as notas...</div><div id="lt-res"></div>', { titulo: "🧾 Lançar várias notas", larga: true, fixa: true });
     var el = j.el;
     fs.reduce(function (pr, f, i) {
@@ -1157,6 +1157,8 @@
         itens.map(linha).join("") + "</tbody></table></div>" +
         '<div class="duas"><div><label for="lt-aliq">Imposto da empresa (DAS / Simples, % do bruto) — para todas</label><input id="lt-aliq" inputmode="decimal" placeholder="Ex.: 6" value="' + esc(aliq) + '"></div>' +
         '<div><label for="lt-obra">Obra / cliente (vazio = o app sugere pela empresa)</label><input id="lt-obra" list="lt-dl" maxlength="200">' + datalist("lt-dl") + "</div></div>" +
+        '<label class="linha" style="margin:6px 0"><input type="checkbox" id="lt-rec"' + (recMarcado ? " checked" : "") + '> ✅ <b>Estas notas já foram recebidas</b> (não entram em "A receber")</label>' +
+        '<div id="lt-rec-d"' + (recMarcado ? "" : ' class="oculto"') + '><label for="lt-rec-em">Recebidas em (se não souber, deixe vazio: usa a data da emissão de cada nota)</label><input type="date" id="lt-rec-em" value="' + esc(recEm) + '"></div>' +
         '<div class="acoes"><button class="prim" id="lt-salvar"' + (prontas.length ? "" : " disabled") + ">💾 Lançar " + prontas.length + " nota(s) · líquido " + dinheiro(tot) + '</button><button id="lt-fechar">Fechar</button></div>';
       $$("[data-lt]", el).forEach(function (cb) { cb.onchange = function () { itens[Number(cb.dataset.lt)].usar = cb.checked; desenhar(); }; });
       $$("[data-lt-ed]", el).forEach(function (b) {
@@ -1165,6 +1167,8 @@
           formulario({ lida: it.d, arquivo: it.f, bruto: it.texto }, function () { if (notaRepetida(it.d.numero, it.d.chave, null)) it.salva = true; desenhar(); });
         };
       });
+      $("#lt-rec", el).onchange = function () { recMarcado = this.checked; $("#lt-rec-d", el).classList.toggle("oculto", !recMarcado); };
+      $("#lt-rec-em", el).onchange = function () { recEm = this.value; };
       $("#lt-aliq", el).oninput = function () { aliq = this.value.trim(); try { localStorage.setItem(CHAVE_ALIQ, aliq); } catch (e) { /* sem armazenamento */ } };
       $("#lt-fechar", el).onclick = function () { j.fechar(); if (depois) depois(); };
       $("#lt-salvar", el).onclick = function () {
@@ -1181,7 +1185,7 @@
             var rs = resolver(obraTxt || sugerirObra(d.tomador) || d.tomador || "Sem empresa");
             var dados = { obra_id: rs.obra_id, destino: rs.destino, cliente: d.tomador || null, numero_nota: d.numero || null, emitida_em: d.data || A.isoLocal(new Date()),
               valor: liq, valor_bruto: bruto, retencoes: ret, imposto_empresa: al > 0 ? Math.round(bruto * al) / 100 : null, tomador_cnpj: d.cnpj || null,
-              descricao: d.descricao || null, recebido: false, recebido_em: null, chave_nfse: d.chave || null };
+              descricao: d.descricao || null, recebido: !!recMarcado, recebido_em: recMarcado ? (recEm || d.data || A.isoLocal(new Date())) : null, chave_nfse: d.chave || null };
             var f = it.f, ehPdf = /pdf/.test(f.type) || /\.pdf$/i.test(f.name || "");
             var pArq = (/^image\//.test(f.type) ? A.prepararFoto(f, [], 1800).then(function (bl) { return { bl: bl, ext: "jpg", tipo: "image/jpeg" }; }) : Promise.resolve({ bl: f, ext: ehPdf ? "pdf" : "xml", tipo: ehPdf ? "application/pdf" : "text/xml" }))
               .then(function (a) { var cam = caminhoNota(dados, a.ext); return P.q(P.sb.storage.from("fotos").upload(cam, a.bl, { contentType: a.tipo })).then(function () { return cam; }); })
