@@ -336,6 +336,7 @@
       '<button class="prim" data-ponto="servico"><span class="ic">📷</span>Foto do serviço</button>' +
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
+      '<button id="b-dias"><span class="ic">📅</span>Meus dias trabalhados</button>' +
       ((D.veiculos || []).length && !carroEmUso() ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
       ((D.veiculos || []).length ? '<button class="perigo" id="b-ajuda"><span class="ic">🆘</span>Preciso de ajuda (carro com problema)</button><button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
 
@@ -398,6 +399,7 @@
     $$("[data-dest-limpar]").forEach(function (b) { b.onclick = function () { guardarDestino(null); desenhar(); }; });
     $$("[data-dest-onde]").forEach(function (b) { b.onclick = function () { proximosDestinos(servicoPorId(b.dataset.destOnde)); }; });
     if ($("#b-ocor")) $("#b-ocor").onclick = function () { fluxoOcorrencia(); };
+    if ($("#b-dias")) $("#b-dias").onclick = function () { fluxoMeusDias(); };
     if ($("#b-ajuda")) $("#b-ajuda").onclick = function () { fluxoAjuda(); };
     $$("[data-ponto]").forEach(function (b) { b.onclick = function () { fluxoPonto(b.dataset.ponto, b.dataset.serv || null); }; });
     $$("[data-relatorio]").forEach(function (b) { b.onclick = function () { fluxoRelatorio(b.dataset.relatorio || null); }; });
@@ -1220,6 +1222,41 @@
   // 🛠 Problema mecânico, batida ou outra ocorrência com o veículo: descrição + fotos do local + GPS (servicos/ocorrencias-veiculo.sql)
   // 🆘 Botão de ajuda: carro com problema → liga com um toque para quem o dono cadastrou (emergencia.sql) e manda a localização no WhatsApp.
   // O navegador não liga sozinho: precisa do toque no botão. Sem o SQL: só 190/192/193 e o telefone da empresa (config.js).
+  // 📅 Meus dias trabalhados: SÓ PARA ACOMPANHAR (servicos/meus-dias.sql, RPC func_meus_dias). Sem botão de PDF, planilha, copiar ou compartilhar.
+  // Limite honesto: bloqueia imprimir, selecionar/copiar e menu de contexto, mas NÃO impede print de tela do celular.
+  function fluxoMeusDias() {
+    var NOMES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"], SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+    var j = A.janela('<div id="md-conteudo" class="md-ver"><p class="mudo">Carregando…</p></div>', { titulo: "📅 Meus dias trabalhados" });
+    if (!document.getElementById("md-css")) {
+      var st = document.createElement("style"); st.id = "md-css";
+      st.textContent = ".md-ver{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.md-ver table{width:100%;border-collapse:collapse;font-size:14px}.md-ver td,.md-ver th{padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:left}.md-ver .md-mes{margin:14px 0 4px;font-weight:700}@media print{#md-conteudo{display:none!important}}";
+      document.head.appendChild(st);
+    }
+    var cont = j.el.querySelector("#md-conteudo");
+    ["contextmenu", "copy", "cut", "dragstart"].forEach(function (ev) { cont.addEventListener(ev, function (e) { e.preventDefault(); }); });
+    Promise.resolve(sb.rpc("func_meus_dias", { p_token: TOKEN })).then(function (x) {
+      if (!x || x.error || !Array.isArray(x.data)) { cont.innerHTML = '<div class="aviso">Esta consulta ainda não está ligada. Avise o responsável.</div>'; return; }
+      var dias = x.data.filter(function (d) { return d && d.dia; });
+      if (!dias.length) { cont.innerHTML = '<p class="mudo">Nenhum dia registrado nos últimos 3 meses.</p>'; return; }
+      var meses = {}, ordem = [];
+      dias.forEach(function (d) { var k = String(d.dia).slice(0, 7); if (!meses[k]) { meses[k] = []; ordem.push(k); } meses[k].push(d); });
+      ordem.sort().reverse();
+      var h = '<p class="peq mudo" style="margin-top:0">Só para você acompanhar os seus dias. Se algo estiver errado, avise o responsável.</p>';
+      ordem.forEach(function (k) {
+        var l = meses[k].sort(function (a, b) { return a.dia < b.dia ? 1 : -1; }), p = k.split("-");
+        var comChegada = l.filter(function (d) { return d.entrada; }).length;
+        h += '<div class="md-mes">' + NOMES[Number(p[1]) - 1] + " de " + p[0] + " — " + comChegada + " dia" + (comChegada === 1 ? "" : "s") + " com chegada</div>" +
+          "<table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída</th><th>Onde</th></tr></thead><tbody>";
+        l.forEach(function (d) {
+          var dt = new Date(d.dia + "T12:00:00"), dd = String(dt.getDate()).padStart(2, "0") + "/" + String(dt.getMonth() + 1).padStart(2, "0");
+          var onde = (d.lojas || []).join(", ") || (Number(d.relatorios) ? Number(d.relatorios) + " relatório(s)" : "—");
+          h += "<tr><td>" + dd + " <span class=\"mudo\">" + SEM[dt.getDay()] + "</span></td><td>" + esc(d.entrada || "—") + "</td><td>" + (d.saida ? esc(d.saida) : (d.entrada ? '<span title="sem saída registrada">⚠️ sem saída</span>' : "—")) + "</td><td>" + esc(onde) + "</td></tr>";
+        });
+        h += "</tbody></table>";
+      });
+      cont.innerHTML = h;
+    }, function () { cont.innerHTML = '<div class="aviso erro">Sem sinal. Tente de novo.</div>'; });
+  }
   function fluxoAjuda() {
     var u = ultimoKmHoje(null), v = u ? veiculoPorId(u.veiculo_id) : (D.veiculos.length === 1 ? D.veiculos[0] : null), pos = null, lista = null, vigia = null;
     var emp = (A.CFG && A.CFG.EMPRESA) || {};
