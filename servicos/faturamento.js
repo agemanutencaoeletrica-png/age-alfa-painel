@@ -143,7 +143,7 @@
     };
     var din = function (t) { var m = String(t || "").match(/\d{1,3}(?:\.\d{3})*,\d{2}/); return m ? A.lerNumero(m[0]) : 0; };
     var r = { nacional: true };
-    var tom = rot(/^TOMADOR\s*\/\s*ADQUIRENTE/i), serv = rot(/^SERVI[CÇ]O PRESTADO/i), prest = rot(/^PRESTADOR\s*\/\s*FORNECEDOR/i);
+    var tom = rot(/^TOMADOR\s*(?:\/\s*ADQUIRENTE|DO SERVI[CÇ]O)/i), serv = rot(/^SERVI[CÇ]O PRESTADO/i), prest = rot(/^(?:PRESTADOR\s*\/\s*FORNECEDOR|EMITENTE DA NFS-?e)/i);   // v1.0 (antigo): "TOMADOR DO SERVIÇO" / "EMITENTE DA NFS-e"
     var nu = abaixo(rot(/^N[ÚU]MERO DA NFS-?e/i)); if (/^\d+$/.test(nu)) r.numero = String(Number(nu));
     var de = abaixo(rot(/^DATA E HORA DA EMISS[ÃA]O DA NFS-?e/i)) || abaixo(rot(/^COMPET[ÊE]NCIA DA NFS-?e/i)), md = de.match(/(\d{2})\/(\d{2})\/(\d{4})/);
     if (md) r.data = md[3] + "-" + md[2] + "-" + md[1];
@@ -156,7 +156,7 @@
     }
     if (prest) { var cp = abaixo(rot(/^CNPJ\s*\/\s*CPF/i, prest.y + 3, prest.y - 30)).replace(/\D/g, ""); if (cp) r.prestadorCnpj = cp; }
     var ds = abaixo(rot(/^Descri[cç][aã]o do Servi[cç]o/i)); if (ds) r.descricao = ds.slice(0, 300);
-    r.bruto = din(abaixo(rot(/^VALOR DA OPERA[CÇ][AÃ]O\s*\/\s*SERVI[CÇ]O/i))) || din(abaixo(rot(/^VALOR TOTAL DA NFS-?e/i))) || null;
+    r.bruto = din(abaixo(rot(/^VALOR DA OPERA[CÇ][AÃ]O\s*\/\s*SERVI[CÇ]O/i))) || din(abaixo(rot(/^VALOR TOTAL DA NFS-?e/i))) || din(abaixo(rot(/^Valor do Servi[cç]o$/i))) || null;
     r.valor = din(abaixo(rot(/^VALOR L[ÍI]QUIDO DA NFS-?e$/i))) || null;
     var aliq = abaixo(rot(/^Al[ií]quota Aplicada/i)).match(/(\d+(?:,\d+)?)\s*%/); if (aliq) r.aliqIss = A.lerNumero(aliq[1]);
     var ret = {};
