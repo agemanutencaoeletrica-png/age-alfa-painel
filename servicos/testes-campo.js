@@ -190,5 +190,5 @@
   }
   function ligar() { var b = $("#b-testes-campo"); if (b) b.onclick = abrir; }
 
-  window.AGE_TESTCAMPO = { config: config, botao: botao, ligar: ligar, abrir: abrir, itens: ITENS };
+  window.AGE_TESTCAMPO = { ativo: ativo, config: config, botao: botao, ligar: ligar, abrir: abrir, itens: ITENS };
 })();
