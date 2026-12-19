@@ -1188,6 +1188,8 @@
       if (abOn && !(abP >= 0.5 && abP <= 30 && abL >= 0.5 && abL <= 300)) { erro("Abastecimento: informe dois dos três (valor por litro de R$ 0,50 a 30,00, litros até 300, total pago), ou desmarque."); return; }
       if (tipo === "fim") {
         var dentroKm = D.servicos.filter(function (x) { return chegadaNaLoja(x); })[0];
+        var ultKm = ultimoKmHoje(v.id);
+        if (!emTeste() && ultKm && ultKm.tipo === "fim") { erro("🅿️ Este carro já foi devolvido às " + A.hora(ultKm.criado_em) + " (" + A.numero(ultKm.km, 0) + " km). Para usar de novo, registre antes a Saída do veículo."); return; }
         if (dentroKm && !emTeste()) { erro("🏁 Você ainda está em " + dentroKm.cliente + ". Registre a Saída dessa loja antes do Fim do veículo."); return; }
         if (!emTeste() && !(D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; })) { erro("🔑 Este carro não teve a Saída registrada hoje. Registre a Saída do veículo antes do Fim."); return; }
       }
