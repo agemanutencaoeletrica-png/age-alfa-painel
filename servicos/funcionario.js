@@ -871,7 +871,7 @@
       var u = ultimoKmHoje(null);
       if (u && u.tipo === "fim") { guardarDestino(null); return ""; }   // já devolveu o carro
       return '<div class="cartao" style="border-left:4px solid var(--prim,#2563eb)"><b>🏢 Voltando para a empresa</b><div class="peq">📍 ' + esc(baseEndereco()) + '</div><div class="acoes">' + linksDe(baseEndereco(), "Base AGE") +
-        ((D.veiculos || []).length ? '<button class="bom peq" data-dest-fim="1">🅿️ Cheguei: registrar o Fim do veículo</button>' : "") + '<button class="peq" data-dest-limpar="1">✖ Cancelar</button></div></div>';
+        ((D.veiculos || []).length && (emTeste() || (D.km_hoje || []).some(function (k) { return k.tipo === "inicio"; })) ? '<button class="bom peq" data-dest-fim="1">🅿️ Cheguei: registrar o Fim do veículo</button>' : "") + '<button class="peq" data-dest-limpar="1">✖ Cancelar</button></div></div>';
     }
     var s = servicoPorId(d.id); if (!s) { guardarDestino(null); return ""; }
     if (chegadaNaLoja(s)) { guardarDestino(null); return ""; }   // já chegou lá
@@ -893,6 +893,14 @@
     (D.rotas || []).forEach(function (r) { (r.paradas || []).forEach(function (p) { if (p.loja_id && ordemRota[p.loja_id] == null) ordemRota[p.loja_id] = n++; }); });
     lista.sort(function (a, b) { var ra = a.loja_id != null && ordemRota[a.loja_id] != null ? ordemRota[a.loja_id] : 1e6, rb = b.loja_id != null && ordemRota[b.loja_id] != null ? ordemRota[b.loja_id] : 1e6; return ra - rb; });
     var h = '<p style="margin-top:0"><b>Para onde agora?</b> Escolha o próximo destino. O app só guia; Chegada, Saída e KM continuam sendo registrados como sempre.</p>';
+    // ▶️ continuar a rota do dia: a próxima parada da rota do dono (entre as lojas com serviço aberto e sem visita hoje)
+    var proxRota = lista.filter(function (x) { return x.loja_id != null && ordemRota[x.loja_id] != null; })[0];
+    if (proxRota) {
+      var chR = numChamado(proxRota);
+      h += '<div class="cartao" style="margin:6px 0;border-left:4px solid var(--bom,#15803d)"><b>▶️ Continuar a rota do dia</b><div>Próxima parada: <b>' + esc(proxRota.cliente) + "</b>" + (chR ? ' <span class="selo">Chamado ' + esc(chR) + "</span>" : "") + "</div>" +
+        (proxRota.endereco ? '<div class="peq">📍 ' + esc(proxRota.endereco) + "</div>" : "") +
+        '<div class="acoes"><button class="bom peq" data-pd-vou="' + esc(proxRota.id) + '">▶️ Continuar a rota: ir para cá</button></div></div>';
+    }
     h += lista.length ? lista.map(function (x) {
       var ch = numChamado(x), na = x.loja_id != null && ordemRota[x.loja_id] != null;
       return '<div class="cartao" style="margin:6px 0"><b>' + esc(x.cliente) + "</b> <span class=\"selo\" data-pd-dist=\"" + esc(x.id) + "\" hidden></span>" + (ch ? ' <span class="selo">Chamado ' + esc(ch) + "</span>" : "") + (na ? ' <span class="selo bom">na rota de hoje</span>' : "") +
@@ -1129,9 +1137,14 @@
     }
     function atualizar() {
       var v = veiculoPorId($("#fk-veic", el).value), x = v ? ultimoKmHoje(v.id) : null;
-      $$('[name="fk-tipo"]', el).forEach(function (r) { r.checked = r.value === tipoSugerido(); }); rotuloLuzes();
-      $("#fk-dica", el).textContent = !v ? "" : x && x.tipo !== "fim" ? "Último registro hoje às " + A.hora(x.criado_em) + " com " + A.numero(x.km, 0) + " km." :
-        v.ultimo_km !== null && v.ultimo_km !== undefined ? "Último KM registrado deste carro: " + A.numero(v.ultimo_km, 0) + " km." : "";
+      // 🅿️ o Fim (devolução) só existe se o carro saiu hoje (Saída registrada) e ainda não foi devolvido; no modo de teste fica livre
+      var fimOk = emTeste() || !v || ((D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; }) && !(x && x.tipo === "fim"));
+      var rFim = el.querySelector('[name="fk-tipo"][value="fim"]');
+      if (rFim) { rFim.disabled = !fimOk; if (rFim.parentNode) rFim.parentNode.style.opacity = fimOk ? "" : "0.5"; }
+      $$('[name="fk-tipo"]', el).forEach(function (r) { r.checked = r.value === tipoSugerido() && !r.disabled; }); rotuloLuzes();
+      $("#fk-dica", el).textContent = (!v ? "" : x && x.tipo !== "fim" ? "Último registro hoje às " + A.hora(x.criado_em) + " com " + A.numero(x.km, 0) + " km." :
+        v.ultimo_km !== null && v.ultimo_km !== undefined ? "Último KM registrado deste carro: " + A.numero(v.ultimo_km, 0) + " km." : "") +
+        (!fimOk ? " 🅿️ O Fim (devolução) só vale depois da Saída do carro hoje." : "");
     }
     $("#fk-veic", el).onchange = atualizar;
     atualizar();
@@ -1261,7 +1274,7 @@
         j.fechar();
         A.avisar((op.ponto === "chegada" ? "📍 Chegada registrada (KM e foto do painel)" : op.ponto === "saida" ? "🏁 Saída registrada (KM e foto do painel)" : "KM " + (tipo === "fim" ? "final" : tipo === "loja" ? "da saída da loja" : tipo === "chegada" ? "da chegada na loja" : "da saída")) + " e combustível registrados às " + A.hora(r.data.criado_em) + (semKmCheg ? " — ATENÇÃO: o KM da chegada NÃO foi guardado (falta rodar o SQL km-chegada.sql no painel); avise o responsável" : "") +
           (semLuzes ? " — ATENÇÃO: as luzes NÃO foram guardadas (falta rodar o SQL no painel); AVISE o responsável pelo telefone" : (luzes.length ? " · 🚦 luzes avisadas ao responsável" : "")) + (semComb ? " — ATENÇÃO: o combustível não foi guardado (falta rodar o SQL no painel)" : "") + (semAbast ? " — ATENÇÃO: o abastecimento NÃO foi guardado (falta rodar o SQL no painel); avise o responsável" : (abOn ? " · ⛽ abastecimento R$ " + (Math.round(abP * abL * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) + " registrado" : "")), (semComb || semAbast || semLuzes) ? "erro" : "ok");
-        carregar().then(function () { if (op.depois) op.depois(); else if (op.ponto === "saida") proximosDestinos(servicoPorId(servKm)); });
+        carregar().then(function () { if (op.depois) op.depois(); else if (op.ponto === "saida") proximosDestinos(servicoPorId(servKm)); else if (tipo === "inicio") proximosDestinos(null); });
       }).catch(function (e) { A.ocupado(b, false); b.innerHTML = "↻ Tentar enviar de novo"; erro(tipo === "chegada" && !op.ponto && /Escolha sa.da|tipo_check|check constraint/i.test((e && e.message) || "") ? "⚠️ O servidor ainda não aceita o KM da chegada (falta rodar o SQL km-chegada.sql no painel). A chegada já está registrada. Avise o responsável." : A.msgErro(e)); });
     };
   }
