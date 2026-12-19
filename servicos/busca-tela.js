@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var CAND = "tbody tr, li, .cartao, .item-orc, .servico, .linha-serv";
-  var termo = "", esconder = true, marcas = [], pos = -1, obs = null, timer = null, aplicando = false;
+  var termo = "", esconder = true, marcas = [], pos = -1, obs = null, timer = null, aplicando = false, feito = "";
   function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
   function palavras() { return norm(termo).split(/\s+/).filter(Boolean); }
   function raiz() {
@@ -29,7 +29,7 @@
     var r = raiz(), ps = palavras();
     if (!r) return;
     if (obs) obs.disconnect();
-    var posAnt = pos;
+    var posAnt = pos; feito = termo;
     limpar();
     if (!ps.length) { info(""); religar(); return; }
     aplicando = true;
@@ -93,30 +93,38 @@
   }
   function abrir() {
     var p = document.getElementById("bt-painel");
-    if (p) { p.hidden = false; document.getElementById("bt-in").focus(); return; }
+    if (p) { p.hidden = false; document.getElementById("bt-in").focus(); document.getElementById("bt-in").select(); return; }
     p = document.createElement("div"); p.id = "bt-painel";
     p.innerHTML = '<div class="bt-lin"><input id="bt-in" type="search" placeholder="🔎 Localizar nesta tela (nome, nº, valor…)" autocomplete="off" aria-label="Localizar nesta tela"><button id="bt-ant" title="Anterior" aria-label="Anterior">▲</button><button id="bt-prox" title="Próximo" aria-label="Próximo">▼</button><button id="bt-x" title="Fechar e limpar" aria-label="Fechar">✕</button></div>' +
       '<div class="bt-lin bt-peq"><label><input type="checkbox" id="bt-esc" checked> esconder o que não bate</label><span id="bt-cont"></span><span id="bt-info"></span></div>';
     document.body.appendChild(p);
     var inp = document.getElementById("bt-in");
     inp.oninput = function () { termo = inp.value; clearTimeout(timer); timer = setTimeout(function () { pos = 0; aplicar(true); }, 150); };
-    inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); ir(pos + (e.shiftKey ? -1 : 1)); } else if (e.key === "Escape") fechar(); };
+    inp.onkeydown = function (e) { if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.shiftKey) { ir(pos - 1); return; }
+      // Enter: aplica o que foi digitado e ESCONDE a barra (as marcas e o filtro ficam); o botão 🔎 traz a barra de volta
+      if (inp.value !== feito) { clearTimeout(timer); timer = null; termo = inp.value; pos = 0; aplicar(true); }
+      var pn = document.getElementById("bt-painel"); if (pn && termo) { pn.hidden = true; marcarBotao(); }
+    } else if (e.key === "Escape") fechar(); };
     document.getElementById("bt-prox").onclick = function () { ir(pos + 1); };
     document.getElementById("bt-ant").onclick = function () { ir(pos - 1); };
     document.getElementById("bt-esc").onchange = function () { esconder = this.checked; aplicar(false); };
     document.getElementById("bt-x").onclick = fechar;
     inp.focus();
   }
+  function marcarBotao() { var b = document.getElementById("bt-btn"); if (b) b.classList.toggle("bt-ativo", !!termo); }
   function fechar() {
     var p = document.getElementById("bt-painel"); termo = "";
     if (obs) obs.disconnect();
     limpar();
     if (p) p.remove();
+    marcarBotao();
   }
   function iniciar() {
     if (document.getElementById("bt-btn")) return;
     var css = document.createElement("style");
-    css.textContent = ".bt-oculto{display:none !important}mark.bt-mark{background:#fde047;color:#111;border-radius:3px;padding:0 1px}mark.bt-atual{background:#fb923c;outline:2px solid #ea580c}" +
+    css.textContent = ".bt-oculto{display:none !important}mark.bt-mark{background:#fde047;color:#111;border-radius:3px;padding:0 1px}mark.bt-atual{background:#fb923c;outline:2px solid #ea580c}#bt-btn.bt-ativo{background:#ea580c}" +
       "#bt-btn{position:fixed;right:14px;bottom:78px;z-index:9100;width:48px;height:48px;border-radius:50%;border:0;background:#2563eb;color:#fff;font-size:22px;box-shadow:0 3px 10px rgba(0,0,0,.35);cursor:pointer}" +
       "#bt-painel{position:fixed;left:8px;right:8px;bottom:134px;z-index:9101;max-width:520px;margin-left:auto;background:var(--cartao,#fff);color:var(--texto,#111);border:1px solid #94a3b8;border-radius:12px;padding:8px;box-shadow:0 6px 20px rgba(0,0,0,.35)}" +
       "#bt-painel .bt-lin{display:flex;gap:6px;align-items:center}#bt-painel input[type=search]{flex:1;min-width:0;font-size:16px;padding:8px}#bt-painel button{padding:8px 10px}" +
