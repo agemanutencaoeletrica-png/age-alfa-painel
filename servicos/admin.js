@@ -1381,6 +1381,15 @@
       '<label class="marca-linha" style="font-weight:400"><input type="checkbox" id="ns-' + cat + '-assin"> ✍️ Liberar assinatura do responsável neste serviço <span class="mudo peq">(desligado: o funcionário não vê o quadro de assinatura)</span></label></div></div>';
   }
 
+  // ---------- chamado repetido: o mesmo nº de chamado nunca pode ser lançado duas vezes ----------
+  var lancando = {};   // nºs de chamado sendo gravados agora (duplo toque / duas telas)
+  function numDoTexto(t) { var m = String(t || "").match(/chamado\s*n[º°o]?\s*(\d{3,})/i); return m ? m[1] : ""; }
+  function numChamadoServ(x) { var o = porId(S.obras, x.obra_id); return (o && o.chamado) || numDoTexto(x.descricao); }
+  // serviço já existente (não cancelado) com este nº de chamado; cat = só da mesma área
+  function servicoDoChamado(num, cat) {
+    if (!num) return null;
+    return S.serv.filter(function (x) { return x.status !== "cancelado" && (!cat || x.categoria === cat) && numChamadoServ(x) === String(num) && !/^🔁 RETORNO/.test(String(x.descricao || "").split("\n")[0]); })[0] || null;
+  }
   function novoServico(obraId, pre) {
     var obra = obraId ? porId(S.obras, obraId) : null;
     pre = pre || {};
@@ -1437,6 +1446,14 @@
       var cats = ["eletrica", "pintura"].filter(function (cat) { return $("#ns-" + cat, el).checked; });
       if (!obra && !val(el, "#ns-cli")) { erro.innerHTML = '<div class="aviso erro">Informe o cliente.</div>'; return; }
       if (!cats.length) { erro.innerHTML = '<div class="aviso erro">Marque a parte elétrica, a de pintura ou as duas.</div>'; return; }
+      var rep = null;
+      cats.forEach(function (cat) {
+        if (rep) return;
+        var d = val(el, "#ns-" + cat + "-desc"), num = pre.chamado || (obra && obra.chamado) || numDoTexto(d);
+        if (/^🔁 RETORNO/.test(d)) return;
+        var ja = servicoDoChamado(num, cat); if (ja) rep = { num: num, ja: ja };
+      });
+      if (rep) { erro.innerHTML = '<div class="aviso erro">⚠️ O chamado nº <b>' + esc(rep.num) + '</b> já está lançado nesta área (' + esc(A.STATUS[rep.ja.status] || rep.ja.status) + "). O app não lança o mesmo nº de chamado duas vezes: use o serviço que já existe" + "." + "</div>"; return; }
       A.ocupado(b, true, "Salvando...");
       var pObra = obra ? Promise.resolve(obra) : q(sb.from("obras").insert({
         cliente: val(el, "#ns-cli"), telefone: nulo(val(el, "#ns-tel")), email: nulo(val(el, "#ns-email")), endereco: nulo(val(el, "#ns-end")), observacoes: nulo(val(el, "#ns-obs")),
@@ -2481,7 +2498,18 @@
   function lancarCaixa(b, sel, catPadrao, janela, historico, etapaPadrao, auto) {
     marcarAtualizacao();
     sel = sel.filter(function (c) { return /^\d*[1-9]\d*$/.test(String(c.numero || "")) && !centroLixo(c); });   // nunca lança "chamado nº 0"
+    // nunca lança o mesmo nº duas vezes: repetido na seleção, já existente no app ou sendo gravado agora
+    var vistos = {}, jaTem = [];
+    sel = sel.filter(function (c) {
+      var n = String(c.numero);
+      if (vistos[n]) return false; vistos[n] = 1;
+      if (lancando[n] || S.obras.some(function (o) { return o.chamado === n; })) { jaTem.push(n); return false; }
+      return true;
+    });
+    if (jaTem.length) A.avisar("⚠️ Chamado" + (jaTem.length > 1 ? "s" : "") + " " + jaTem.join(", ") + " já lançado" + (jaTem.length > 1 ? "s" : "") + ": não foi lançado de novo.", "erro");
     if (!sel.length) { if (auto) auto(false, 0); return; }
+    sel.forEach(function (c) { lancando[String(c.numero)] = 1; });
+    var soltar = function () { sel.forEach(function (c) { delete lancando[String(c.numero)]; }); };
     A.ocupado(b, true, "Lançando...");
     var mesmoFunc = {};   // quantos chamados foram direto para o funcionário que já atende a loja
     q(sb.from("obras").insert(sel.map(function (c) {
@@ -2521,7 +2549,7 @@
         '<div class="acoes"><button class="prim" id="cl-rota">🧭 Montar rota com as lojas</button><button id="cl-dir">Direcionar agora</button></div>', { titulo: "Chamados lançados" });
       $("#cl-dir", jr.el).onclick = function () { jr.fechar(); };
       $("#cl-rota", jr.el).onclick = function () { jr.fechar(); R.modo = "servicos"; R.cat = ""; location.hash = "#rotas"; };
-    }).catch(function (e) { A.ocupado(b, false); falhou(e); if (auto) auto(false, 0); });
+    }).then(function (r) { soltar(); return r; }, function (e) { soltar(); throw e; }).catch(function (e) { A.ocupado(b, false); falhou(e); if (auto) auto(false, 0); });
   }
 
   function editarObra(id) {
