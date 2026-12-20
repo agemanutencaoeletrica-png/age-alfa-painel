@@ -30,7 +30,8 @@
   }
   function abrir(D) {
     var dirige = !!(D && (D.veiculos || []).length);
-    A.janela('<h3 style="margin:0 0 4px">Para todos</h3>' + lista(COMUM) +
+    A.janela('<div class="cartao" style="margin:0 0 8px"><b>▶️ Vídeo: como usar o app</b><video src="videos/app-funcionario-ponto-voz-feminina.mp4" controls playsinline preload="none" style="width:100%;max-height:60vh;margin-top:6px;border-radius:8px"></video><div class="peq mudo">Com som. Dura cerca de 1 minuto.</div></div>' +
+      '<h3 style="margin:0 0 4px">Para todos</h3>' + lista(COMUM) +
       '<h3 style="margin:14px 0 4px">🚗 Quem dirige o carro da empresa</h3>' +
       (dirige ? '<p class="peq mudo">Você está liberado para dirigir: estes passos valem para você, junto com os de cima.</p>'
         : '<p class="peq mudo">Você ainda <b>não está liberado</b> para dirigir o carro: nada desta parte aparece no seu app por enquanto. Está aqui só para você conhecer. Quando o responsável liberar, os botões do veículo aparecem sozinhos.</p>') +
