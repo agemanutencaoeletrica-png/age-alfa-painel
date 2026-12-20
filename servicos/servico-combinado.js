@@ -1,0 +1,371 @@
+// 📋 Serviço combinado: do combinado ao repasse. Sem SQL novo: app_config "servicos_combinados" = { itens: [...] }.
+// FIRMA. Fluxo: (1) você cadastra o serviço combinado com o cliente (valor total, % de entrada, quem recebe que parte);
+// (2) cada comprovante Pix do cliente (📥 Ler arquivo / aqui) vira um pagamento do serviço, com RECIBO em PDF e a mensagem de cobrança do saldo;
+// (3) quando o saldo zera, o serviço é quitado e a parte de cada sócio/parceiro (em %) é lançada em 👔 Sócios (socio_servicos) e
+// 🤝 Parceiros › Serviços fechados (parceiro_servicos + parceiro_pagamentos), com a mensagem pronta para cada um.
+// Não paga Pix, não envia WhatsApp sozinho (você toca em enviar) e NÃO é nota fiscal: não entra em notas, resultado nem imposto.
+(function () {
+  "use strict";
+  var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
+  var CH = "servicos_combinados", LOCAL = "age_servicos_combinados";
+  var P = null, cfg = { itens: [] }, banco = null;
+
+  function r2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function din(n) { return A.dinheiro(r2(n)); }
+  function hoje() { return A.isoLocal(new Date()); }
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); }
+  function dig(t) { return String(t || "").replace(/\D/g, ""); }
+  function mesmoNome(a, b) {
+    var ws = function (t) { return norm(t).split(" ").filter(function (w) { return w.length > 2; }); };
+    var x = ws(a), y = ws(b); if (!x.length || !y.length) return false;
+    return x.filter(function (w) { return y.indexOf(w) >= 0; }).length >= Math.min(2, x.length, y.length);
+  }
+  function carregar(ctx) {
+    if (ctx) P = ctx;
+    var cp = function () { try { cfg = JSON.parse(localStorage.getItem(LOCAL) || "null") || cfg; } catch (e) { /* sem cópia */ } };
+    return Promise.resolve(P.sb.from("app_config").select("*").eq("chave", CH)).then(function (r) {
+      var c = !r.error && r.data && r.data[0];
+      if (c && c.valor && Array.isArray(c.valor.itens)) cfg = c.valor; else cp();
+    }).catch(cp).then(function () { cfg.itens = cfg.itens || []; });
+  }
+  function gravar() {
+    try { localStorage.setItem(LOCAL, JSON.stringify(cfg)); } catch (e) { /* sem armazenamento */ }
+    return Promise.resolve(P.sb.from("app_config").upsert({ chave: CH, valor: cfg, atualizado_em: new Date().toISOString() }, { onConflict: "chave" })).then(function (r) { if (r && r.error) throw r.error; });
+  }
+  function recebido(it) { return r2((it.pagamentos || []).reduce(function (t, x) { return t + Number(x.valor || 0); }, 0)); }
+  function saldo(it) { return Math.max(0, r2(it.total - recebido(it))); }
+  function achar(id) { return cfg.itens.filter(function (x) { return x.id === id; })[0]; }
+  function compUsado(id, exceto) {
+    if (!id) return null;
+    for (var i = 0; i < cfg.itens.length; i++) { var p = (cfg.itens[i].pagamentos || []).filter(function (x) { return x.comp_id === id && x.id !== exceto; })[0]; if (p) return { it: cfg.itens[i], p: p }; }
+    return null;
+  }
+
+  // ---------- pessoas que recebem parte ----------
+  function pessoas() {
+    var so = ((P.S.socios) || []).filter(function (x) { return x.ativo !== false; }).map(function (x) { return { k: "s", id: x.id, nome: x.nome, pct: Number(x.percentual) || 0, fone: x.whatsapp || x.telefone || "" }; });
+    var pa = ((P.S.parceiros) || []).filter(function (x) { return x.ativo !== false; }).map(function (x) { return { k: "p", id: x.id, nome: x.nome, pct: 0, fone: x.whatsapp || x.telefone || "" }; });
+    return so.concat(pa);
+  }
+  function pessoaDe(pt) { return pessoas().filter(function (x) { return x.k === pt.k && x.id === pt.id; })[0] || { k: pt.k, id: pt.id, nome: pt.nome, fone: "" }; }
+  function parteValor(it, pt) { return r2(it.total * (Number(pt.pct) || 0) / 100); }
+
+  // ---------- formulário do serviço combinado ----------
+  function form(it0, depois) {
+    var d = Object.assign({ pct_entrada: 50, partes: [] }, it0 || {}), partes = (d.partes || []).map(function (x) { return Object.assign({}, x); });
+    var ps = pessoas();
+    var j = A.janela(
+      '<p class="mudo peq" style="margin-top:0">O que foi combinado com o cliente. Cada pagamento que ele fizer entra aqui, gera o recibo e, quando quitar, a parte de cada pessoa abaixo é lançada. <b>Não é nota fiscal.</b></p>' +
+      '<label for="cb-cli">Cliente *</label><input id="cb-cli" maxlength="160" value="' + esc(d.cliente || "") + '">' +
+      '<label for="cb-srv">Serviço combinado * (ex.: pintura, lavagem…)</label><textarea id="cb-srv" rows="2" maxlength="600">' + esc(d.servico || "") + "</textarea>" +
+      '<div class="duas"><div><label for="cb-tot">Valor total (R$) *</label><input id="cb-tot" inputmode="decimal" value="' + (d.total ? String(d.total).replace(".", ",") : "") + '"></div>' +
+      '<div><label for="cb-pct">Entrada combinada (%)</label><input id="cb-pct" inputmode="decimal" value="' + esc(String(d.pct_entrada || 50).replace(".", ",")) + '"></div></div>' +
+      '<div id="cb-ent" class="peq mudo" style="margin:4px 0"></div>' +
+      "<b>Quem recebe parte quando o cliente quitar (% do valor total)</b>" +
+      '<div id="cb-partes"></div><div class="linha" style="justify-content:space-between"><button type="button" class="peq" id="cb-mais">➕ Sócio ou parceiro</button><span id="cb-soma" class="peq"></span></div>' +
+      '<label for="cb-obs">Observação</label><input id="cb-obs" maxlength="300" value="' + esc(d.obs || "") + '">' +
+      '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: it0 ? "✏️ Serviço combinado" : "📋 Novo serviço combinado", larga: true });
+    var el = j.el;
+    function opcoes(sel) {
+      var so = ps.filter(function (x) { return x.k === "s"; }), pa = ps.filter(function (x) { return x.k === "p"; });
+      var o = function (x) { return '<option value="' + x.k + ":" + esc(x.id) + '"' + (sel === x.k + ":" + x.id ? " selected" : "") + ">" + esc(x.nome) + "</option>"; };
+      return '<option value="">— escolher —</option>' + (so.length ? '<optgroup label="👔 Sócios">' + so.map(o).join("") + "</optgroup>" : "") + (pa.length ? '<optgroup label="🤝 Parceiros">' + pa.map(o).join("") + "</optgroup>" : "");
+    }
+    function desenharPartes() {
+      $("#cb-partes", el).innerHTML = partes.map(function (x, i) {
+        return '<div class="linha" style="gap:6px;margin:6px 0" data-pt="' + i + '"><select class="pt-sel" style="flex:1 1 55%">' + opcoes(x.k ? x.k + ":" + x.id : "") + '</select><input class="pt-pct" inputmode="decimal" style="width:84px" placeholder="%" value="' + esc(x.pct ? String(x.pct).replace(".", ",") : "") + '"><button type="button" class="peq pt-del" title="Tirar">✕</button></div>';
+      }).join("") || '<p class="peq mudo">Ninguém por enquanto (todo o valor fica com a AGE).</p>';
+      $$("[data-pt]", el).forEach(function (row) {
+        var i = Number(row.dataset.pt);
+        $(".pt-sel", row).onchange = function () { var v = this.value.split(":"), p = ps.filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0]; if (p) { partes[i].k = p.k; partes[i].id = p.id; partes[i].nome = p.nome; if (!partes[i].pct && p.k === "s" && p.pct) { partes[i].pct = p.pct; $(".pt-pct", row).value = String(p.pct).replace(".", ","); } } soma(); };
+        $(".pt-pct", row).oninput = function () { partes[i].pct = A.lerNumero(this.value) || 0; soma(); };
+        $(".pt-del", row).onclick = function () { partes.splice(i, 1); desenharPartes(); soma(); };
+      });
+      soma();
+    }
+    function soma() {
+      var t = r2(partes.reduce(function (s, x) { return s + (Number(x.pct) || 0); }, 0)), v = A.lerNumero($("#cb-tot", el).value) || 0;
+      $("#cb-soma", el).innerHTML = "Soma: <b>" + String(t).replace(".", ",") + "%</b>" + (v > 0 ? " · fica com a AGE: <b>" + din(v * Math.max(0, 100 - t) / 100) + "</b>" : "") + (t > 100 ? ' <span style="color:var(--critico)">passa de 100%</span>' : "");
+      var pc = A.lerNumero($("#cb-pct", el).value) || 0;
+      $("#cb-ent", el).textContent = v > 0 && pc > 0 ? "Entrada de " + din(v * pc / 100) + " · saldo de " + din(v - r2(v * pc / 100)) : "";
+    }
+    ["#cb-tot", "#cb-pct"].forEach(function (s) { $(s, el).oninput = soma; });
+    $("#cb-mais", el).onclick = function () { if (!ps.length) { A.avisar("Cadastre antes o sócio (👔 Sócios) ou o parceiro (🤝 Parceiros).", "erro"); return; } partes.push({ k: "", id: "", nome: "", pct: 0 }); desenharPartes(); };
+    desenharPartes();
+    $("#cb-x", el).onclick = function () { j.fechar(); };
+    $("#cb-ok", el).onclick = function () {
+      var b = this, cli = $("#cb-cli", el).value.trim(), srv = $("#cb-srv", el).value.trim(), tot = A.lerNumero($("#cb-tot", el).value), pc = A.lerNumero($("#cb-pct", el).value) || 50;
+      if (!cli) { A.avisar("Informe o cliente.", "erro"); return; }
+      if (!srv) { A.avisar("Escreva o serviço combinado.", "erro"); return; }
+      if (!(tot > 0)) { A.avisar("Informe o valor total.", "erro"); return; }
+      if (pc <= 0 || pc > 100) { A.avisar("A entrada deve ficar entre 1% e 100%.", "erro"); return; }
+      var pts = partes.filter(function (x) { return x.k && x.id; });
+      if (partes.length !== pts.length) { A.avisar("Escolha a pessoa de cada linha ou tire a linha.", "erro"); return; }
+      var ids = pts.map(function (x) { return x.k + x.id; });
+      if (ids.some(function (x, i) { return ids.indexOf(x) !== i; })) { A.avisar("A mesma pessoa está duas vezes.", "erro"); return; }
+      if (pts.some(function (x) { return !(Number(x.pct) > 0); })) { A.avisar("Informe o % de cada pessoa.", "erro"); return; }
+      if (r2(pts.reduce(function (s, x) { return s + Number(x.pct); }, 0)) > 100.0001) { A.avisar("A soma dos percentuais passa de 100%.", "erro"); return; }
+      var rep = cfg.itens.filter(function (x) { return (!it0 || x.id !== it0.id) && !x.quitado_em && norm(x.cliente) === norm(cli) && norm(x.servico) === norm(srv) && Math.abs(x.total - tot) < 0.01; })[0];
+      if (rep) { A.avisar("Este serviço combinado já está cadastrado (" + rep.cliente + ", " + din(rep.total) + ").", "erro"); return; }
+      var n = Object.assign({ pagamentos: [], gerados: {} }, it0 || {}, { id: (it0 && it0.id) || A.uuid(), cliente: cli, servico: srv, total: tot, pct_entrada: pc, partes: pts.map(function (x) { return { k: x.k, id: x.id, nome: x.nome, pct: Number(x.pct) }; }), obs: $("#cb-obs", el).value.trim(), criado_em: (it0 && it0.criado_em) || new Date().toISOString() });
+      var ant = cfg.itens.slice(); A.ocupado(b, true, "Salvando...");
+      cfg.itens = it0 ? cfg.itens.map(function (x) { return x.id === n.id ? n : x; }) : [n].concat(cfg.itens);
+      gravar().then(function () { j.fechar(); A.avisar("📋 Serviço combinado salvo.", "ok"); if (depois) depois(n); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+    };
+  }
+
+  // ---------- comprovante do cliente → pagamento ----------
+  function lerComprovante(f) {
+    return window.AGE_PAG.lerArquivo(f).then(function (r) {
+      var px = window.AGE_PAG.lerPix(r.texto || "");
+      return { valor: px.valor || 0, data: px.data || "", id: px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : "", pagador: px.pagador || "" };
+    });
+  }
+  // janela de conferência do pagamento (valor, data, ID); aoOutro = "não é deste serviço"
+  function janelaPagamento(it, lido, aoOutro) {
+    lido = lido || {};
+    var abertos = cfg.itens.filter(function (x) { return !x.quitado_em; });
+    var j = A.janela(
+      '<p class="mudo peq" style="margin-top:0"><b>Confira antes de salvar.</b> O arquivo não é guardado, só os dados.</p>' +
+      '<label for="pg-it">Serviço combinado</label><select id="pg-it">' + abertos.map(function (x) { return '<option value="' + x.id + '"' + (it && x.id === it.id ? " selected" : "") + ">" + esc(x.cliente) + " · " + esc(String(x.servico).slice(0, 40)) + " · saldo " + din(saldo(x)) + "</option>"; }).join("") + "</select>" +
+      (lido.pagador ? '<p class="peq mudo">Pix de <b>' + esc(lido.pagador) + "</b></p>" : "") +
+      '<div class="duas"><div><label for="pg-val">Valor recebido (R$) *</label><input id="pg-val" inputmode="decimal" value="' + (lido.valor ? String(lido.valor).replace(".", ",") : "") + '"></div>' +
+      '<div><label for="pg-data">Data *</label><input type="date" id="pg-data" value="' + esc(lido.data || hoje()) + '"></div></div>' +
+      '<div id="pg-info" class="aviso" style="margin:6px 0"></div>' + (lido.id ? '<p class="peq mudo">ID da transação: ' + esc(lido.id) + "</p>" : "") +
+      '<div class="acoes"><button class="prim" id="pg-ok">✔ Registrar pagamento</button>' + (aoOutro ? '<button id="pg-outro">Não é deste serviço</button>' : "") + '<button id="pg-x">Cancelar</button></div>', { titulo: "💰 Pagamento do cliente", larga: true });
+    var el = j.el;
+    function atual() { return achar($("#pg-it", el).value); }
+    function info() {
+      var x = atual(), v = A.lerNumero($("#pg-val", el).value) || 0; if (!x) { $("#pg-info", el).textContent = "Sem serviço combinado em aberto."; return; }
+      var falta = r2(saldo(x) - v);
+      $("#pg-info", el).innerHTML = "Combinado <b>" + din(x.total) + "</b> · já recebido <b>" + din(recebido(x)) + "</b> · este pagamento <b>" + din(v) + "</b> · " + (v > 0 && falta <= 0.004 ? "<b>QUITA o serviço</b>" + (falta < -0.004 ? " (passa " + din(-falta) + ")" : "") : "saldo depois: <b>" + din(Math.max(0, falta)) + "</b>");
+    }
+    $("#pg-it", el).onchange = info; $("#pg-val", el).oninput = info; info();
+    $("#pg-x", el).onclick = function () { j.fechar(); };
+    if ($("#pg-outro", el)) $("#pg-outro", el).onclick = function () { j.fechar(); aoOutro(); };
+    $("#pg-ok", el).onclick = function () {
+      var x = atual(), v = A.lerNumero($("#pg-val", el).value), dt = $("#pg-data", el).value, b = this;
+      if (!x) { A.avisar("Cadastre ou escolha o serviço combinado.", "erro"); return; }
+      if (!(v > 0)) { A.avisar("Informe o valor recebido.", "erro"); return; }
+      if (!dt) { A.avisar("Informe a data.", "erro"); return; }
+      var u = compUsado(lido.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
+      var dupe = (x.pagamentos || []).filter(function (p) { return p.data === dt && Math.abs(p.valor - v) < 0.01; })[0];
+      if (dupe && !lido.id && !A.confirmar("Já existe um pagamento de " + din(v) + " em " + A.dataSimples(dt) + " neste serviço. Lançar mesmo assim?")) return;
+      if (v > saldo(x) + 0.004 && !A.confirmar("Este valor passa do saldo (" + din(saldo(x)) + "). Lançar mesmo assim?")) return;
+      A.ocupado(b, true, "Salvando...");
+      lancar(x, { valor: v, data: dt, comp_id: lido.id || null, pagador: lido.pagador || "" }).then(function (r) { j.fechar(); posPagamento(x, r); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+    };
+  }
+  function lancar(it, d) {
+    var ant = JSON.stringify(it), nPag = (it.pagamentos || []).length;
+    var tipo = nPag === 0 ? "entrada" : "parcial", p = { id: A.uuid(), tipo: tipo, valor: r2(d.valor), data: d.data, comp_id: d.comp_id || null, pagador: d.pagador || "", em: new Date().toISOString() };
+    it.pagamentos = (it.pagamentos || []).concat([p]);
+    var quitou = saldo(it) <= 0.004;
+    if (quitou) { p.tipo = nPag === 0 ? "total" : "saldo"; it.quitado_em = d.data; }
+    return gravar().then(function () { return { p: p, quitou: quitou }; }).catch(function (e) { Object.assign(it, JSON.parse(ant)); throw e; });
+  }
+  function posPagamento(it, r) {
+    var p = r.p, falta = saldo(it);
+    var j = A.janela(
+      '<p style="margin-top:0">✔ <b>' + din(p.valor) + "</b> registrado em <b>" + esc(it.cliente) + "</b> (" + esc(p.tipo) + ").</p>" +
+      '<div class="peq">Combinado ' + din(it.total) + " · recebido " + din(recebido(it)) + " · " + (r.quitou ? "<b>QUITADO</b>" : "saldo <b>" + din(falta) + "</b>") + "</div>" +
+      '<div class="acoes" style="margin-top:10px"><button class="prim" id="pp-rec">🧾 Recibo em PDF</button>' + (falta > 0.004 ? '<button id="pp-cob">📋 Mensagem de cobrança do saldo</button>' : "") + (r.quitou && (it.partes || []).length ? '<button id="pp-rep">💸 Repasses (sócios e parceiros)</button>' : "") + '<button id="pp-x">Fechar</button></div>', { titulo: r.quitou ? "✅ Serviço quitado" : "💰 Pagamento registrado" });
+    $("#pp-rec", j.el).onclick = function () { recibo(it, p); };
+    if ($("#pp-cob", j.el)) $("#pp-cob", j.el).onclick = function () { cobranca(it); };
+    if ($("#pp-rep", j.el)) $("#pp-rep", j.el).onclick = function () { j.fechar(); repasses(it); };
+    $("#pp-x", j.el).onclick = function () { j.fechar(); if (location.hash === "#combinado") desenharAtual(); };
+  }
+
+  // ---------- mensagens ----------
+  function copiar(t, ok) {
+    var f = function () { A.avisar(ok || "Copiado", "ok"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(f).catch(function () { A.avisar("Não consegui copiar. Selecione o texto e copie.", "erro"); });
+    else { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); f(); } catch (e) { A.avisar("Não consegui copiar.", "erro"); } a.remove(); }
+  }
+  function compartilhar(t, fone) {
+    var d = dig(fone);
+    if (d.length === 10 || d.length === 11) d = "55" + d;
+    if (navigator.share && !d) navigator.share({ text: t }).catch(function () { /* cancelou */ });
+    else A.abrirZap("https://wa.me/" + (d.length >= 12 ? d : "") + "?text=" + encodeURIComponent(t));
+  }
+  function dadosBanco() {
+    if (banco !== null) return Promise.resolve(banco);
+    return Promise.resolve(P.sb.from("empresa_dados").select("*")).then(function (r) {
+      var ds = (r && r.data) || [], v = function (g, k) { var x = ds.filter(function (y) { return y.grupo === g && y.rotulo === k; })[0]; return x && x.valor ? x.valor : ""; };
+      var l = [], rs = v("Identificação", "Razão social") || v("Identificação", "Nome fantasia"), cn = v("Identificação", "CNPJ");
+      if (rs) l.push(rs); if (cn) l.push("CNPJ: " + cn);
+      var bc = v("Banco", "Banco"), ag = v("Banco", "Agência"), ct = v("Banco", "Conta");
+      if (bc) l.push("Banco: " + bc); if (ag) l.push("Agência: " + ag); if (ct) l.push("Conta: " + ct);
+      if (!bc && !ag && !ct) { var jt = v("Banco", "Banco / agência / conta"); if (jt) l.push(jt); }
+      var tt = v("Banco", "Titular da conta"); if (tt) l.push("Titular: " + tt);
+      var px = v("Banco", "Chave Pix"); if (px) l.push("Pix: " + px);
+      banco = l.join("\n"); return banco;
+    }).catch(function () { return ""; });
+  }
+  function empresaNome() { return (A.CFG.EMPRESA || {}).nome || "AGE Elétrica e Pintura"; }
+  function primeiro(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
+  function cobranca(it) {
+    dadosBanco().then(function (bc) {
+      var rec = it.pagamentos && it.pagamentos[it.pagamentos.length - 1];
+      var t = "Olá" + (primeiro(it.cliente) ? ", " + primeiro(it.cliente) : "") + "! Recebemos " + din(rec ? rec.valor : 0) + " referente ao serviço: " + it.servico + ".\n\n" +
+        "Valor combinado: " + din(it.total) + "\nJá pago: " + din(recebido(it)) + "\nSaldo a pagar: " + din(saldo(it)) + "\n\n" +
+        (bc ? "Dados para pagamento:\n" + bc + "\n\n" : "") + "Quando pagar, é só nos enviar o comprovante. Obrigado!\n" + empresaNome();
+      var j = A.janela('<textarea id="cc-t" rows="14" style="width:100%">' + esc(t) + "</textarea>" + (bc ? "" : '<p class="peq" style="color:var(--critico)">Não há dados bancários cadastrados em 🏢 Dados da empresa: o texto ficou sem o Pix.</p>') +
+        '<div class="acoes"><button class="prim" id="cc-cp">📋 Copiar</button><button id="cc-sh">📤 Enviar (WhatsApp)</button></div>', { titulo: "📋 Cobrança do saldo" });
+      $("#cc-cp", j.el).onclick = function () { copiar($("#cc-t", j.el).value, "Mensagem copiada"); };
+      $("#cc-sh", j.el).onclick = function () { compartilhar($("#cc-t", j.el).value, ""); };
+    });
+  }
+
+  // ---------- recibo em PDF ----------
+  function tx(v) { return String(v === null || v === undefined ? "" : v).replace(/[−–—]/g, "-").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x00-\xff]/g, ""); }
+  function recibo(it, p) {
+    return P.carregarJsPdf().then(function (JsPDF) {
+      var E = A.CFG.EMPRESA || {}, doc = new JsPDF({ unit: "mm", format: "a4" }), L = 15, R = 195, y = 20;
+      var f = function (s, t) { doc.setFont("helvetica", s); doc.setFontSize(t); };
+      f("bold", 16); doc.setTextColor(20, 50, 92); doc.text(tx(E.nome || "AGE Elétrica e Pintura"), L, y);
+      f("bold", 14); doc.setTextColor(20, 20, 20); doc.text("RECIBO", R, y, { align: "right" });
+      f("normal", 9); var yi = y + 6; [E.documento, E.telefone, E.email, E.endereco, E.cidade].filter(Boolean).forEach(function (l) { doc.text(tx(l), L, yi); yi += 4.5; });
+      doc.text("Emitido em " + A.data(new Date()), R, y + 6, { align: "right" });
+      y = Math.max(yi, y + 12) + 2; doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.8); doc.line(L, y, R, y); y += 12;
+      f("normal", 12); doc.setTextColor(20, 20, 20);
+      var tipo = p.tipo === "entrada" ? "ENTRADA" : p.tipo === "saldo" ? "SALDO (quitação)" : p.tipo === "total" ? "PAGAMENTO TOTAL" : "PAGAMENTO PARCIAL";
+      var corpo = doc.splitTextToSize(tx("Recebemos de " + it.cliente + " a quantia de " + din(p.valor) + ", em " + A.dataSimples(p.data) + ", referente a " + tipo + " do serviço combinado:"), R - L);
+      doc.text(corpo, L, y); y += corpo.length * 6 + 2;
+      f("bold", 12); var sv = doc.splitTextToSize(tx(it.servico), R - L - 6); doc.setFillColor(243, 245, 248); doc.roundedRect(L, y - 5, R - L, sv.length * 6 + 4, 2, 2, "F"); doc.text(sv, L + 3, y); y += sv.length * 6 + 10;
+      var linha = function (r, v, forte) { f(forte ? "bold" : "normal", forte ? 13 : 11); doc.text(tx(r), L + 1, y); doc.text(tx(v), R - 1, y, { align: "right" }); y += forte ? 8 : 6.5; };
+      linha("Valor combinado do serviço", din(it.total));
+      var ate = (it.pagamentos || []).filter(function (x) { return x.em <= p.em; }).reduce(function (t, x) { return t + x.valor; }, 0);
+      linha("Recebido antes deste recibo", din(Math.max(0, ate - p.valor)));
+      linha("Valor deste recibo", din(p.valor), true);
+      linha("Total recebido até aqui", din(ate));
+      var sd = Math.max(0, r2(it.total - ate)); linha(sd > 0.004 ? "Saldo a pagar" : "Situação", sd > 0.004 ? din(sd) : "QUITADO", true);
+      if (p.comp_id) { y += 2; f("normal", 9); doc.setTextColor(90, 90, 90); doc.text(tx("ID da transação (Pix): " + p.comp_id), L + 1, y); y += 6; doc.setTextColor(20, 20, 20); }
+      y += 22; doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(R - 85, y, R, y); y += 5; f("normal", 9); doc.text(tx(E.nome || "AGE"), R - 85, y);
+      f("normal", 7.5); doc.setTextColor(110, 110, 110); doc.text(tx("Recibo de pagamento de serviço - documento de controle, não substitui nota fiscal."), L, 288);
+      return doc.output("blob");
+    }).then(function (blob) {
+      var nome = "Recibo-" + (norm(it.cliente).replace(/ /g, "-") || "cliente") + "-" + p.data + ".pdf";
+      var bx = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); };
+      var env = function () {
+        var arq = new File([blob], nome, { type: "application/pdf" }), pode = false; try { pode = !!(navigator.canShare && navigator.canShare({ files: [arq] })); } catch (e) { pode = false; }
+        if (!pode) { bx(); A.avisar("PDF baixado. Anexe no WhatsApp pelo clipe 📎 → Documento.", "ok"); return; }
+        navigator.share({ files: [arq], title: "Recibo", text: "Recibo de " + din(p.valor) + " - " + empresaNome() }).catch(function (e) { if (!e || e.name !== "AbortError") bx(); });
+      };
+      P.previaPdf(blob, "👁 Prévia — recibo de " + it.cliente, { enviar: env, baixar: bx });
+    }).catch(function (e) { A.avisar("Não consegui montar o PDF: " + A.msgErro(e), "erro"); });
+  }
+
+  // ---------- repasses (sócios e parceiros) ----------
+  function gerar(it, pt) {
+    var chave = pt.k + pt.id; it.gerados = it.gerados || {};
+    if (it.gerados[chave]) return Promise.resolve(false);
+    var parte = parteValor(it, pt), data = it.quitado_em || hoje(), desc = "Serviço combinado — " + it.servico;
+    if (pt.k === "s") {
+      return P.q(P.sb.from("socio_servicos").insert({ socio_id: pt.id, data: data, cliente: String(it.cliente).slice(0, 200), descricao: desc.slice(0, 1000), valor: it.total, percentual: pt.pct, receita_id: null }).select().single()).then(function (n) {
+        P.S.socServ = P.S.socServ || []; P.trocar(P.S.socServ, n); it.gerados[chave] = n.id; return true;
+      });
+    }
+    return P.q(P.sb.from("parceiro_servicos").insert({ parceiro_id: pt.id, descricao: ("Combinado — " + it.cliente + " — " + it.servico).slice(0, 300), valor_total: parte, fechado_em: data, obs: ("Parte de " + String(pt.pct).replace(".", ",") + "% do serviço de " + din(it.total) + " (cliente " + it.cliente + ").").slice(0, 3000), itens: [{ descricao: String(it.servico).slice(0, 300), valor: parte }] }).select().single()).then(function (n) {
+      P.S.parcServ = P.S.parcServ || []; P.trocar(P.S.parcServ, n);
+      return P.q(P.sb.from("parceiro_pagamentos").insert({ servico_id: n.id, tipo: "restante", valor: parte, data: data }).select().single()).then(function (pg) {
+        P.S.parcPag = P.S.parcPag || []; P.S.parcPag.push(pg); it.gerados[chave] = n.id;
+        if (window.AGE_DEMO && window.AGE_DEMO.auditar) try { window.AGE_DEMO.auditar(P, { acao: "serviço fechado criado (pelo serviço combinado)", tipo: "parc", id: pt.id, nome: pt.nome, servico: n.descricao, depois: { valor_total: parte } }); } catch (e) { /* auditoria opcional */ }
+        return true;
+      });
+    });
+  }
+  function msgParte(it, pt) {
+    var pe = pessoaDe(pt);
+    return "Olá, " + primeiro(pt.nome) + "! O cliente " + it.cliente + " pagou o serviço (" + it.servico + "), total de " + din(it.total) + ".\nSua parte (" + String(pt.pct).replace(".", ",") + "%) é de " + din(parteValor(it, pt)) + ". Vou fazer o repasse e te aviso com o comprovante.\n" + empresaNome();
+  }
+  function repasses(it) {
+    var pts = it.partes || [];
+    if (!pts.length) { A.avisar("Este serviço não tem sócio nem parceiro com parte.", "erro"); return; }
+    var j = A.janela('<p class="mudo peq" style="margin-top:0">Serviço de <b>' + esc(it.cliente) + "</b> quitado: <b>" + din(it.total) + "</b>. Ao confirmar, a parte de cada um é lançada em <b>👔 Sócios</b> (serviço fechado) ou <b>🤝 Parceiros › Serviços fechados</b> (restante a pagar). Quando você pagar, o comprovante Pix lido dá baixa como sempre. <b>O app não paga o Pix.</b></p>" +
+      '<div id="rp-l"></div><div class="acoes"><button class="prim" id="rp-ok">✔ Lançar repasses</button><button id="rp-x">Fechar</button></div>', { titulo: "💸 Repasses do serviço", larga: true });
+    var el = j.el;
+    function desenhar() {
+      var tot = 0;
+      $("#rp-l", el).innerHTML = pts.map(function (pt, i) {
+        var parte = parteValor(it, pt), ja = !!(it.gerados || {})[pt.k + pt.id]; tot += parte;
+        return '<div class="cartao" style="margin:6px 0"><div class="linha"><b>' + esc(pt.nome) + "</b> · " + (pt.k === "s" ? "👔 sócio" : "🤝 parceiro") + ' <span class="dir"><b>' + din(parte) + "</b> (" + String(pt.pct).replace(".", ",") + "%)</span></div>" +
+          (ja ? '<span class="selo bom">✔ lançado</span> ' : '<span class="selo atencao">falta lançar</span> ') + '<button class="peq" data-rp-m="' + i + '">📤 Mensagem</button></div>';
+      }).join("") + '<div class="peq" style="margin-top:6px">Total repassado: <b>' + din(tot) + "</b> · fica com a AGE: <b>" + din(it.total - tot) + "</b></div>";
+      $$("[data-rp-m]", el).forEach(function (b) { b.onclick = function () { var pt = pts[Number(b.dataset.rpM)], pe = pessoaDe(pt); var jm = A.janela('<textarea id="rm-t" rows="7" style="width:100%">' + esc(msgParte(it, pt)) + '</textarea><div class="acoes"><button class="prim" id="rm-cp">📋 Copiar</button><button id="rm-sh">📤 ' + (pe.fone ? "WhatsApp de " + esc(primeiro(pt.nome)) : "Enviar") + "</button></div>" + (pe.fone ? "" : '<p class="peq mudo">Sem telefone cadastrado: o WhatsApp abre sem destinatário.</p>'), { titulo: "📤 Mensagem para " + pt.nome }); $("#rm-cp", jm.el).onclick = function () { copiar($("#rm-t", jm.el).value, "Mensagem copiada"); }; $("#rm-sh", jm.el).onclick = function () { compartilhar($("#rm-t", jm.el).value, pe.fone); }; }; });
+    }
+    desenhar();
+    $("#rp-x", el).onclick = function () { j.fechar(); if (location.hash === "#combinado") desenharAtual(); };
+    $("#rp-ok", el).onclick = function () {
+      var b = this, falta = pts.filter(function (pt) { return !(it.gerados || {})[pt.k + pt.id]; });
+      if (!falta.length) { A.avisar("Todos os repasses já foram lançados.", "ok"); return; }
+      A.ocupado(b, true, "Lançando...");
+      falta.reduce(function (pr, pt) { return pr.then(function () { return gerar(it, pt); }); }, Promise.resolve()).then(function () { return gravar(); }).then(function () { A.ocupado(b, false); A.avisar("💸 Repasses lançados.", "ok"); desenhar(); })
+        .catch(function (e) { A.ocupado(b, false); gravar().catch(function () { /* o que já foi lançado fica marcado */ }); A.avisar("Não lancei tudo: " + A.msgErro(e), "erro"); desenhar(); });
+    };
+  }
+
+  // ---------- Pix recebido (📥 Ler arquivo): é de um serviço combinado em aberto? ----------
+  function tratarPix(ctx, c, aoOutro) {
+    return carregar(ctx).then(function () {
+      var u = c.id && compUsado(c.id);
+      if (u) { A.avisar("Este comprovante já foi lançado em um serviço combinado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return true; }
+      var it = c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null;
+      if (!it) return false;
+      janelaPagamento(it, c, aoOutro); return true;
+    }).catch(function () { return false; });
+  }
+  function porArquivo(f, it) {
+    lerComprovante(f).then(function (c) {
+      var u = c.id && compUsado(c.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
+      var alvo = it || (c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null) || cfg.itens.filter(function (x) { return !x.quitado_em; })[0];
+      if (!alvo) { A.avisar("Cadastre antes o serviço combinado.", "erro"); return; }
+      janelaPagamento(alvo, c, null);
+    }).catch(function () { A.avisar("Não consegui ler o comprovante. Use ✍️ Lançar pagamento.", "erro"); });
+  }
+
+  // ---------- a aba ----------
+  var caixa = null;
+  function ver(c, ctx) { P = ctx; caixa = c; c.innerHTML = '<div class="cartao">Carregando...</div>'; carregar(ctx).then(function () { desenhar(c); }); }
+  function desenharAtual() { if (caixa) desenhar(caixa); }
+  function desenhar(c) {
+    caixa = c;
+    var abertos = cfg.itens.filter(function (x) { return !x.quitado_em; }), quit = cfg.itens.filter(function (x) { return x.quitado_em; });
+    var aRec = abertos.reduce(function (t, x) { return t + saldo(x); }, 0), jaRec = abertos.reduce(function (t, x) { return t + recebido(x); }, 0);
+    function cartao(x) {
+      var pts = (x.partes || []), pend = pts.filter(function (pt) { return !(x.gerados || {})[pt.k + pt.id]; }).length, rec = recebido(x);
+      return '<div class="cartao" style="margin:8px 0"><div class="linha"><b>' + esc(x.cliente) + "</b> " + (x.quitado_em ? '<span class="selo bom">✔ quitado em ' + esc(A.dataSimples(x.quitado_em)) + "</span>" : '<span class="selo atencao">saldo ' + din(saldo(x)) + "</span>") + "</div>" +
+        '<div class="peq">' + esc(x.servico) + "</div>" +
+        '<div class="peq mudo">Combinado ' + din(x.total) + " · entrada " + String(x.pct_entrada).replace(".", ",") + "% (" + din(x.total * x.pct_entrada / 100) + ") · recebido " + din(rec) + "</div>" +
+        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo</button>'; }).join("<br>") + "</div>" : "") +
+        (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + String(pt.pct).replace(".", ",") + "% (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
+        '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
+        (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") +
+        '<button class="peq" data-cb-ed="' + x.id + '">✏️ Editar</button><button class="peq perigo" data-cb-ap="' + x.id + '">Apagar</button></div></div>';
+    }
+    c.innerHTML = '<div class="cab-secao"><h2>📋 Serviço combinado</h2></div>' +
+      '<p class="mudo peq" style="margin-top:-4px">Do combinado ao repasse: cadastre o serviço e o valor, jogue os comprovantes do cliente (entrada e saldo) e o app dá baixa, faz o <b>recibo em PDF</b>, monta a <b>cobrança do saldo</b> e, quando quitar, lança a parte de cada <b>sócio ou parceiro</b>. <b>Não paga Pix e não envia sozinho</b> (você toca em enviar). Não é nota fiscal: não entra em notas, resultado nem imposto.</p>' +
+      '<div class="cartao"><div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo">Em aberto: ' + abertos.length + '</span><span class="selo bom">Já entrou: ' + din(jaRec) + '</span><span class="selo atencao">Saldo a receber: ' + din(aRec) + '</span></div>' +
+      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
+      (abertos.length ? abertos.map(cartao).join("") : '<div class="cartao vazio">Nenhum serviço combinado em aberto.</div>') +
+      (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "");
+    var rec = function () { desenhar(c); };
+    $("#cb-novo", c).onclick = function () { form(null, rec); };
+    $("#cb-arq", c).onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, null); };
+    $$("[data-cb-arq]", c).forEach(function (i) { i.onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, achar(i.dataset.cbArq)); }; });
+    $$("[data-cb-pag]", c).forEach(function (b) { b.onclick = function () { janelaPagamento(achar(b.dataset.cbPag), {}, null); }; });
+    $$("[data-cb-cob]", c).forEach(function (b) { b.onclick = function () { cobranca(achar(b.dataset.cbCob)); }; });
+    $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
+    $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (x && p) recibo(x, p); }; });
+    $$("[data-cb-ed]", c).forEach(function (b) { b.onclick = function () { form(achar(b.dataset.cbEd), rec); }; });
+    $$("[data-cb-ap]", c).forEach(function (b) {
+      b.onclick = function () {
+        var x = achar(b.dataset.cbAp), gerou = Object.keys(x.gerados || {}).length;
+        if (!A.confirmar("Apagar o serviço combinado de " + x.cliente + " (" + din(x.total) + ")?" + (gerou ? "\n\nOs repasses já lançados em Sócios/Parceiros NÃO são apagados (apague lá se for o caso)." : "") + "\n\nOs pagamentos registrados aqui somem desta lista.")) return;
+        var ant = cfg.itens.slice(); cfg.itens = cfg.itens.filter(function (z) { return z.id !== x.id; }); gravar().then(rec).catch(function (e) { cfg.itens = ant; A.avisar(A.msgErro(e), "erro"); });
+      };
+    });
+  }
+
+  window.AGE_COMBINADO = { ver: ver, carregar: carregar, tratarPix: tratarPix, _t: { mesmoNome: mesmoNome, saldo: saldo, parteValor: parteValor } };
+})();
