@@ -153,6 +153,9 @@
             return Promise.resolve(sb.rpc("func_telefone", { p_token: TOKEN })).then(function (t) { r.data.telefone_func = t && !t.error && typeof t.data === "string" ? t.data : ""; return r; }, function () { r.data.telefone_func = ""; return r; }).then(function () {
               // período de experiência (servicos/funcionario-experiencia.sql; sem o SQL ou sem experiência, não aparece o aviso)
               return Promise.resolve(sb.rpc("func_teste", { p_token: TOKEN })).then(function (t) { r.data.experiencia = t && !t.error && t.data && t.data.dias ? t.data : null; return r; }, function () { r.data.experiencia = null; return r; });
+            }).then(function () {
+              // liberação para trabalhar (servicos/funcionario-liberacao.sql; sem o SQL ou sem resposta, vale como liberado)
+              return Promise.resolve(sb.rpc("func_liberado", { p_token: TOKEN })).then(function (t) { r.data.liberado = t && !t.error && typeof t.data === "boolean" ? t.data : null; return r; }, function () { r.data.liberado = null; return r; });
             });
           });
         });
@@ -336,6 +339,7 @@
       (D.numero_func || (D.telefone_func && A.soDigitos(D.telefone_func)) ? '<div class="sub ident">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b>" : "") + (D.numero_func && D.telefone_func && A.soDigitos(D.telefone_func) ? " · " : "") + (D.telefone_func && A.soDigitos(D.telefone_func) ? '<a href="tel:' + esc(A.soDigitos(D.telefone_func)) + '" style="color:inherit;text-decoration:none">📞 ' + esc(fmtTel(D.telefone_func)) + "</a>" : "") + "</div>" : "") +
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
+    if (D.liberado === false) h += '<div class="aviso erro estado">⛔ <b>Você ainda não está liberado para trabalhar.</b> Fale com o responsável: ele precisa conferir seus documentos (exames e cursos) e liberar o seu acesso.</div>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlExperiencia() + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
     h += htmlPassos();
     h += htmlPendencias();
@@ -613,7 +617,13 @@
     var msg = bloqueioNavegacao(href);
     if (msg) { e.preventDefault(); e.stopPropagation(); avisoBloqueio(msg); }
   }, true);
+  // ⛔ não liberado pelo responsável: não registra ponto nem KM (o modo de teste &teste=1 libera, como nas outras travas)
+  function naoLiberado() {
+    if (D && D.liberado === false && !emTeste()) { A.janela('<p>⛔ <b>Você ainda não está liberado para trabalhar.</b></p><p>O responsável precisa conferir seus documentos (exames médicos, cursos e certificados) e liberar o seu acesso. Fale com ele pelo WhatsApp.</p>', { titulo: "Aguardando liberação" }); return true; }
+    return false;
+  }
   function fluxoPonto(tipo, servicoId) {
+    if (naoLiberado()) return;
     var nomeTipo = { chegada: "chegada", servico: "foto do serviço", saida: "saída" }[tipo];
     if (!servicoId && D.pontos_hoje.length) {
       // sugere o último serviço em que ele registrou algo hoje
@@ -1089,6 +1099,7 @@
     });
   }
   function fluxoKm(op) {
+    if (naoLiberado()) return;
     op = op || {};
     var u = ultimoKmHoje(null), vid = u ? u.veiculo_id : (D.veiculos.length === 1 ? D.veiculos[0].id : "");
     var aberto = Date.now(), melhor = null, vigia = null, foto = null, fotoKmRes = null;
