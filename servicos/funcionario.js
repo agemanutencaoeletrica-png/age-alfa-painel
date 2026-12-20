@@ -138,6 +138,13 @@
 
   // func_dados + agenda do funcionário (func_agenda; sem o SQL agenda-funcionario.sql ou sem sinal, a agenda fica vazia e o resto funciona)
   function buscarDados() {
+    return buscarDadosBase().then(function (r) {
+      if (!r || r.error || !r.data) return r;
+      // coletas de material enviadas pelo dono (servicos/coleta-motorista.sql; sem o SQL, segue sem a coleta)
+      return Promise.resolve(sb.rpc("func_coletas", { p_token: TOKEN })).then(function (c) { r.data.coletas = c && !c.error && Array.isArray(c.data) ? c.data : []; return r; }, function () { r.data.coletas = []; return r; });
+    });
+  }
+  function buscarDadosBase() {
     return sb.rpc("func_dados", { p_token: TOKEN }).then(function (r) {
       if (r.error || !r.data) return r;
       return Promise.resolve(sb.rpc("func_agenda", { p_token: TOKEN })).then(function (a) {
@@ -364,6 +371,7 @@
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
     if (D.liberado === false) h += '<div class="aviso erro estado">⛔ <b>Você ainda não está liberado para trabalhar.</b> Fale com o responsável: ele precisa conferir seus documentos (exames e cursos) e liberar o seu acesso.</div>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlExperiencia() + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
+    h += htmlColetas();
     h += htmlPassos();
     h += htmlPendencias();
     h += htmlDestino();
@@ -434,6 +442,7 @@
     $$("[data-dest-fim]").forEach(function (b) { b.onclick = function () { fluxoKm({ tipo: "fim" }); }; });
     $$("[data-dest-limpar]").forEach(function (b) { b.onclick = function () { guardarDestino(null); desenhar(); }; });
     $$("[data-dest-onde]").forEach(function (b) { b.onclick = function () { proximosDestinos(servicoPorId(b.dataset.destOnde)); }; });
+    $$("[data-coleta]").forEach(function (b) { b.onclick = function () { fluxoColeta(b.dataset.coleta); }; });
     if ($("#b-ocor")) $("#b-ocor").onclick = function () { fluxoOcorrencia(); };
     if ($("#b-dias")) $("#b-dias").onclick = function () { fluxoMeusDias(); };
     $$("#b-guia, [data-guia]").forEach(function (b) { b.onclick = function () { if (window.AGE_GUIA) window.AGE_GUIA.abrir(D); }; });
@@ -917,6 +926,104 @@
     if (dest && dest.tipo === "servico" && servicoPorId(dest.id)) return { n: 2, s: servicoPorId(dest.id) };
     return { n: 1 };
   }
+  // ---------- 🚚 coleta de material enviada pelo dono (servicos/coleta-motorista.sql) ----------
+  var COL_IT = { pendente: "⏳", ok: "✅", parcial: "🟡", faltou: "❌" };
+  function colTexto(i) { return (i.qtd ? String(i.qtd).replace(".", ",") + " " : "") + (i.un && i.un !== "un" ? i.un + " " : "") + i.descricao; }
+  function htmlColetas() {
+    var cs = D.coletas || []; if (!cs.length) return "";
+    return cs.map(function (c) {
+      var its = c.itens || [], feitos = its.filter(function (i) { return i.status !== "pendente"; }).length, enc = c.status === "concluida";
+      return '<div class="cartao" style="border-left:4px solid ' + (enc ? "#15803d" : "#d97706") + '"><b>🚚 ' + (enc ? "Coleta concluída" : "COLETA DE MATERIAL") + ' — ' + esc(c.local) + '</b>' +
+        '<div class="peq">' + esc((c.chamados || []).map(function (x) { return x.numero + (x.loja ? " (" + x.loja + ")" : ""); }).join(" · ")) + (c.requisicao ? " · requisição " + esc(c.requisicao) : "") + '</div>' +
+        '<div class="peq">' + (enc ? "✔ Concluída às " + esc(A.hora(c.concluido_em)) + " · " : "") + feitos + " de " + its.length + " itens conferidos" + ((c.fotos || []).length ? " · 📷 " + c.fotos.length : "") + '</div>' +
+        (c.obs_dono && !enc ? '<div class="peq mudo">💬 ' + esc(c.obs_dono) + "</div>" : "") +
+        '<div class="acoes">' + (!enc && (c.local_end || c.local) ? btnMapa("🗺️ Ver rota no mapa", c.local_end || c.local, c.local, "prim peq") : "") + '<button class="' + (enc ? "peq" : "bom grande") + '" data-coleta="' + esc(c.id) + '">' + (enc ? "👁 Ver" : "📋 Abrir a coleta e conferir o material") + "</button></div></div>";
+    }).join("");
+  }
+  function fluxoColeta(id) {
+    var c = (D.coletas || []).filter(function (x) { return x.id === id; })[0]; if (!c) return;
+    var enc = c.status === "concluida", its = JSON.parse(JSON.stringify(c.itens || [])), novas = [], obs = c.obs_motorista || "";
+    var j = A.janela('<div id="co-box"></div>', { titulo: "🚚 Coleta de material", fixa: true });
+    var el = j.el;
+    function erro(m) { var e = $("#co-erro", el); if (e) e.innerHTML = m ? '<div class="aviso erro">' + esc(m) + "</div>" : ""; }
+    function desenhar() {
+      var feitos = its.filter(function (i) { return i.status !== "pendente"; }).length;
+      $("#co-box", el).innerHTML =
+        '<div class="peq"><b>📍 ' + esc(c.local) + "</b>" + (c.local_end ? "<br>" + esc(c.local_end) : "") + "</div>" +
+        '<div class="peq">Chamados: ' + esc((c.chamados || []).map(function (x) { return x.numero + (x.loja ? " (" + x.loja + ")" : ""); }).join(" · ")) + (c.requisicao ? " · requisição " + esc(c.requisicao) : "") + (c.os ? " · O.S. " + esc(c.os) : "") + "</div>" +
+        (c.obs_dono ? '<div class="aviso peq">💬 ' + esc(c.obs_dono) + "</div>" : "") +
+        '<p class="peq mudo">' + (enc ? "Coleta já concluída." : "Confira cada material no centro de distribuição. Marque <b>Peguei</b>, <b>Parte</b> ou <b>Faltou</b>, e tire as fotos do material.") + " (" + feitos + " de " + its.length + ")</p>" +
+        its.map(function (i, n) {
+          var dis = enc ? " disabled" : "";
+          return '<div class="cartao" style="padding:8px"><div><b>' + COL_IT[i.status] + " " + esc(colTexto(i)) + "</b>" + (i.em ? ' <span class="peq mudo">' + esc(A.hora(i.em)) + "</span>" : "") + "</div>" +
+            '<div class="acoes" style="margin:4px 0"><button class="peq ' + (i.status === "ok" ? "bom" : "") + '" data-co-st="ok:' + n + '"' + dis + '>✅ Peguei</button><button class="peq ' + (i.status === "parcial" ? "bom" : "") + '" data-co-st="parcial:' + n + '"' + dis + '>🟡 Parte</button><button class="peq ' + (i.status === "faltou" ? "perigo" : "") + '" data-co-st="faltou:' + n + '"' + dis + ">❌ Faltou</button></div>" +
+            (i.status === "parcial" ? '<label class="peq">Quanto pegou? <input data-co-q="' + n + '" inputmode="decimal" style="width:90px" value="' + esc(i.qtd_pegou || "") + '"' + dis + "></label>" : "") +
+            '<input data-co-o="' + n + '" maxlength="300" placeholder="Observação (opcional)" value="' + esc(i.obs || "") + '"' + dis + "></div>";
+        }).join("") +
+        '<div class="peq"><b>📷 Fotos do material</b> (' + ((c.fotos || []).length + novas.length) + ")</div>" +
+        '<div id="co-prev" class="previa">' + novas.map(function (f, n) { return '<div style="position:relative;display:inline-block"><img alt="Foto ' + (n + 1) + '" src="' + f.url + '"><button type="button" class="peq perigo" data-co-fx="' + n + '" style="position:absolute;top:2px;right:2px">✕</button></div>'; }).join("") + "</div>" +
+        (enc ? "" : '<input type="file" accept="image/*" capture="environment" id="co-arq" class="oculto"><button class="prim grande" id="co-foto">📷 Tirar foto do material' + (novas.length ? " (mais uma)" : "") + "</button>" +
+          '<label for="co-obs" class="peq">Recado para o responsável</label><input id="co-obs" maxlength="1000" value="' + esc(obs) + '">') +
+        '<div id="co-erro"></div>' + (enc ? '<div class="acoes"><button id="co-x">Fechar</button></div>' : '<div class="acoes"><button class="grande" id="co-salvar">💾 Salvar e continuar depois</button><button class="bom grande" id="co-fim">✔ Concluir a coleta</button></div>');
+      ligar();
+    }
+    function ligar() {
+      $$("[data-co-st]", el).forEach(function (b) {
+        b.onclick = function () {
+          var p = b.dataset.coSt.split(":"), i = its[+p[1]]; lerCampos(); erro("");
+          i.status = p[0]; if (p[0] === "faltou") i.qtd_pegou = "0"; else if (p[0] === "ok") i.qtd_pegou = String(i.qtd || ""); else i.qtd_pegou = "";
+          i.em = new Date().toISOString(); desenhar();
+        };
+      });
+      $$("[data-co-fx]", el).forEach(function (b) { b.onclick = function () { var f = novas.splice(+b.dataset.coFx, 1)[0]; if (f && f.url) URL.revokeObjectURL(f.url); lerCampos(); desenhar(); }; });
+      if ($("#co-x", el)) $("#co-x", el).onclick = function () { j.fechar(); };
+      if ($("#co-foto", el)) {
+        var arq = $("#co-arq", el);
+        $("#co-foto", el).onclick = function () { if ((c.fotos || []).length + novas.length >= 30) { erro("No máximo 30 fotos."); return; } arq.value = ""; arq.click(); };
+        arq.onchange = function () {
+          var f = arq.files && arq.files[0]; if (!f) return; lerCampos(); erro("");
+          var quando = new Date(), b = $("#co-foto", el), linhas = ["AGE · COLETA DE MATERIAL · " + c.local, (D.funcionario ? D.funcionario.nome : ""), quando.toLocaleString("pt-BR"), (c.requisicao ? "Requisição " + c.requisicao : "")];
+          A.ocupado(b, true, "Preparando foto...");
+          A.prepararFoto(f, linhas).then(function (blob) {
+            novas.push({ blob: blob, url: URL.createObjectURL(blob), caminho: TOKEN + "/" + A.isoLocal(quando) + "/coleta-" + A.uuid() + ".jpg", enviada: false }); desenhar();
+          }).catch(function (e) { A.ocupado(b, false); erro(A.msgErro(e)); });
+        };
+      }
+      if ($("#co-salvar", el)) $("#co-salvar", el).onclick = function () { enviar(false, this); };
+      if ($("#co-fim", el)) $("#co-fim", el).onclick = function () { enviar(true, this); };
+    }
+    function lerCampos() {
+      $$("[data-co-q]", el).forEach(function (x) { its[+x.dataset.coQ].qtd_pegou = x.value.trim().replace(",", "."); });
+      $$("[data-co-o]", el).forEach(function (x) { its[+x.dataset.coO].obs = x.value.trim(); });
+      if ($("#co-obs", el)) obs = $("#co-obs", el).value.trim();
+    }
+    function enviar(concluir, b) {
+      lerCampos(); erro("");
+      var pend = its.filter(function (i) { return i.status === "pendente"; }), parcSem = its.filter(function (i) { return i.status === "parcial" && !(parseFloat(i.qtd_pegou) > 0); });
+      var algum = its.some(function (i) { return i.status === "ok" || i.status === "parcial"; }), fotos = (c.fotos || []).length + novas.length;
+      if (concluir) {
+        if (pend.length) { erro("Falta marcar " + pend.length + " item(ns): peguei, parte ou faltou."); return; }
+        if (parcSem.length) { erro("Informe quanto pegou nos itens marcados como parte."); return; }
+        if (algum && !fotos) { erro("Tire pelo menos uma foto do material que você pegou."); return; }
+        var falt = its.filter(function (i) { return i.status === "faltou" || i.status === "parcial"; }).length;
+        if (!A.confirmar(falt ? "Concluir a coleta com " + falt + " item(ns) faltando ou parcial? O responsável será avisado do que faltou." : "Concluir a coleta? Todos os materiais foram pegos.")) return;
+      }
+      A.ocupado(b, true, "Enviando...");
+      novas.reduce(function (p, f) { return p.then(function () { return enviarFoto(f); }); }, Promise.resolve()).then(function () {
+        return sb.rpc("func_coleta_salvar", { p_token: TOKEN, p_id: c.id, p_itens: its.map(function (i) { return { id: i.id, status: i.status, qtd_pegou: i.qtd_pegou || "", obs: i.obs || "" }; }),
+          p_fotos: novas.map(function (f) { return f.caminho; }), p_obs: obs, p_concluir: !!concluir });
+      }).then(function (r) {
+        if (r.error) throw r.error;
+        j.fechar(); A.avisar(concluir ? "✔ Coleta concluída e enviada ao responsável (" + A.hora(r.data.em) + ")." : "💾 Salvo. Você pode continuar depois.", "ok");
+        return carregar();
+      }).catch(function (e) {
+        A.ocupado(b, false); var m = A.msgErro(e);
+        erro(/func_coleta_salvar|schema cache|could not find/i.test(m) ? "A coleta ainda não foi liberada no sistema. Avise o responsável." : m);
+      });
+    }
+    desenhar();
+  }
+
   function htmlPassos() {
     var p = passoAtual(), dirige = (D.veiculos || []).length > 0;
     if (p.fim) return '<div class="aviso" style="border-left-color:var(--bom)">✅ <b>Dia encerrado</b>: veículo fechado. Bom descanso!</div>';
