@@ -1002,6 +1002,52 @@
     return h;
   }
 
+  // ---------- 👷 equipe no serviço (servicos/equipe-servico.sql): ajudante (só chegada e saída) e profissional extra (app completo) ----------
+  function ehAjudante(f) { var x = funcaoDe(f); return !!(x && /^ajud/.test(x.f || "")); }
+  function blocoEquipe(el, sv) {
+    var caixa = $("#es-equipe", el); if (!caixa) return;
+    function desenhar(lista) {
+      var titular = porId(S.func, sv.funcionario_id);
+      var ja = {}; lista.forEach(function (m) { ja[m.funcionario_id] = 1; });
+      var cand = S.func.filter(function (f) { return f.ativo && f.id !== sv.funcionario_id && !ja[f.id]; });
+      var ajs = cand.filter(ehAjudante), pros = cand.filter(function (f) { return !ehAjudante(f); });
+      function opc(l) { return l.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + "</option>"; }).join(""); }
+      caixa.innerHTML = '<label>👷 Equipe neste serviço</label>' +
+        '<div class="peq mudo" style="margin-bottom:4px">Quem está com o veículo é o “Funcionário” acima (' + (titular ? esc(titular.nome) : "defina primeiro") + '). O <b>ajudante</b> só registra chegada e saída no app dele (sem fotos nem relatório). Outro <b>profissional</b> tem o app completo.</div>' +
+        (lista.length ? lista.map(function (m) {
+          var f = porId(S.func, m.funcionario_id);
+          return '<div class="linha" style="padding:3px 0"><span>' + (m.papel === "ajudante" ? "👷 Ajudante" : "🔧 Profissional") + ": <b>" + esc(f ? f.nome : "?") + '</b></span><button class="peq perigo dir" data-eq-tirar="' + m.id + '">Tirar</button></div>';
+        }).join("") : '<div class="peq mudo">Sem equipe: o serviço é só do funcionário acima.</div>') +
+        (sv.funcionario_id ? '<div class="duas" style="margin-top:6px"><div><select id="eq-aj"><option value="">➕ Incluir ajudante…</option>' + opc(ajs) + '</select>' + (ajs.length ? "" : '<div class="peq mudo">Nenhum ajudante livre: cadastre a função “Ajudante…” em Equipe.</div>') + '</div>' +
+        '<div><select id="eq-pr"><option value="">➕ Incluir outro profissional…</option>' + opc(pros) + "</select></div></div>" : "");
+      function incluir(id, papel) {
+        if (!id) return;
+        q(sb.from("servico_equipe").insert({ servico_id: sv.id, funcionario_id: id, papel: papel }).select().single()).then(function (n) {
+          lista.push(n); var f = porId(S.func, id);
+          if (P.auditarFunc) P.auditarFunc([{ id: id, nome: f ? f.nome : "", campo: "equipe", antes: "", depois: (papel === "ajudante" ? "ajudante" : "profissional") + " no serviço " + (sv.descricao || "").slice(0, 60) }]);
+          A.avisar("✅ " + (f ? f.nome : "Pessoa") + " incluído na equipe. Ele(a) vê o serviço no app dele.", "ok"); desenhar(lista);
+        }).catch(function (e) { A.avisar(/servico_equipe|schema cache|does not exist/i.test(A.msgErro(e)) ? "Rode o servicos/equipe-servico.sql no Supabase para usar a equipe." : A.msgErro(e), "erro"); });
+      }
+      var a = $("#eq-aj", caixa), b = $("#eq-pr", caixa);
+      if (a) a.onchange = function () { incluir(a.value, "ajudante"); };
+      if (b) b.onchange = function () { incluir(b.value, "profissional"); };
+      $$("[data-eq-tirar]", caixa).forEach(function (bt) {
+        bt.onclick = function () {
+          q(sb.from("servico_equipe").delete().eq("id", bt.dataset.eqTirar)).then(function () {
+            var i = lista.findIndex(function (m) { return m.id === bt.dataset.eqTirar; }); var m = lista[i]; if (i >= 0) lista.splice(i, 1);
+            var f = m && porId(S.func, m.funcionario_id);
+            if (m && P.auditarFunc) P.auditarFunc([{ id: m.funcionario_id, nome: f ? f.nome : "", campo: "equipe", antes: (m.papel === "ajudante" ? "ajudante" : "profissional") + " no serviço " + (sv.descricao || "").slice(0, 60), depois: "tirado" }]);
+            desenhar(lista);
+          }).catch(function (e) { A.avisar(A.msgErro(e), "erro"); });
+        };
+      });
+    }
+    caixa.innerHTML = carregando();
+    (S.funcao ? Promise.resolve() : carregarFuncoes()).then(function () { return q(sb.from("servico_equipe").select("*").eq("servico_id", sv.id)); }).then(desenhar).catch(function (e) {
+      caixa.innerHTML = /servico_equipe|schema cache|does not exist/i.test(A.msgErro(e)) ? '<div class="aviso">👷 Para montar equipe (ajudante), rode o <b>servicos/equipe-servico.sql</b> no Supabase.</div>' : '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>";
+    });
+  }
+
   // ---------- etapa do serviço: 📐 orçamento (visita para orçar, fotos do local) ou 🔧 serviço (executar; fecha só com foto do serviço feito) ----------
   var ETAPAS = { orcamento: "📐 Orçamento", servico: "🔧 Serviço" };
   var RE_ORC = /fazer\s+or[cç]amento|\(\s*fazer\s+or|\bor[cç]ar\b|levantamento|visita\s+(t[eé]cnica|para\s+or)/i;
@@ -2678,6 +2724,7 @@
       '<div class="peq" id="es-tel-linha">' + htmlTelLoja(o) + "</div>" +
       '<div class="duas"><div><label for="es-func">Funcionário</label><select id="es-func">' + opcoesFunc(s.categoria, s.funcionario_id) + "</select></div>" +
       '<div><label for="es-data">Data prevista</label><input type="date" id="es-data" value="' + esc(s.data_prevista || "") + '"></div></div>' +
+      '<div id="es-equipe" style="margin:6px 0"></div>' +
       '<div class="duas"><div><label for="es-st">Situação</label><select id="es-st">' + Object.keys(A.STATUS).map(function (k) {
         return '<option value="' + k + '"' + (k === s.status ? " selected" : "") + ">" + A.STATUS[k] + "</option>";
       }).join("") + "</select></div>" +
@@ -2798,6 +2845,7 @@
       };
     };
     $("#es-hist", el).onclick = function () { historicoVisitas(o); };
+    blocoEquipe(el, s);
     $("#es-tel-linha", el).onclick = function (e) {
       if (!e.target.closest || !e.target.closest("[data-es-tel]")) return;
       editarTelLoja(o, function () { $("#es-tel-linha", el).innerHTML = htmlTelLoja(o); });
@@ -3102,7 +3150,11 @@
       if (F.veic) cons = cons.eq("veiculo_id", F.veic);
       if (F.func) cons = cons.eq("funcionario_id", F.func);
       l.innerHTML = carregando();
-      q(cons).then(function (regs) {
+      var eqP = Promise.all([
+        q(sb.from("servico_equipe").select("servico_id,funcionario_id,papel").limit(3000)).catch(function () { return []; }),
+        q(sb.from("pontos").select("funcionario_id,servico_id,tipo,criado_em").in("tipo", ["chegada", "saida"]).gte("criado_em", ini.toISOString()).lt("criado_em", fim.toISOString()).limit(5000)).catch(function () { return []; })
+      ]);
+      q(cons).then(function (regs) { return eqP.then(function (e) { equipeKm = { eq: e[0], pt: e[1] }; return regs; }); }).then(function (regs) {
         regs.forEach(registrarInfoKm);
         usos = usosKm(regs);
         if (!usos.length) { l.innerHTML = '<div class="cartao vazio">Nenhum registro de KM neste período.</div>'; return; }
@@ -3123,13 +3175,34 @@
             (u.km !== null ? '<span class="dir forte">' + A.numero(u.km, 0) + " km</span>" : '<span class="dir selo atencao">' + (u.ini ? "sem registro de fim" : "sem registro de início") + "</span>") + "</div>" +
             '<div class="peq mudo">' + A.data(dia) + " · " + (u.ini ? "início " + A.hora(u.ini.criado_em) + " com " + A.numero(u.ini.km, 0) + " km" + (u.ini.combustivel ? " · ⛽ " + esc(nomeComb(u.ini.combustivel)) : "") + (u.ini.lat === null ? " (sem GPS)" : "") : "—") +
             " → " + (u.fim ? "fim " + A.hora(u.fim.criado_em) + " com " + A.numero(u.fim.km, 0) + " km" + (u.fim.combustivel ? " · ⛽ " + esc(nomeComb(u.fim.combustivel)) : "") + (u.fim.lat === null ? " (sem GPS)" : "") : "—") + "</div>" +
-            (u.lojas && u.lojas.length ? '<div class="peq" style="margin-top:4px">' + u.lojas.map(function (k) { return (k.tipo === "chegada" ? "📍 Chegada " : "🏪 Saída ") + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " · " + A.numero(k.km, 0) + " km" + (k.combustivel ? " · ⛽ " + esc(nomeComb(k.combustivel)) : ""); }).join("<br>") + "</div>" : "") + htmlTrechos(u) + htmlAbast(u) + htmlLuzes(u) +
+            (u.lojas && u.lojas.length ? '<div class="peq" style="margin-top:4px">' + u.lojas.map(function (k) { return (k.tipo === "chegada" ? "📍 Chegada " : "🏪 Saída ") + (lojaDoKm(k) ? esc(lojaDoKm(k)) + " " : "") + A.hora(k.criado_em) + " · " + A.numero(k.km, 0) + " km" + (k.combustivel ? " · ⛽ " + esc(nomeComb(k.combustivel)) : ""); }).join("<br>") + "</div>" : "") + htmlTrechos(u) + htmlAbast(u) + htmlLuzes(u) + htmlQuemFoi(u) +
             '<div class="fotos">' + [u.ini].concat(u.lojas || [], [u.fim]).filter(Boolean).map(function (k) { return htmlFoto(k.foto, (k.tipo === "fim" ? "Fim " : k.tipo === "loja" ? "Saída loja " : k.tipo === "chegada" ? "Chegada loja " : "Início ") + A.hora(k.criado_em)); }).join("") + "</div></div>";
         }).join("") + '<p class="mudo peq">Toque na foto para ver o painel do carro e o local (GPS). Os lugares visitados aparecem no <a href="#ponto">Ponto</a> (chegada e saída com GPS).</p>';
         hidratarFotos(l);
       }).catch(function (e) { l.innerHTML = '<div class="aviso erro">' + esc(A.msgErro(e)) + "</div>"; });
     }
     carregar();
+  }
+  var equipeKm = { eq: [], pt: [] };
+  // 👥 quem foi no carro: ajudantes e outros profissionais dos serviços que o motorista atendeu naquele dia
+  function htmlQuemFoi(u) {
+    var dia = A.isoLocal(new Date(refUso(u).criado_em));
+    var meus = equipeKm.pt.filter(function (p) { return p.funcionario_id === u.func && p.servico_id && A.isoLocal(new Date(p.criado_em)) === dia; });
+    var ids = {}; meus.forEach(function (p) { ids[p.servico_id] = 1; });
+    var gente = {};
+    equipeKm.eq.forEach(function (m) {
+      if (!ids[m.servico_id]) return;
+      var g = gente[m.funcionario_id] = gente[m.funcionario_id] || { papel: m.papel, lojas: [] };
+      var sv = porId(S.serv, m.servico_id), ob = sv && porId(S.obras, sv.obra_id), nome = ob ? ob.cliente : "";
+      var pt = equipeKm.pt.filter(function (p) { return p.funcionario_id === m.funcionario_id && p.servico_id === m.servico_id && p.tipo === "chegada" && A.isoLocal(new Date(p.criado_em)) === dia; })[0];
+      var txt = nome + (pt ? " (chegou " + A.hora(pt.criado_em) + ")" : " (sem chegada registrada)");
+      if (g.lojas.indexOf(txt) < 0) g.lojas.push(txt);
+    });
+    var ks = Object.keys(gente);
+    if (!ks.length) return "";
+    return '<div class="peq" style="margin-top:4px">👥 <b>Foram junto:</b> ' + ks.map(function (id) {
+      return esc(nomeFunc(id)) + " (" + (gente[id].papel === "ajudante" ? "ajudante" : "profissional") + ") — " + gente[id].lojas.map(esc).join("; ");
+    }).join(" · ") + "</div>";
   }
   function csvKm(usos) {
     if (!usos || !usos.length) { A.avisar("Nada para exportar neste período."); return; }
@@ -6264,13 +6337,13 @@
     c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
         return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + (f.numero ? '<span class="selo">Nº ' + esc(String(f.numero).padStart(2, "0")) + "</span> " : "") + esc(f.nome) + "</h3>" +
-          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloFuncao(f) + seloCnh(f) + seloExperiencia(f) +
+          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloFuncao(f) + seloCnh(f) + seloExperiencia(f) + (window.AGE_DOCSEQ ? window.AGE_DOCSEQ.selos(f) : "") +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
           (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
           (f.ativo ? '<div class="acoes"><button class="peq" data-copiar="' + f.id + '">🔗 Copiar link</button>' +
             (f.telefone ? '<a class="botao peq zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, msgLink(f))) + '">📲 Enviar link</a>' : "") +
             (f.email ? '<a class="botao peq" href="mailto:' + esc(f.email) + "?subject=" + encodeURIComponent("Seu link do app da AGE") + "&body=" + encodeURIComponent(msgLink(f).replace(/\*/g, "")) + '">✉ Enviar por e-mail</a>' : "") +
-            '<button class="peq" data-editar="' + f.id + '">Editar</button>' + botaoPagtos(f) + '<button class="peq perigo" data-bloq="' + f.id + '" title="Desativa: não recebe mais serviço e o link dele para de funcionar">🚫 Bloquear</button></div>' : '<div class="acoes"><button class="peq" data-bloq="' + f.id + '">✅ Reativar</button><button class="peq" data-editar="' + f.id + '">Editar / apagar</button>' + botaoPagtos(f) + "</div>") + "</div>";
+            '<button class="peq" data-editar="' + f.id + '">Editar</button>' + (window.AGE_DOCSEQ ? '<button class="peq" data-docs="' + f.id + '" title="Exames médicos, cursos e certificados; liberar para trabalhar">📂 Documentos</button>' : "") + botaoPagtos(f) + '<button class="peq perigo" data-bloq="' + f.id + '" title="Desativa: não recebe mais serviço e o link dele para de funcionar">🚫 Bloquear</button></div>' : '<div class="acoes"><button class="peq" data-bloq="' + f.id + '">✅ Reativar</button><button class="peq" data-editar="' + f.id + '">Editar / apagar</button>' + botaoPagtos(f) + "</div>") + "</div>";
       }).join("") : '<div class="cartao vazio">Cadastre o primeiro funcionário.</div>') +
       '<p class="mudo peq">Cada funcionário tem um link próprio e secreto. Se alguém perder o celular ou sair da empresa, use “Editar” → “Gerar novo link” ou desative: o link antigo para de funcionar na hora.</p>' +
       '<div class="acoes"><button class="peq" id="be-aud">🔎 Auditoria de área e função</button></div>' +
@@ -6284,6 +6357,8 @@
     ligarCandidatos(c);
     $$("[data-copiar]", c).forEach(function (b) { b.onclick = function () { copiar(linkFunc(porId(S.func, b.dataset.copiar))); }; });
     $$("[data-editar]", c).forEach(function (b) { b.onclick = function () { editarFunc(b.dataset.editar); }; });
+    $$("[data-docs]", c).forEach(function (b) { b.onclick = function () { window.AGE_DOCSEQ.abrir(P, porId(S.func, b.dataset.docs), function () { if (c.isConnected) verEquipe(c); }); }; });
+    if (window.AGE_DOCSEQ && !S.docsLidos) { S.docsLidos = true; window.AGE_DOCSEQ.carregar(P).then(function () { if (c.isConnected) verEquipe(c); }); }
     // 🚫 Bloquear / ✅ Reativar (campo "ativo": inativo não recebe serviço novo, some das listas de escolha e o link para de funcionar)
     $$("[data-bloq]", c).forEach(function (b) {
       b.onclick = function () {
@@ -6614,6 +6689,18 @@
     var x = funcaoDe(f); if (!x || !x.f) return "";
     return '<span class="selo ' + (/pint/.test(x.f) ? "pintura" : "eletrica") + '" title="' + (x.desde ? "Nesta função desde " + esc(A.dataSimples(x.desde)) : "") + '">👷 ' + esc(funcaoNome(x.f)) + "</span>";
   }
+  // acrescenta linhas ao histórico (quem = e-mail logado, quando = agora). Só acrescenta.
+  function auditarFunc(regs) {
+    if (!regs.length) return Promise.resolve();
+    return sb.auth.getSession().then(function (r) { var se = r.data && r.data.session; return (se && se.user && se.user.email) || "dono"; }).then(function (por) {
+      return cfgLerChave("funcionarios_auditoria").then(function (c) {
+        if (c.erro) throw new Error("sem leitura");
+        var hist = c.valor && Array.isArray(c.valor.hist) ? c.valor.hist : [], agora = new Date().toISOString();
+        regs.forEach(function (x) { x.em = agora; x.por = por; hist.push(x); });
+        return cfgGravarChave("funcionarios_auditoria", c.existe, { hist: hist.slice(-5000) });
+      });
+    });
+  }
   // grava o que mudou de área/função com quem, quando (hoje, automático) e o antes → depois
   function registrarMudancasFunc(f, n, fnNova, antes) {
     var regs = [], fnAntes = antes ? antes.funcao : (funcaoDe(f) || {}).f || "", hoje = A.isoLocal(new Date());
@@ -6627,14 +6714,7 @@
     if (fnAntes !== (fnNova || "")) { if (fnNova) S.funcao[n.id] = { f: fnNova, desde: hoje }; else delete S.funcao[n.id]; }
     else if (!f && fnNova) S.funcao[n.id] = { f: fnNova, desde: hoje };
     if (!regs.length) return Promise.resolve();
-    return sb.auth.getSession().then(function (r) { var se = r.data && r.data.session; return (se && se.user && se.user.email) || "dono"; }).then(function (por) {
-      return cfgLerChave("funcionarios_auditoria").then(function (c) {
-        if (c.erro) throw new Error("sem leitura");
-        var hist = c.valor && Array.isArray(c.valor.hist) ? c.valor.hist : [], agora = new Date().toISOString();
-        regs.forEach(function (x) { x.em = agora; x.por = por; hist.push(x); });
-        return cfgGravarChave("funcionarios_auditoria", c.existe, { hist: hist.slice(-5000) });
-      });
-    }).then(function () {
+    return auditarFunc(regs).then(function () {
       if (fnAntes === (fnNova || "") && !(!f && fnNova)) return;
       return cfgLerChave("funcionarios_funcao").then(function (c) {
         if (c.erro) throw new Error("sem leitura");
@@ -6799,7 +6879,7 @@
         S.func.sort(function (a, b2) { return a.nome.localeCompare(b2.nome); });
         j.fechar(); rota();
         if (!f) {
-          A.janela('<p>Funcionário cadastrado. Envie o link pessoal para ' + esc(n.nome) + ":</p>" +
+          A.janela('<p>Funcionário cadastrado. Envie o link pessoal para ' + esc(n.nome) + ":</p>" + (n.liberado === false ? '<div class="aviso erro">⛔ Ele ainda <b>não está liberado</b> para trabalhar. Em Equipe → 📂 Documentos, anexe os exames e cursos e toque em “Liberar para trabalhar”.</div>' : "") +
             '<div class="acoes">' + (n.telefone ? '<a class="botao zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(n.telefone, msgLink(n))) + '">📲 Enviar no WhatsApp</a>' : "") +
             '<button id="ok-copiar">🔗 Copiar link</button></div>', { titulo: "Pronto" }).el.querySelector("#ok-copiar").onclick = function () { copiar(linkFunc(n)); };
         } else A.avisar("Salvo", "ok");
@@ -6841,6 +6921,7 @@
     val: val, nulo: nulo, htmlFoto: htmlFoto, hidratarFotos: hidratarFotos, infoFoto: infoFoto, registrarInfoPonto: registrarInfoPonto,
     opcoesFunc: opcoesFunc, formParte: formParte, botaoZap: botaoZap, seloOS: seloOS, abrirServico: abrirServico, abrirRelatorio: abrirRelatorio,
     novoServico: function (obraId, pre) { novoServico(obraId, pre); },
+    cfgLerChave: cfgLerChave, cfgGravarChave: cfgGravarChave, auditarFunc: auditarFunc, funcaoDe: funcaoDe, funcaoNome: funcaoNome, carregarFuncoes: carregarFuncoes,
     carregarJsPdf: carregarJsPdf, previaPdf: previaPdf, baixarFotos: baixarFotos, compartilharFotos: compartilharFotos, rota: rota, recarregar: function () { return carregarBase().then(function () { rota(); }); }, atualizarAbas: function () { desenharAbas(location.hash.slice(1) || "hoje"); }, resumoServ: resumoServ, importarChamado: importarChamado, carregarJsPdf: carregarJsPdf, baixar: baixar, baixarFotos: baixarFotos, compartilharFotos: compartilharFotos, podeCompartilharArquivo: podeCompartilharArquivo, UNIDADES: UNIDADES, carregarLeaflet: carregarLeaflet,
     // 🧾 Compras → orçamento de materiais com os itens de uma nota
     // 📑 Propostas prontas → orçamento do app já preenchido

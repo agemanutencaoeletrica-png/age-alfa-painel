@@ -153,11 +153,37 @@
             return Promise.resolve(sb.rpc("func_telefone", { p_token: TOKEN })).then(function (t) { r.data.telefone_func = t && !t.error && typeof t.data === "string" ? t.data : ""; return r; }, function () { r.data.telefone_func = ""; return r; }).then(function () {
               // período de experiência (servicos/funcionario-experiencia.sql; sem o SQL ou sem experiência, não aparece o aviso)
               return Promise.resolve(sb.rpc("func_teste", { p_token: TOKEN })).then(function (t) { r.data.experiencia = t && !t.error && t.data && t.data.dias ? t.data : null; return r; }, function () { r.data.experiencia = null; return r; });
+            }).then(function () {
+              // liberação para trabalhar (servicos/funcionario-liberacao.sql; sem o SQL ou sem resposta, vale como liberado)
+              return Promise.resolve(sb.rpc("func_liberado", { p_token: TOKEN })).then(function (t) { r.data.liberado = t && !t.error && typeof t.data === "boolean" ? t.data : null; return r; }, function () { r.data.liberado = null; return r; });
+            }).then(function () {
+              // equipe no serviço (servicos/equipe-servico.sql; sem o SQL, segue sem equipe)
+              return Promise.resolve(sb.rpc("func_equipe", { p_token: TOKEN })).then(function (e) { juntarEquipe(r.data, e && !e.error ? e.data : null); return r; }, function () { juntarEquipe(r.data, null); return r; });
             });
           });
         });
       });
     });
+  }
+  // 👷 serviços em que ele está na equipe entram na lista (ajudante: só chegada e saída; profissional: app completo) e mostram com quem vai
+  function juntarEquipe(d, e) {
+    d.equipe_meus = e && e.meus && typeof e.meus === "object" ? e.meus : {};
+    var ja = {}; d.servicos.forEach(function (x) { ja[x.id] = 1; });
+    ((e && e.comigo) || []).forEach(function (x) {
+      if (ja[x.id]) return;
+      x.na_equipe = true; x.ajudante = x.papel === "ajudante"; d.servicos.push(x);
+    });
+    // ajudante no fim da lista: os fluxos que pegam "o primeiro serviço" caem num serviço dele
+    d.servicos.sort(function (a, b) { return (a.ajudante ? 1 : 0) - (b.ajudante ? 1 : 0); });
+  }
+  function htmlEquipeServico(s) {
+    var l = s.ajudante || s.na_equipe ? (s.colegas || []) : ((D.equipe_meus || {})[s.id] || []);
+    if (!l.length && !s.na_equipe) return "";
+    var nomes = l.map(function (c) { return esc(c.nome) + " (" + (c.papel === "ajudante" ? "ajudante" : "profissional") + ")"; });
+    var topo = s.ajudante ? "👷 <b>Você é o ajudante</b> neste serviço, com <b>" + esc(s.titular || "o profissional") + "</b>. Registre só a <b>chegada</b> e a <b>saída</b>; fotos e relatório são do profissional."
+      : s.na_equipe ? "👷 Serviço em <b>equipe</b>, com <b>" + esc(s.titular || "") + "</b>. Você tira as suas fotos e envia o seu relatório."
+      : "👷 <b>Equipe indo à mesma loja:</b> " + nomes.join(", ") + ".";
+    return '<div class="aviso" style="margin:8px 0 0;border-left-color:var(--prim,#2563eb)">' + topo + ((s.ajudante || s.na_equipe) && nomes.length ? "<br>Também vão: " + nomes.join(", ") + "." : "") + "</div>";
   }
   // relatórios que o funcionário enviou hoje (servicos/relatorios-hoje.sql; sem o SQL vale só o controle do próprio aparelho)
   function buscarRelHoje(r) {
@@ -336,6 +362,7 @@
       (D.numero_func || (D.telefone_func && A.soDigitos(D.telefone_func)) ? '<div class="sub ident">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b>" : "") + (D.numero_func && D.telefone_func && A.soDigitos(D.telefone_func) ? " · " : "") + (D.telefone_func && A.soDigitos(D.telefone_func) ? '<a href="tel:' + esc(A.soDigitos(D.telefone_func)) + '" style="color:inherit;text-decoration:none">📞 ' + esc(fmtTel(D.telefone_func)) + "</a>" : "") + "</div>" : "") +
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
+    if (D.liberado === false) h += '<div class="aviso erro estado">⛔ <b>Você ainda não está liberado para trabalhar.</b> Fale com o responsável: ele precisa conferir seus documentos (exames e cursos) e liberar o seu acesso.</div>';
     h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlExperiencia() + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
     h += htmlPassos();
     h += htmlPendencias();
@@ -451,15 +478,15 @@
       (s.referencia ? '<div class="peq">🔖 ' + esc(s.referencia) + "</div>" : "") +
       (s.endereco ? '<div class="peq">📍 ' + esc(s.endereco) + " " + btnMapa("🗺️ Mapa", s.endereco, s.cliente, "peq") + "</div>" : "") +
       (s.telefone ? '<div class="peq"><a href="tel:' + esc(A.soDigitos(s.telefone)) + '">📞 ' + esc(s.telefone) + "</a></div>" : "") +
-      htmlColeta(s) +
+      htmlEquipeServico(s) + htmlColeta(s) +
       (s.descricao ? '<p style="white-space:pre-wrap;margin:8px 0 0">' + esc(s.descricao) + "</p>" : "") +
       (s.observacoes && !/^Criado por .* pelo app$/.test(s.observacoes) ? '<p class="mudo peq" style="white-space:pre-wrap;margin:6px 0 0">Obs.: ' + esc(s.observacoes) + "</p>" : "") +
       '<div class="acoes">' + (cheg ? '<span class="selo bom" title="A chegada vale para todos os chamados desta loja">✔ Chegada ' + A.hora(cheg.criado_em) + "</span>" +
         '<button class="peq" data-ponto="saida" data-serv="' + s.id + '">🏁 Saída da loja</button>' :
         (sai ? '<span class="selo">🏁 Saiu ' + A.hora(sai.criado_em) + '</span><button class="peq" data-dest-onde="' + s.id + '">➡️ Para onde agora?</button>' : "") +
         '<button class="peq" data-ponto="chegada" data-serv="' + s.id + '">📍 ' + (sai ? "Cheguei de novo" : "Cheguei aqui") + (mesmaLoja(s).length > 1 ? " (" + mesmaLoja(s).length + " chamados)" : "") + "</button>") +
-      '<button class="peq" data-ponto="servico" data-serv="' + s.id + '">📷 Foto</button>' +
-      '<button class="peq" data-relatorio="' + s.id + '">📝 Relatório</button><button class="peq" data-comp="' + s.id + '">📤 Compartilhar</button></div></div>';
+      (s.ajudante ? "" : '<button class="peq" data-ponto="servico" data-serv="' + s.id + '">📷 Foto</button>' +
+      '<button class="peq" data-relatorio="' + s.id + '">📝 Relatório</button><button class="peq" data-comp="' + s.id + '">📤 Compartilhar</button>') + "</div></div>";
     return h;
   }
 
@@ -484,8 +511,9 @@
         (x.data_prevista ? '<span class="dir mudo peq">📅 ' + A.dataSimples(x.data_prevista) + "</span>" : "") + "</div>" +
         '<div class="peq" style="margin-top:4px">' + (orc ? "📐 <b>ORÇAMENTO</b>: só visita para orçar. Não execute." : "🔧 <b>EXECUTAR</b>. Para concluir, fotos do serviço realizado.") + "</div>" +
         (x.referencia ? '<div class="peq">🔖 ' + esc(x.referencia) + "</div>" : "") + htmlColeta(x) +
+        htmlEquipeServico(x) +
         (x.descricao ? '<p style="white-space:pre-wrap;margin:6px 0 0">' + esc(x.descricao) + "</p>" : "") +
-        '<div class="acoes"><button class="peq" data-ponto="servico" data-serv="' + x.id + '">📷 Foto</button><button class="peq" data-relatorio="' + x.id + '">📝 Relatório</button><button class="peq" data-comp="' + x.id + '">📤 Compartilhar</button></div></div>';
+        (x.ajudante ? "" : '<div class="acoes"><button class="peq" data-ponto="servico" data-serv="' + x.id + '">📷 Foto</button><button class="peq" data-relatorio="' + x.id + '">📝 Relatório</button><button class="peq" data-comp="' + x.id + '">📤 Compartilhar</button></div>') + "</div>";
     });
     return h + "</div>";
   }
@@ -520,9 +548,10 @@
     return h;
   }
 
-  function opcoesServico(selecionado, comVazio) {
+  function opcoesServico(selecionado, comVazio, comAjudante) {
     var h = comVazio ? '<option value="">Sem serviço específico</option>' : "";
     D.servicos.forEach(function (s) {
+      if (s.ajudante && !comAjudante) return;   // ajudante não tira foto do serviço nem envia relatório
       h += '<option value="' + s.id + '"' + (s.id === selecionado ? " selected" : "") + ">" + esc(nomeServico(s)) + "</option>";
     });
     return h;
@@ -549,7 +578,7 @@
     }
     if (tipo === "saida" && sv) {
       var rel = lerRel().ids;
-      if (!mesmaLoja(sv).some(function (x) { return rel[x.id]; })) return "📝 Antes da saída, envie o <b>relatório</b> do serviço em <b>" + esc(sv.cliente) + "</b> (concluído, só orçamento ou que precisa voltar).";
+      if (mesmaLoja(sv).some(function (x) { return !x.ajudante; }) && !mesmaLoja(sv).some(function (x) { return rel[x.id]; })) return "📝 Antes da saída, envie o <b>relatório</b> do serviço em <b>" + esc(sv.cliente) + "</b> (concluído, só orçamento ou que precisa voltar).";
     }
     return "";
   }
@@ -613,7 +642,14 @@
     var msg = bloqueioNavegacao(href);
     if (msg) { e.preventDefault(); e.stopPropagation(); avisoBloqueio(msg); }
   }, true);
+  // ⛔ não liberado pelo responsável: não registra ponto nem KM (o modo de teste &teste=1 libera, como nas outras travas)
+  function naoLiberado() {
+    if (D && D.liberado === false && !emTeste()) { A.janela('<p>⛔ <b>Você ainda não está liberado para trabalhar.</b></p><p>O responsável precisa conferir seus documentos (exames médicos, cursos e certificados) e liberar o seu acesso. Fale com ele pelo WhatsApp.</p>', { titulo: "Aguardando liberação" }); return true; }
+    return false;
+  }
   function fluxoPonto(tipo, servicoId) {
+    if (naoLiberado()) return;
+    if (tipo === "servico" && servicoId && (servicoPorId(servicoId) || {}).ajudante) { avisoBloqueio("👷 Você é o <b>ajudante</b> neste serviço: registra só a <b>chegada</b> e a <b>saída</b>. A foto do serviço é do profissional."); return; }
     var nomeTipo = { chegada: "chegada", servico: "foto do serviço", saida: "saída" }[tipo];
     if (!servicoId && D.pontos_hoje.length) {
       // sugere o último serviço em que ele registrou algo hoje
@@ -622,7 +658,8 @@
       }
     }
     if (!servicoId && tipo === "chegada") { var dd = lerDestino(); if (dd && dd.tipo === "servico" && servicoPorId(dd.id)) servicoId = dd.id; }
-    if (!servicoId && D.servicos.length === 1) servicoId = D.servicos[0].id;
+    if (!servicoId && D.servicos.length === 1 && !(tipo === "servico" && D.servicos[0].ajudante)) servicoId = D.servicos[0].id;
+    if (tipo === "servico" && !D.servicos.some(function (x) { return !x.ajudante; })) { avisoBloqueio("👷 Você é <b>ajudante</b>: registra só a <b>chegada</b> e a <b>saída</b>. Fotos do serviço e relatório são do profissional."); return; }
     var svIni = servicoId ? servicoPorId(servicoId) : null, jaNaLoja = tipo === "chegada" && svIni ? chegadaNaLoja(svIni) : null;
     if (jaNaLoja) { A.avisar("Você já está nesta loja desde as " + A.hora(jaNaLoja.criado_em) + ". Registre a Saída quando terminar aqui.", "erro"); return; }
     var bq0 = bloqueioPasso(tipo, svIni); if (bq0) { avisoBloqueio(bq0); return; }
@@ -633,7 +670,7 @@
     var j = A.janela(
       (tipo === "saida" && !D.pontos_hoje.some(function (p) { return p.tipo === "chegada"; }) ?
         '<div class="aviso">Você não registrou a chegada hoje. Se esqueceu, avise o responsável.</div>' : "") +
-      "<label for=\"fp-serv\">Serviço</label><select id=\"fp-serv\">" + opcoesServico(servicoId, true) + "</select>" +
+      "<label for=\"fp-serv\">Serviço</label><select id=\"fp-serv\">" + opcoesServico(servicoId, true, tipo !== "servico") + "</select>" +
       '<button class="texto peq" id="fp-novo">➕ Não está na lista? Cadastrar o serviço</button>' +
       '<div id="fp-gps" class="aviso">📡 Procurando sua localização...</div>' +
       '<button class="texto peq" id="fp-gps-de-novo">↻ Tentar localização de novo</button>' +
@@ -682,7 +719,7 @@
     $("#fp-novo", el).onclick = function () {
       novoServico(function (id) {
         var sel = $("#fp-serv", el);
-        if (sel) { sel.innerHTML = opcoesServico(id, true); sel.value = id; }
+        if (sel) { sel.innerHTML = opcoesServico(id, true, tipo !== "servico"); sel.value = id; }
       });
     };
 
@@ -845,8 +882,9 @@
     var l = [], rel = lerRel().ids, vistos = {};
     D.servicos.forEach(function (s) {
       var k = chaveLoja(s); if (vistos[k]) return; vistos[k] = 1;
-      var cheg = chegadaNaLoja(s), sai = saidaDaLoja(s), r = rel[s.id];
+      var cheg = chegadaNaLoja(s), sai = saidaDaLoja(s), r = rel[s.id], soAj = !mesmaLoja(s).some(function (x) { return !x.ajudante; });
       if (cheg && Date.now() - new Date(cheg.criado_em).getTime() > 4 * 3600e3) l.push({ t: "🏁 Esqueceu a saída de <b>" + esc(s.cliente) + "</b>? A chegada foi às " + A.hora(cheg.criado_em) + ".", b: "Registrar saída", a: "saida", id: s.id });
+      if (soAj) return;   // ajudante não envia relatório
       if ((sai || r) && !r) l.push({ t: "📝 Falta o <b>relatório</b> de <b>" + esc(s.cliente) + "</b> (você já saiu de lá).", b: "Enviar relatório", a: "rel", id: s.id });
       else if (r && !r.concl && !r.orc && !r.volta) l.push({ t: "⚠️ <b>" + esc(s.cliente) + "</b>: relatório enviado, mas o serviço <b>continua em andamento</b>. Conclua, ou informe que precisa voltar.", b: "✅ Concluir", a: "concl", id: s.id });
     });
@@ -868,9 +906,10 @@
     if (dentro) {
       var ids = mesmaLoja(dentro).map(function (x) { return x.id; });
       var temFoto = (D.pontos_hoje || []).some(function (p) { return p.tipo === "servico" && ids.indexOf(p.servico_id) >= 0 && new Date(p.criado_em) >= new Date(chegadaNaLoja(dentro).criado_em); });
-      var temRel = ids.some(function (i) { return rel[i]; });
+      var soAj = !mesmaLoja(dentro).some(function (x) { return !x.ajudante; });
+      var temRel = soAj || ids.some(function (i) { return rel[i]; });
       if (dirige && kmChegadaPendente()) return { n: 2, s: dentro, kmcheg: true };
-      if (!temFoto) return { n: 3, s: dentro };
+      if (!temFoto && !soAj) return { n: 3, s: dentro };
       if (!temRel) return { n: 4, s: dentro };
       return { n: 5, s: dentro };
     }
@@ -1089,13 +1128,14 @@
     });
   }
   function fluxoKm(op) {
+    if (naoLiberado()) return;
     op = op || {};
     var u = ultimoKmHoje(null), vid = u ? u.veiculo_id : (D.veiculos.length === 1 ? D.veiculos[0].id : "");
     var aberto = Date.now(), melhor = null, vigia = null, foto = null, fotoKmRes = null;
     var j = A.janela(
       '<label for="fk-veic">Veículo</label><select id="fk-veic"><option value="">Escolha a placa</option>' +
       D.veiculos.map(function (v) { return '<option value="' + v.id + '">' + esc(v.placa + (v.modelo ? " · " + v.modelo : "")) + "</option>"; }).join("") + "</select>" +
-      (op.ponto ? '<label for="fk-serv">Loja / serviço *</label><select id="fk-serv">' + opcoesServico(op.servicoId, true) + '</select>' : "") +
+      (op.ponto ? '<label for="fk-serv">Loja / serviço *</label><select id="fk-serv">' + opcoesServico(op.servicoId, true, true) + '</select>' : "") +
       '<label>Momento</label><div class="duas"><label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="inicio"> 🔑 Saída (pegou o carro)</label>' +
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="chegada"> 📍 Cheguei na loja / serviço</label>' +
       '<label class="marca-linha" style="margin:0"><input type="radio" name="fk-tipo" value="loja"> 🏪 Saí da loja / serviço</label>' +
@@ -1576,6 +1616,8 @@
     });
   }
   function fluxoRelatorio(servicoId, recebido, concluirJa) {
+    if (D.servicos.length && !D.servicos.some(function (x) { return !x.ajudante; })) { avisoBloqueio("👷 Você é <b>ajudante</b>: o relatório é do profissional que está com você."); return; }
+    if (servicoId && (servicoPorId(servicoId) || {}).ajudante) servicoId = null;
     if (!D.servicos.length) {
       novoServico(function (id) { fluxoRelatorio(id); }, "Para enviar o relatório, primeiro diga qual é o serviço.");
       return;
