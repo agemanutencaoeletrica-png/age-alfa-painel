@@ -6264,13 +6264,13 @@
     c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
         return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + (f.numero ? '<span class="selo">Nº ' + esc(String(f.numero).padStart(2, "0")) + "</span> " : "") + esc(f.nome) + "</h3>" +
-          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloFuncao(f) + seloCnh(f) + seloExperiencia(f) +
+          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloFuncao(f) + seloCnh(f) + seloExperiencia(f) + (window.AGE_DOCSEQ ? window.AGE_DOCSEQ.selos(f) : "") +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
           (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
           (f.ativo ? '<div class="acoes"><button class="peq" data-copiar="' + f.id + '">🔗 Copiar link</button>' +
             (f.telefone ? '<a class="botao peq zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(f.telefone, msgLink(f))) + '">📲 Enviar link</a>' : "") +
             (f.email ? '<a class="botao peq" href="mailto:' + esc(f.email) + "?subject=" + encodeURIComponent("Seu link do app da AGE") + "&body=" + encodeURIComponent(msgLink(f).replace(/\*/g, "")) + '">✉ Enviar por e-mail</a>' : "") +
-            '<button class="peq" data-editar="' + f.id + '">Editar</button>' + botaoPagtos(f) + '<button class="peq perigo" data-bloq="' + f.id + '" title="Desativa: não recebe mais serviço e o link dele para de funcionar">🚫 Bloquear</button></div>' : '<div class="acoes"><button class="peq" data-bloq="' + f.id + '">✅ Reativar</button><button class="peq" data-editar="' + f.id + '">Editar / apagar</button>' + botaoPagtos(f) + "</div>") + "</div>";
+            '<button class="peq" data-editar="' + f.id + '">Editar</button>' + (window.AGE_DOCSEQ ? '<button class="peq" data-docs="' + f.id + '" title="Exames médicos, cursos e certificados; liberar para trabalhar">📂 Documentos</button>' : "") + botaoPagtos(f) + '<button class="peq perigo" data-bloq="' + f.id + '" title="Desativa: não recebe mais serviço e o link dele para de funcionar">🚫 Bloquear</button></div>' : '<div class="acoes"><button class="peq" data-bloq="' + f.id + '">✅ Reativar</button><button class="peq" data-editar="' + f.id + '">Editar / apagar</button>' + botaoPagtos(f) + "</div>") + "</div>";
       }).join("") : '<div class="cartao vazio">Cadastre o primeiro funcionário.</div>') +
       '<p class="mudo peq">Cada funcionário tem um link próprio e secreto. Se alguém perder o celular ou sair da empresa, use “Editar” → “Gerar novo link” ou desative: o link antigo para de funcionar na hora.</p>' +
       '<div class="acoes"><button class="peq" id="be-aud">🔎 Auditoria de área e função</button></div>' +
@@ -6284,6 +6284,8 @@
     ligarCandidatos(c);
     $$("[data-copiar]", c).forEach(function (b) { b.onclick = function () { copiar(linkFunc(porId(S.func, b.dataset.copiar))); }; });
     $$("[data-editar]", c).forEach(function (b) { b.onclick = function () { editarFunc(b.dataset.editar); }; });
+    $$("[data-docs]", c).forEach(function (b) { b.onclick = function () { window.AGE_DOCSEQ.abrir(P, porId(S.func, b.dataset.docs), function () { if (c.isConnected) verEquipe(c); }); }; });
+    if (window.AGE_DOCSEQ && !S.docsLidos) { S.docsLidos = true; window.AGE_DOCSEQ.carregar(P).then(function () { if (c.isConnected) verEquipe(c); }); }
     // 🚫 Bloquear / ✅ Reativar (campo "ativo": inativo não recebe serviço novo, some das listas de escolha e o link para de funcionar)
     $$("[data-bloq]", c).forEach(function (b) {
       b.onclick = function () {
@@ -6614,6 +6616,18 @@
     var x = funcaoDe(f); if (!x || !x.f) return "";
     return '<span class="selo ' + (/pint/.test(x.f) ? "pintura" : "eletrica") + '" title="' + (x.desde ? "Nesta função desde " + esc(A.dataSimples(x.desde)) : "") + '">👷 ' + esc(funcaoNome(x.f)) + "</span>";
   }
+  // acrescenta linhas ao histórico (quem = e-mail logado, quando = agora). Só acrescenta.
+  function auditarFunc(regs) {
+    if (!regs.length) return Promise.resolve();
+    return sb.auth.getSession().then(function (r) { var se = r.data && r.data.session; return (se && se.user && se.user.email) || "dono"; }).then(function (por) {
+      return cfgLerChave("funcionarios_auditoria").then(function (c) {
+        if (c.erro) throw new Error("sem leitura");
+        var hist = c.valor && Array.isArray(c.valor.hist) ? c.valor.hist : [], agora = new Date().toISOString();
+        regs.forEach(function (x) { x.em = agora; x.por = por; hist.push(x); });
+        return cfgGravarChave("funcionarios_auditoria", c.existe, { hist: hist.slice(-5000) });
+      });
+    });
+  }
   // grava o que mudou de área/função com quem, quando (hoje, automático) e o antes → depois
   function registrarMudancasFunc(f, n, fnNova, antes) {
     var regs = [], fnAntes = antes ? antes.funcao : (funcaoDe(f) || {}).f || "", hoje = A.isoLocal(new Date());
@@ -6627,14 +6641,7 @@
     if (fnAntes !== (fnNova || "")) { if (fnNova) S.funcao[n.id] = { f: fnNova, desde: hoje }; else delete S.funcao[n.id]; }
     else if (!f && fnNova) S.funcao[n.id] = { f: fnNova, desde: hoje };
     if (!regs.length) return Promise.resolve();
-    return sb.auth.getSession().then(function (r) { var se = r.data && r.data.session; return (se && se.user && se.user.email) || "dono"; }).then(function (por) {
-      return cfgLerChave("funcionarios_auditoria").then(function (c) {
-        if (c.erro) throw new Error("sem leitura");
-        var hist = c.valor && Array.isArray(c.valor.hist) ? c.valor.hist : [], agora = new Date().toISOString();
-        regs.forEach(function (x) { x.em = agora; x.por = por; hist.push(x); });
-        return cfgGravarChave("funcionarios_auditoria", c.existe, { hist: hist.slice(-5000) });
-      });
-    }).then(function () {
+    return auditarFunc(regs).then(function () {
       if (fnAntes === (fnNova || "") && !(!f && fnNova)) return;
       return cfgLerChave("funcionarios_funcao").then(function (c) {
         if (c.erro) throw new Error("sem leitura");
@@ -6799,7 +6806,7 @@
         S.func.sort(function (a, b2) { return a.nome.localeCompare(b2.nome); });
         j.fechar(); rota();
         if (!f) {
-          A.janela('<p>Funcionário cadastrado. Envie o link pessoal para ' + esc(n.nome) + ":</p>" +
+          A.janela('<p>Funcionário cadastrado. Envie o link pessoal para ' + esc(n.nome) + ":</p>" + (n.liberado === false ? '<div class="aviso erro">⛔ Ele ainda <b>não está liberado</b> para trabalhar. Em Equipe → 📂 Documentos, anexe os exames e cursos e toque em “Liberar para trabalhar”.</div>' : "") +
             '<div class="acoes">' + (n.telefone ? '<a class="botao zap" target="_blank" rel="noopener" href="' + esc(A.linkZap(n.telefone, msgLink(n))) + '">📲 Enviar no WhatsApp</a>' : "") +
             '<button id="ok-copiar">🔗 Copiar link</button></div>', { titulo: "Pronto" }).el.querySelector("#ok-copiar").onclick = function () { copiar(linkFunc(n)); };
         } else A.avisar("Salvo", "ok");
@@ -6841,6 +6848,7 @@
     val: val, nulo: nulo, htmlFoto: htmlFoto, hidratarFotos: hidratarFotos, infoFoto: infoFoto, registrarInfoPonto: registrarInfoPonto,
     opcoesFunc: opcoesFunc, formParte: formParte, botaoZap: botaoZap, seloOS: seloOS, abrirServico: abrirServico, abrirRelatorio: abrirRelatorio,
     novoServico: function (obraId, pre) { novoServico(obraId, pre); },
+    cfgLerChave: cfgLerChave, cfgGravarChave: cfgGravarChave, auditarFunc: auditarFunc, funcaoDe: funcaoDe, funcaoNome: funcaoNome, carregarFuncoes: carregarFuncoes,
     carregarJsPdf: carregarJsPdf, previaPdf: previaPdf, baixarFotos: baixarFotos, compartilharFotos: compartilharFotos, rota: rota, recarregar: function () { return carregarBase().then(function () { rota(); }); }, atualizarAbas: function () { desenharAbas(location.hash.slice(1) || "hoje"); }, resumoServ: resumoServ, importarChamado: importarChamado, carregarJsPdf: carregarJsPdf, baixar: baixar, baixarFotos: baixarFotos, compartilharFotos: compartilharFotos, podeCompartilharArquivo: podeCompartilharArquivo, UNIDADES: UNIDADES, carregarLeaflet: carregarLeaflet,
     // 🧾 Compras → orçamento de materiais com os itens de uma nota
     // 📑 Propostas prontas → orçamento do app já preenchido
