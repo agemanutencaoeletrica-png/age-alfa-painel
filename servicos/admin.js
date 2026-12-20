@@ -6264,7 +6264,7 @@
     c.innerHTML = '<div class="cab-secao"><h2>Equipe</h2><span><button id="be-extrato" title="Lê o extrato do banco (PDF) e lança os Pix enviados como pagamentos da equipe">🏦 Ler extrato do banco</button> <button id="be-unif" title="Números de camisa, calça e calçado da equipe, com o total por tamanho para encomendar">👕 Uniformes</button> <button class="prim" id="be-novo">+ Novo funcionário</button></span></div>' +
       (S.func.length ? S.func.map(function (f) {
         return '<div class="cartao"' + (f.ativo ? "" : ' style="opacity:.6"') + '><div class="linha"><h3>' + (f.numero ? '<span class="selo">Nº ' + esc(String(f.numero).padStart(2, "0")) + "</span> " : "") + esc(f.nome) + "</h3>" +
-          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloCnh(f) +
+          '<span class="selo ' + (f.area === "ambos" ? "" : f.area) + '">' + esc(A.AREA[f.area]) + "</span>" + (f.ativo ? "" : '<span class="selo critico">desativado</span>') + seloCnh(f) + seloExperiencia(f) +
           '<span class="dir peq mudo">' + esc(f.telefone || "sem telefone") + (f.email ? " · " + esc(f.email) : "") + "</span></div>" +
           (uniformeTxt(f) ? '<div class="peq mudo" style="margin:2px 0 4px">👕 ' + esc(uniformeTxt(f)) + "</div>" : "") +
           (f.ativo ? '<div class="acoes"><button class="peq" data-copiar="' + f.id + '">🔗 Copiar link</button>' +
@@ -6275,6 +6275,7 @@
       '<p class="mudo peq">Cada funcionário tem um link próprio e secreto. Se alguém perder o celular ou sair da empresa, use “Editar” → “Gerar novo link” ou desative: o link antigo para de funcionar na hora.</p>' +
       htmlCandidatos();
     $("#be-novo").onclick = function () { editarFunc(null); };
+    carregarExperiencias(c);
     $("#be-unif").onclick = janelaUniformes;
     if ($("#be-extrato")) $("#be-extrato").onclick = function () { window.AGE_PAG.escolherExtrato(P); };
     ligarCandidatos(c);
@@ -6590,6 +6591,25 @@
     if (e.k === "vence") return '<span class="selo atencao">🚗 CNH vence em ' + e.dias + " dia" + (e.dias === 1 ? "" : "s") + "</span>";
     return '<span class="selo bom" title="CNH válida até ' + esc(A.dataSimples(e.v)) + '">🚗 Motorista</span>';
   }
+  // 🧪 selo do período de experiência. Começo = data digitada ou a 1ª chegada dele (carregada depois, em carregarExperiencias)
+  function seloExperiencia(f) {
+    if (!f || !f.teste_dias) return "";
+    var ini = f.teste_inicio ? String(f.teste_inicio).slice(0, 10) : (S.expIni && S.expIni[f.id]) || "";
+    var x = A.experiencia(f.teste_dias, ini);
+    if (x.k === "aguarda") return '<span class="selo atencao" data-exp="' + f.id + '" title="Começa no dia da 1ª chegada dele">🧪 experiência de ' + x.dias + " dias · começa no 1º serviço</span>";
+    if (x.k === "andamento") return '<span class="selo atencao" title="Termina em ' + esc(A.dataSimples(x.fim)) + '">🧪 experiência: dia ' + x.dia + " de " + x.dias + " · faltam " + x.resta + "</span>";
+    if (x.k === "terminou") return '<span class="selo critico" title="Terminou em ' + esc(A.dataSimples(x.fim)) + '">🧪 experiência terminou em ' + esc(A.dataSimples(x.fim)) + " · decidir</span>";
+    return "";
+  }
+  // descobre o dia da 1ª chegada de quem está em experiência sem data de início e redesenha só se achar
+  function carregarExperiencias(c) {
+    var L = S.func.filter(function (f) { return f.teste_dias && !f.teste_inicio && !(S.expIni && S.expIni[f.id]); });
+    if (!L.length) return;
+    S.expIni = S.expIni || {};
+    Promise.all(L.map(function (f) {
+      return q(sb.from("pontos").select("criado_em").eq("funcionario_id", f.id).eq("tipo", "chegada").order("criado_em").limit(1)).then(function (r) { S.expIni[f.id] = r && r[0] ? A.isoLocal(new Date(r[0].criado_em)) : ""; }, function () { S.expIni[f.id] = ""; });
+    })).then(function () { if (L.some(function (f) { return S.expIni[f.id]; }) && c && c.isConnected) verEquipe(c); });
+  }
   function editarFunc(id) {
     var f = id ? porId(S.func, id) : null;
     var j = A.janela('<label for="ef-nome">Nome *</label><input id="ef-nome" maxlength="120">' +
@@ -6605,6 +6625,8 @@
       '<div id="ef-cnhbox" style="display:none"><div class="grade"><div><label for="ef-cnhnum">Nº da CNH *</label><input id="ef-cnhnum" inputmode="numeric" maxlength="20"></div><div><label for="ef-cnhcat">Categoria</label><input id="ef-cnhcat" maxlength="5" placeholder="Ex.: B" style="text-transform:uppercase"></div><div><label for="ef-cnhval">Validade *</label><input type="date" id="ef-cnhval"></div></div>' +
       '<label for="ef-cnhobs">Observações da CNH (ex.: EAR = exerce atividade remunerada)</label><input id="ef-cnhobs" maxlength="80">' +
       '<p class="mudo peq">Só entra a CNH dentro da validade. Sem motorista autorizado, o funcionário não vê a área do veículo no app.</p></div>' +
+      '<h3 style="margin:14px 0 4px">🧪 Período de experiência</h3><div class="grade"><div><label for="ef-tdias">Dias de experiência</label><input id="ef-tdias" type="number" inputmode="numeric" min="1" max="365" placeholder="Ex.: 30 (vazio = não está em experiência)"></div><div><label for="ef-tini">Começa em (opcional)</label><input type="date" id="ef-tini"></div></div>' +
+      '<p class="mudo peq">Se deixar a data vazia, a experiência começa sozinha no dia da 1ª chegada que ele registrar no app. O app dele mostra “dia X de N” e o guia “Como funciona”; aqui na Equipe aparece o selo.</p>' +
       '<label for="ef-area">Área</label><select id="ef-area"><option value="eletrica">Elétrica</option><option value="pintura">Pintura</option><option value="ambos">Elétrica e pintura</option></select>' +
       (f ? '<label class="marca-linha"><input type="checkbox" id="ef-ativo"> Ativo (pode usar o link)</label>' : "") +
       '<div class="acoes"><button class="prim" id="ef-salvar">Salvar</button>' +
@@ -6617,6 +6639,7 @@
     $("#ef-diaria", el).value = f && f.diaria ? Number(f.diaria).toFixed(2).replace(".", ",") : "";
     $("#ef-ucam", el).value = f && f.tam_camisa || ""; $("#ef-ucal", el).value = f && f.tam_calca || ""; $("#ef-ucalc", el).value = f && f.tam_calcado || ""; $("#ef-uobs", el).value = f && f.tam_obs || "";
     if (f) $("#ef-ativo", el).checked = f.ativo;
+    $("#ef-tdias", el).value = f && f.teste_dias ? f.teste_dias : ""; $("#ef-tini", el).value = f && f.teste_inicio ? String(f.teste_inicio).slice(0, 10) : "";
     $("#ef-motorista", el).checked = !!(f && f.motorista); $("#ef-cnhnum", el).value = f && f.cnh_numero || ""; $("#ef-cnhcat", el).value = f && f.cnh_categoria || ""; $("#ef-cnhobs", el).value = f && f.cnh_obs || "";
     $("#ef-cnhval", el).value = f && f.cnh_validade ? String(f.cnh_validade).slice(0, 10) : "";
     function mostraCnh() { $("#ef-cnhbox", el).style.display = $("#ef-motorista", el).checked ? "" : "none"; }
@@ -6673,6 +6696,10 @@
         if (!S.semUniforme && (t || (f && f[u[0]]))) dados[u[0]] = nulo(t);
       });
       if (f) dados.ativo = $("#ef-ativo", el).checked;
+      var tDias = Math.round(A.lerNumero($("#ef-tdias", el).value) || 0), tIni = $("#ef-tini", el).value || null;
+      if (tDias && (tDias < 1 || tDias > 365)) { A.ocupado(b, false); A.avisar("Dias de experiência: informe de 1 a 365.", "erro"); return; }
+      if (tIni && !tDias) { A.ocupado(b, false); A.avisar("Você escolheu a data de início da experiência: informe também os dias.", "erro"); return; }
+      if (!S.semExperiencia && (tDias || (f && f.teste_dias))) { dados.teste_dias = tDias || null; dados.teste_inicio = tDias ? tIni : null; }
       if (!S.semMotorista && (eMot || (f && f.motorista))) {
         dados.motorista = eMot; dados.cnh_numero = eMot ? cnhNum : (f && f.cnh_numero) || null;
         dados.cnh_categoria = eMot ? nulo(val(el, "#ef-cnhcat").toUpperCase()) : (f && f.cnh_categoria) || null; dados.cnh_validade = eMot ? cnhVal : (f && f.cnh_validade) || null;
@@ -6683,6 +6710,7 @@
         // banco ainda sem a coluna da diária: grava o resto e avisa para rodar o SQL
         var msgE = A.msgErro(e) + " " + (e && e.message), faltou = ["diaria", "email", "conta_desde"].filter(function (k) { return k in dados && new RegExp(k).test(msgE); });
         var faltouUnif = /tam_(camisa|calca|calcado|obs)/.test(msgE);
+        if (/teste_(dias|inicio)/.test(msgE)) { S.semExperiencia = true; delete dados.teste_dias; delete dados.teste_inicio; A.avisar("O período de experiência não foi gravado: rode no Supabase o SQL funcionario-experiencia.sql.", "erro"); if (!/cnh_|'motorista'|tam_|diaria|email|conta_desde/.test(msgE)) return gravarF(dados); }
         if (/cnh_obs/.test(msgE) && !/cnh_(numero|categoria|validade)|'motorista'/.test(msgE)) { S.semCnhObs = true; delete dados.cnh_obs; A.avisar("As observações da CNH não foram gravadas: rode no Supabase o SQL cnh-obs.sql.", "erro"); return gravarF(dados); }
         if (/motorista|cnh_/.test(msgE) && !/CNH (vencida|n)|Informe/.test(msgE)) { S.semMotorista = true; ["motorista", "cnh_numero", "cnh_categoria", "cnh_validade"].forEach(function (k) { delete dados[k]; }); A.avisar("Os dados da CNH não foram gravados: rode o supabase.sql atualizado no Supabase.", "erro"); if (!faltouUnif && !faltou.length) return gravarF(dados); }
         if (faltouUnif) { S.semUniforme = true; ["tam_camisa", "tam_calca", "tam_calcado", "tam_obs"].forEach(function (k) { delete dados[k]; }); A.avisar("As medidas do uniforme não foram gravadas: rode no Supabase o SQL das medidas de uniforme (veja o LEIA-ME, Equipe).", "erro"); }

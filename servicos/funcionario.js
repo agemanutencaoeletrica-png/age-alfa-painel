@@ -150,7 +150,10 @@
           // nº do funcionário (servicos/numero-funcionario.sql; sem o SQL, segue sem o número)
           return Promise.resolve(sb.rpc("func_numero", { p_token: TOKEN })).then(function (n) { r.data.numero_func = n && !n.error && n.data ? n.data : null; return r; }, function () { r.data.numero_func = null; return r; }).then(function () {
             // celular do cadastro (servicos/telefone-funcionario.sql; sem o SQL, segue sem o celular)
-            return Promise.resolve(sb.rpc("func_telefone", { p_token: TOKEN })).then(function (t) { r.data.telefone_func = t && !t.error && typeof t.data === "string" ? t.data : ""; return r; }, function () { r.data.telefone_func = ""; return r; });
+            return Promise.resolve(sb.rpc("func_telefone", { p_token: TOKEN })).then(function (t) { r.data.telefone_func = t && !t.error && typeof t.data === "string" ? t.data : ""; return r; }, function () { r.data.telefone_func = ""; return r; }).then(function () {
+              // período de experiência (servicos/funcionario-experiencia.sql; sem o SQL ou sem experiência, não aparece o aviso)
+              return Promise.resolve(sb.rpc("func_teste", { p_token: TOKEN })).then(function (t) { r.data.experiencia = t && !t.error && t.data && t.data.dias ? t.data : null; return r; }, function () { r.data.experiencia = null; return r; });
+            });
           });
         });
       });
@@ -316,6 +319,16 @@
     return '<div class="aviso estado" style="margin-top:10px;border-left-color:var(--critico,#c62828)">📦 <b>Material liberado para coleta (' + l.length + ')</b>' + l.map(function (s) {
       return '<div class="peq" style="margin-top:3px">' + esc(s.cliente || "") + " · pedido " + esc(coletaPend(s).join(", ")) + "</div>"; }).join("") + "</div>";
   }
+  // 🧪 Faixa do período de experiência (o dono escolhe os dias na Equipe; começa na 1ª chegada ou na data que ele digitou)
+  function htmlExperiencia() {
+    var e = D.experiencia; if (!e || !e.dias) return "";
+    var x = A.experiencia(e.dias, e.inicio), t;
+    if (x.k === "aguarda") t = "🧪 <b>Você está em período de experiência de " + x.dias + " dias.</b> A contagem começa no seu primeiro dia de serviço.";
+    else if (x.k === "andamento") t = "🧪 <b>Período de experiência: dia " + x.dia + " de " + x.dias + "</b> (termina em " + esc(A.dataSimples(x.fim)) + ").";
+    else if (x.k === "terminou") t = "🧪 Seu período de experiência de " + x.dias + " dias terminou em " + esc(A.dataSimples(x.fim)) + ". O responsável vai conversar com você.";
+    else return "";
+    return '<div class="aviso estado" style="margin-top:10px">' + t + ' <button class="leve peq" data-guia="1">📖 Ver como funciona o app</button></div>';
+  }
   function desenhar() {
     var f = D.funcionario, hoje = new Date();
     var res = resumoHoje();
@@ -323,7 +336,7 @@
       (D.numero_func || (D.telefone_func && A.soDigitos(D.telefone_func)) ? '<div class="sub ident">' + (D.numero_func ? "<b>Nº " + esc(String(D.numero_func).padStart(2, "0")) + "</b>" : "") + (D.numero_func && D.telefone_func && A.soDigitos(D.telefone_func) ? " · " : "") + (D.telefone_func && A.soDigitos(D.telefone_func) ? '<a href="tel:' + esc(A.soDigitos(D.telefone_func)) + '" style="color:inherit;text-decoration:none">📞 ' + esc(fmtTel(D.telefone_func)) + "</a>" : "") + "</div>" : "") +
       '<div class="sub">' + esc(A.AREA[f.area] || "") + " · " + hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + "</div></div>" +
       '<div class="dir"><button class="leve peq oculto" id="b-instalar">📲 Instalar</button><button class="leve peq" id="b-atualizar" aria-label="Atualizar">↻</button></div></div><main>';
-    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
+    h += '<div class="aviso ' + res.cor + ' estado">' + esc(res.texto) + "</div>" + htmlExperiencia() + htmlResumoAbertos() + htmlFaixaColeta() + htmlBusca() + avisoFeriado();
     h += htmlPassos();
     h += htmlPendencias();
     h += htmlDestino();
@@ -335,6 +348,7 @@
       '<button class="perigo" data-ponto="saida"><span class="ic">🏁</span>Saída</button>' +
       '<button data-relatorio=""><span class="ic">📝</span>Relatório e materiais</button>' +
       '<button id="b-dias"><span class="ic">📅</span>Meus dias trabalhados</button>' +
+      '<button id="b-guia"><span class="ic">📖</span>Como funciona o app</button>' +
       ((D.veiculos || []).length && !carroEmUso() ? '<button class="veic" id="b-km"><span class="ic">🚗</span>' + esc(textoKmHoje()) + "</button>" : "") +
       ((D.veiculos || []).length ? '<button class="perigo" id="b-ajuda"><span class="ic">🆘</span>Preciso de ajuda (carro com problema)</button><button class="perigo" id="b-ocor"><span class="ic">🛠</span>Problema ou batida no veículo</button>' : "") + "</div>";
 
@@ -395,6 +409,7 @@
     $$("[data-dest-onde]").forEach(function (b) { b.onclick = function () { proximosDestinos(servicoPorId(b.dataset.destOnde)); }; });
     if ($("#b-ocor")) $("#b-ocor").onclick = function () { fluxoOcorrencia(); };
     if ($("#b-dias")) $("#b-dias").onclick = function () { fluxoMeusDias(); };
+    $$("#b-guia, [data-guia]").forEach(function (b) { b.onclick = function () { if (window.AGE_GUIA) window.AGE_GUIA.abrir(D); }; });
     if ($("#b-ajuda")) $("#b-ajuda").onclick = function () { fluxoAjuda(); };
     $$("[data-ponto]").forEach(function (b) { b.onclick = function () { fluxoPonto(b.dataset.ponto, b.dataset.serv || null); }; });
     $$("[data-relatorio]").forEach(function (b) { b.onclick = function () { fluxoRelatorio(b.dataset.relatorio || null); }; });
