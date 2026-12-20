@@ -2811,6 +2811,46 @@
       novoServico(o.id, { cat: s.categoria, func: s.funcionario_id || "", end: o.endereco || "",
         desc: "🔁 RETORNO — reparo de serviço já feito (" + (s.concluido_em ? "concluído em " : "criado em ") + quando + (chamado ? ", chamado nº " + chamado[1] : "") + ").\nO que o cliente reclamou: " });
     };
+    // 📦 materiais que já foram orçados na visita (orçamento do app da mesma obra e lista de materiais dos relatórios do funcionário)
+    function materiaisJaOrcados() {
+      var fmt = function (i) { var q0 = i.qtd != null && i.qtd !== "" ? String(i.qtd).replace(".", ",") : ""; return ((q0 ? q0 + " " : "") + (i.un && i.un !== "un" ? i.un + " " : "") + (i.descricao || i.item || "")).replace(/\s+/g, " ").trim(); };
+      var fontes = [], obraId = s.obra_id, idsServ = S.serv.filter(function (x) { return x.obra_id === obraId; }).map(function (x) { return x.id; });
+      (S.orc || []).filter(function (x) { return x.obra_id === obraId && x.status !== "recusado"; }).forEach(function (x) {
+        var l = []; (x.itens || []).forEach(function (i) { if (i.tipo === "material" || i.tipo === "ambos") l.push(fmt(i)); });
+        if (l.length) fontes.push({ rot: "Orçamento nº " + String(x.numero).padStart(4, "0") + " (" + A.data(x.criado_em) + ")", txt: l.filter(Boolean).join("; ") });
+      });
+      (S.rel || []).filter(function (r) { return idsServ.indexOf(r.servico_id) >= 0; }).forEach(function (r) {
+        var l = []; (Array.isArray(r.materiais) ? r.materiais : []).forEach(function (m) { if (m && m.item) l.push(fmt(m)); });
+        if (l.length) fontes.push({ rot: "Relatório da visita de " + A.data(r.criado_em) + " (" + nomeFunc(r.funcionario_id) + ")", txt: l.join("; ") });
+      });
+      return fontes;
+    }
+    // 📋 requisição de material do portal do BH ("Número / Número O.S / Emissão / Situação" + tabela Árvore, Material, Embalagem, Qtde.): colada, foto ou PDF
+    function lerRequisicaoPortal(texto) {
+      var L = String(texto || "").replace(/\r/g, "").split("\n").map(function (x) { return x.replace(/\s+/g, " ").trim(); }).filter(Boolean), r = { itens: [] };
+      var campo = function (rot) { for (var i = 0; i < L.length - 1; i++) if (rot.test(L[i]) && L[i].length < 22) { var v = L[i + 1]; if (v && !/^(n[uú]mero|emiss|usu[aá]rio|situa|[aá]rvore)/i.test(v)) return v; } return ""; };
+      r.req = (campo(/^n[uú]mero$/i).match(/\d+/) || [""])[0]; r.os = (campo(/^n[uú]mero o\.?s\.?$/i).match(/\d+/) || [""])[0];
+      r.emissao = campo(/^emiss[aã]o$/i); r.situacao = campo(/^situa[cç][aã]o$/i);
+      var i0 = 0; for (var k = 0; k < L.length; k++) if (/^[aá]rvore\b.*material|^qtde\.?$|^embalagem$/i.test(L[k])) i0 = k + 1;
+      var UN = "metros?|unidades?|caixas?|pacotes?|rolos?|pe[cç]as?|kg|litros?|barras?|pares?|jogos?|latas?|gal[oõ]es|galao|sacos?|fardos?|conjuntos?|m|un|cx|pc|l", desc = [], un = null;
+      var ruido = /^(adicionar|cancelar|salvar|salvar e enviar manuten[cç][aã]o|material n[aã]o encontrado|-|[aá]rvore|material|embalagem|qtde\.?)$/i;
+      var arv = /^[A-Za-zÀ-ú ]{3,20}\/[A-Za-zÀ-ú ]{2,20}$/;
+      var abrev = function (u) { u = u.toLowerCase(); return /^metro/.test(u) ? "m" : /^unidade|^un$/.test(u) ? "un" : u.replace(/s$/, ""); };
+      var fecha = function (u, q) { var d = desc.join(" ").replace(/\s*material n[aã]o encontrado\s*/ig, " ").replace(/\s+/g, " ").trim(); if (d) r.itens.push({ descricao: d, un: abrev(u), qtd: q }); desc = []; un = null; };
+      for (var i = i0; i < L.length; i++) {
+        var x = L[i].replace(/^[A-Za-zÀ-ú]{3,20}\/[A-Za-zÀ-ú]{2,20}\s+/, "");
+        if (!x || ruido.test(x) || arv.test(x)) continue;
+        var m = x.match(new RegExp("^(.*?)\\s*(?:material n[aã]o encontrado)?\\s*\\b(" + UN + ")\\s+(\\d+(?:[.,]\\d+)?)\\s*-?$", "i"));
+        if (m) { if (m[1]) desc.push(m[1]); fecha(m[2], m[3].replace(",", ".")); continue; }
+        if (new RegExp("^(" + UN + ")$", "i").test(x)) { un = x; continue; }
+        if (un && /^\d+(?:[.,]\d+)?$/.test(x)) { fecha(un, x.replace(",", ".")); continue; }
+        if (!un) desc.push(x);
+      }
+      return r;
+    }
+    function textoRequisicao(r) {
+      return r.itens.map(function (i) { return ((i.qtd ? i.qtd.replace(".", ",") + " " : "") + (i.un && i.un !== "un" ? i.un + " " : "") + i.descricao).trim(); }).join("; ");
+    }
     // 📦 aguardando material (o serviço NÃO é concluído nem cancelado; o chamado continua aberto)
     $("#es-semmat", el).onclick = function () {
       // só serviço APROVADO (etapa 🔧 Serviço ou OS aprovada no portal) pode ficar "aguardando material"; para retomar não exige nada
@@ -2830,11 +2870,36 @@
         gravarLinha("✔ " + br(hojeIso) + ": material disponível — retomar o serviço.", null, "✔ Registrado: material disponível.").catch(function (e) { A.ocupado(bt, false); falhou(e); });
         return;
       }
+      var fontesMat = materiaisJaOrcados();
       var jm = A.janela('<p class="mudo peq" style="margin-top:0">Use quando o serviço está <b>aguardando material</b> (não deu para fazer por falta dele). O serviço continua <b>aberto</b> (não conclui, não cancela e o chamado não deve ser finalizado no portal) e fica com o aviso 📦.</p>' +
         '<div class="duas"><div><label for="sm-dia">Dia</label><input type="date" id="sm-dia" value="' + hojeIso + '"></div><div><label for="sm-volta">Voltar em <span class="peq mudo">(se já souber)</span></label><input type="date" id="sm-volta"></div></div>' +
-        '<label for="sm-falta">Que material falta *</label><textarea id="sm-falta" rows="3" placeholder="ex.: disjuntor 20 A, 30 m de cabo 2,5 mm"></textarea>' +
+        '<details id="sm-reqbox" style="margin:6px 0"' + (fontesMat.length ? "" : " open") + '><summary><b>📋 Ler a requisição de material do portal</b> <span class="peq mudo">(colar o texto, foto ou PDF)</span></summary>' +
+        '<textarea id="sm-req" rows="3" placeholder="Cole aqui o texto da requisição (Número, Número O.S, Emissão, Situação, Árvore, Material, Embalagem, Qtde.)"></textarea>' +
+        '<div class="acoes"><button id="sm-req-ler">📖 Ler o texto colado</button><label class="botao" style="cursor:pointer">📷 Foto ou PDF<input type="file" id="sm-reqf" accept="image/*,application/pdf" hidden></label></div><div id="sm-reqmsg" class="peq" style="margin:4px 0"></div></details>' +
+        (fontesMat.length ? '<div id="sm-fontes" style="margin:6px 0;padding:6px 8px;border-radius:8px;background:#fef3c7"><b>📋 Já orçado na visita:</b> ' + (fontesMat.length > 1 ? '<select id="sm-fonte">' + fontesMat.map(function (f, k) { return '<option value="' + k + '">' + esc(f.rot) + "</option>"; }).join("") + "</select>" : esc(fontesMat[0].rot)) + ' <span class="peq mudo">— preenchido abaixo; confira e tire o que não falta.</span></div>' : '<p class="peq mudo" style="margin:4px 0">Nenhum orçamento/lista de materiais desta obra foi encontrado: escreva o que falta.</p>') +
+        '<label for="sm-falta">Que material falta *</label><textarea id="sm-falta" rows="4" placeholder="ex.: disjuntor 20 A, 30 m de cabo 2,5 mm"></textarea>' +
         '<div class="acoes"><button class="prim" id="sm-ok">💾 Registrar e manter aberto</button><button id="sm-x">Cancelar</button></div>', { titulo: "📦 Aguardando material" });
       $("#sm-x", jm.el).onclick = function () { jm.fechar(); };
+      var osDoServico = ((String(s.descricao || "").match(/OS da AGE\s*(\d+)/i) || [])[1]) || ((osValor(s) || {}).os || "");
+      function aplicarReq(texto) {
+        var r = lerRequisicaoPortal(texto), msg = $("#sm-reqmsg", jm.el);
+        if (!r.itens.length) { msg.innerHTML = '<span style="color:#b91c1c">Não achei itens de material neste texto. Confira se copiou a tabela inteira (Árvore, Material, Embalagem, Qtde.).</span>'; return; }
+        var aviso = r.os && osDoServico && r.os !== osDoServico ? ' <b style="color:#b91c1c">⚠️ A O.S. da requisição (' + esc(r.os) + ") é diferente da deste serviço (" + esc(osDoServico) + "): confira se é a obra certa.</b>" : "";
+        $("#sm-falta", jm.el).value = textoRequisicao(r) + (r.req ? " (requisição " + r.req + (r.situacao ? ", " + r.situacao.toLowerCase() : "") + ")" : "");
+        msg.innerHTML = '<span style="color:#166534">✔ ' + r.itens.length + " itens lidos" + (r.req ? " da requisição " + esc(r.req) : "") + (r.os ? " (O.S. " + esc(r.os) + ")" : "") + ". Confira e tire o que não falta.</span>" + aviso;
+      }
+      $("#sm-req-ler", jm.el).onclick = function () { aplicarReq($("#sm-req", jm.el).value); };
+      $("#sm-req", jm.el).onpaste = function () { var ta = this; setTimeout(function () { aplicarReq(ta.value); }, 50); };
+      $("#sm-reqf", jm.el).onchange = function () {
+        var f = this.files[0]; if (!f) return;
+        if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { A.avisar("Leitor de arquivos indisponível: atualize a página (Ctrl+F5) ou cole o texto.", "erro"); return; }
+        $("#sm-reqmsg", jm.el).textContent = "📖 Lendo o arquivo... (a 1ª vez demora)";
+        window.AGE_PAG.lerArquivo(f, { psm: "6" }).then(function (tx) { tx = typeof tx === "string" ? tx : (tx && tx.texto) || ""; $("#sm-req", jm.el).value = tx; aplicarReq(tx); }).catch(function (e) { $("#sm-reqmsg", jm.el).innerHTML = '<span style="color:#b91c1c">' + esc(A.msgErro ? A.msgErro(e) : (e && e.message) || "Não consegui ler o arquivo.") + "</span>"; });
+      };
+      if (fontesMat.length) {
+        var poeMat = function () { $("#sm-falta", jm.el).value = fontesMat[$("#sm-fonte", jm.el) ? Number($("#sm-fonte", jm.el).value) : 0].txt; };
+        poeMat(); if ($("#sm-fonte", jm.el)) $("#sm-fonte", jm.el).onchange = poeMat;
+      }
       $("#sm-ok", jm.el).onclick = function () {
         var b = this, dia = $("#sm-dia", jm.el).value, volta = $("#sm-volta", jm.el).value, falta = $("#sm-falta", jm.el).value.trim().replace(/\s*\n+\s*/g, " ");
         if (!dia) { A.avisar("Informe o dia.", "erro"); return; }
