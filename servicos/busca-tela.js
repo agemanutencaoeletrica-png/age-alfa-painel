@@ -93,7 +93,7 @@
   }
   function abrir() {
     var p = document.getElementById("bt-painel");
-    if (p) { p.hidden = false; document.getElementById("bt-in").focus(); document.getElementById("bt-in").select(); return; }
+    if (p) { p.hidden = false; marcarBotao(); document.getElementById("bt-in").focus(); document.getElementById("bt-in").select(); return; }
     p = document.createElement("div"); p.id = "bt-painel";
     p.innerHTML = '<div class="bt-lin"><input id="bt-in" type="search" placeholder="🔎 Localizar nesta tela (nome, nº, valor…)" autocomplete="off" aria-label="Localizar nesta tela"><button id="bt-ant" title="Anterior" aria-label="Anterior">▲</button><button id="bt-prox" title="Próximo" aria-label="Próximo">▼</button><button id="bt-x" title="Fechar e limpar" aria-label="Fechar">✕</button></div>' +
       '<div class="bt-lin bt-peq"><label><input type="checkbox" id="bt-esc" checked> esconder o que não bate</label><span id="bt-cont"></span><span id="bt-info"></span></div>';
@@ -113,7 +113,18 @@
     document.getElementById("bt-x").onclick = fechar;
     inp.focus();
   }
-  function marcarBotao() { var b = document.getElementById("bt-btn"); if (b) b.classList.toggle("bt-ativo", !!termo); }
+  function marcarBotao() {
+    var b = document.getElementById("bt-btn"); if (b) b.classList.toggle("bt-ativo", !!termo);
+    var c = document.getElementById("bt-chip"), pn = document.getElementById("bt-painel"), mostrar = !!termo && pn && pn.hidden;
+    if (mostrar && !c) {
+      c = document.createElement("div"); c.id = "bt-chip";
+      c.style.cssText = "position:fixed;right:72px;bottom:90px;z-index:9100;background:#ea580c;color:#fff;border-radius:18px;padding:6px 12px;font-size:13px;box-shadow:0 3px 10px rgba(0,0,0,.35)";
+      c.innerHTML = '<span id="bt-chip-t"></span> <button type="button" id="bt-chip-x" style="background:none;border:0;color:#fff;font-weight:700;cursor:pointer" aria-label="Limpar filtro">✕ limpar</button>';
+      document.body.appendChild(c); document.getElementById("bt-chip-x").onclick = fechar;
+    }
+    if (c && !mostrar) c.remove();
+    else if (c) document.getElementById("bt-chip-t").textContent = "🔎 Filtro ativo: “" + termo + "” (esconde itens)";
+  }
   function fechar() {
     var p = document.getElementById("bt-painel"); termo = "";
     if (obs) obs.disconnect();
@@ -133,7 +144,8 @@
     var b = document.createElement("button"); b.id = "bt-btn"; b.type = "button"; b.title = "Localizar nesta tela"; b.setAttribute("aria-label", "Localizar nesta tela"); b.textContent = "🔎";
     b.onclick = function () { var p = document.getElementById("bt-painel"); if (p && !p.hidden) fechar(); else abrir(); };
     document.body.appendChild(b);
-    window.addEventListener("hashchange", function () { if (document.getElementById("bt-painel")) { var v = termo; if (v) { clearTimeout(timer); timer = setTimeout(function () { pos = 0; aplicar(true); }, 700); } } });
+    // trocar de tela SEMPRE limpa o filtro (antes ele era reaplicado na tela nova e escondia as informações)
+    window.addEventListener("hashchange", function () { if (termo || document.getElementById("bt-painel")) fechar(); });
     document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "f" || e.key === "F")) { e.preventDefault(); abrir(); } });
   }
   window.AGE_BUSCATELA = { abrir: abrir, fechar: fechar };
