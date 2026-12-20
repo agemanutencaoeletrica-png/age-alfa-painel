@@ -31,7 +31,7 @@
     }).observe(document.body, { childList: true, subtree: true });
   })();
 
-  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["demonstrativos", "📄 Demonstrativos"], ["casa", "🏠 Contas de casa"], ["aluguel", "🏠 Aluguel casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos de materiais"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["combustivel", "⛽ Combustível firma"], ["seguro", "🛡 Seguro dos veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos dos clientes"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Tabela de preço de material"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["adiantamentos", "💵 Adiantamentos de clientes"], ["combinado", "📋 Serviço combinado"], ["aparelhos", "📱 Aparelhos"], ["testes", "🧪 Testes do app"], ["lixeira", "🗑 Lixeira"], ["videos", "🎬 Como usar"], ["listacompras", "🛒 Lista de compras"], ["receitas", "🍽 Receitas"], ["lembretes", "⏰ Lembretes"], ["orccasa", "💵 Orçamento do mês"], ["manutcasa", "🔧 Manutenção da casa"], ["metascasa", "🎯 Metas"], ["docscasa", "📁 Documentos da casa"]];
+  var ABAS = [["hoje", "☀️ Hoje"], ["agenda", "📅 Agenda"], ["servicos", "🔧 Serviços BH"], ["avisosbh", "📬 Avisos do BH"], ["executados", "✅ Executados"], ["arqfotos", "🖼 Arquivo de fotos"], ["prefeitura", "🏛️ Prefeitura"], ["cadcaixa", "📋 Cadastro Caixa Escolar"], ["rotas", "🗺️ Rotas"], ["lojas", "🏬 Lojas"], ["ponto", "⏱️ Ponto"], ["pagamentos", "💰 Pagamentos"], ["demonstrativos", "📄 Demonstrativos"], ["casa", "🏠 Contas de casa"], ["aluguel", "🏠 Aluguel casa"], ["compras", "🧾 Compras"], ["orclojas", "🏪 Orçamentos de materiais"], ["faturamento", "💼 Notas e resultado"], ["caixaserv", "📊 Caixa da empresa"], ["reserva", "🏦 Reserva de fim de ano"], ["ficha", "🗂 Ficha da obra"], ["impostos", "🧾 Impostos e dívidas"], ["prospeccao", "🎯 Prospecção"], ["veiculos", "🚗 Veículos"], ["coletas", "🚚 Coletas de material"], ["combustivel", "⛽ Combustível firma"], ["seguro", "🛡 Seguro dos veículos"], ["relatorios", "📄 Relatórios"], ["clientes", "👥 Clientes"], ["orcamentos", "📐 Orçamentos dos clientes"], ["propostas", "📑 Propostas prontas"], ["contratos", "📜 Contratos"], ["parceiros", "🤝 Parceiros"], ["precos", "💲 Tabela de preço de material"], ["calculadora", "🧮 Calculadora"], ["custos", "📈 Custo de obras"], ["lavajato", "🚛 Lava-jato"], ["socios", "👔 Sócios"], ["ferramentas", "🧰 Ferramentas"], ["empresa", "🏢 Dados da empresa"], ["docs", "📁 Documentos da firma"], ["equipe", "👷 Equipe"], ["adiantamentos", "💵 Adiantamentos de clientes"], ["combinado", "📋 Serviço combinado"], ["aparelhos", "📱 Aparelhos"], ["testes", "🧪 Testes do app"], ["lixeira", "🗑 Lixeira"], ["videos", "🎬 Como usar"], ["listacompras", "🛒 Lista de compras"], ["receitas", "🍽 Receitas"], ["lembretes", "⏰ Lembretes"], ["orccasa", "💵 Orçamento do mês"], ["manutcasa", "🔧 Manutenção da casa"], ["metascasa", "🎯 Metas"], ["docscasa", "📁 Documentos da casa"]];
   // ✍ corretor de português (acentos, erros comuns, espaços e pontuação): corretor.js. Corrige ao sair dos campos de texto livre
   function corrigirTexto(t) { return window.AGE_CORR.corrigir(t); }
   window.AGE_CORR.automatico("#eo2-obs, #eo2-pag, #eo2-prazo, [id^='ns-'][id$='-desc'], #ns-obs, #eo-obs, #es-desc, #dv-leg, #os-obs, #md-obs, #kc-obs, #kc-obj, #lc-obj, #lc-obs, .pp-tit, .pp-intro, .pp-esc, .pp-cond, .it-desc, #pa-obs, #en-msg", A.avisar);
@@ -839,7 +839,7 @@
     var m = {};
     [["#2563eb", "hoje agenda servicos avisosbh executados arqfotos rotas lojas ponto"], ["#7c3aed", "prefeitura cadcaixa"],
      ["#15803d", "pagamentos demonstrativos casa aluguel comuns compras orclojas faturamento caixaserv reserva impostos"], ["#c2410c", "prospeccao clientes orcamentos propostas contratos parceiros precos"],
-     ["#0e7490", "ficha custos calculadora lavajato veiculos combustivel seguro ferramentas relatorios listacompras receitas lembretes orccasa manutcasa metascasa docscasa"], ["#be185d", "socios empresa docs equipe lixeira config"]]
+     ["#0e7490", "ficha custos calculadora lavajato veiculos coletas combustivel seguro ferramentas relatorios listacompras receitas lembretes orccasa manutcasa metascasa docscasa"], ["#be185d", "socios empresa docs equipe lixeira config"]]
       .forEach(function (g) { g[1].split(" ").forEach(function (k) { m[k] = g[0]; }); });
     return m;
   })();
@@ -882,7 +882,7 @@
     voltando = false; ultimaAba = aba;
     var yAntes = window.pageYOffset || 0;
     if (mudouAba) window.scrollTo(0, 0);
-    (/^x-/.test(aba) ? function (c2) { window.AGE_CONF.verAba(c2, P, aba.slice(2)); } : ({ config: function (c2) { window.AGE_CONF.ver(c2, P); }, hoje: verHoje, agenda: function (c2) { window.AGE_AGENDA.ver(c2, P); }, servicos: verServicos, avisosbh: function (c2) { window.AGE_BH.ver(c2, P); }, executados: verExecutados, arqfotos: function (c2) { window.AGE_ARQFOTOS.ver(c2, P); }, prefeitura: function (c2) { window.AGE_PREF.ver(c2, P); }, cadcaixa: function (c2) { window.AGE_PREF.cadastroCaixa(c2, P); }, rotas: verRotas, lojas: verLojas, ponto: verPonto, pagamentos: function (c2) { window.AGE_PAG.ver(c2, P); }, demonstrativos: function (c2) { window.AGE_DEMO.ver(c2, P); }, casa: function (c2) { window.AGE_CASA.ver(c2, P); }, aluguel: function (c2) { window.AGE_ALUGUEL.ver(c2, P); }, comuns: function (c2) { window.AGE_COMUNS.ver(c2, P); }, compras: function (c2) { window.AGE_COMPRAS.ver(c2, P); }, orclojas: function (c2) { window.AGE_ORCLOJA.ver(c2, P); }, faturamento: function (c2) { window.AGE_FAT.ver(c2, P); }, caixaserv: function (c2) { window.AGE_CXS.ver(c2, P); }, reserva: function (c2) { window.AGE_RESERVA.ver(c2, P); }, ficha: function (c2) { window.AGE_FICHA.ver(c2, P); }, impostos: function (c2) { window.AGE_IMP.ver(c2, P); }, prospeccao: function (c2) { window.AGE_PROSP.ver(c2, P); }, veiculos: verVeiculos, seguro: function (c2) { window.AGE_SEGURO.ver(c2, P); }, combustivel: function (c2) { window.AGE_COMB.ver(c2, P); }, relatorios: verRelatorios, clientes: function (c2) { window.AGE_CLI.ver(c2, P); }, orcamentos: verOrcamentos, propostas: function (c2) { window.AGE_PROP.ver(c2, P); }, contratos: function (c2) { window.AGE_CONTR.ver(c2, P); }, parceiros: function (c2) { window.AGE_PARC.ver(c2, P); }, empresa: function (c2) { window.AGE_EMPRESA.ver(c2, P); }, docs: function (c2) { window.AGE_DOCS.ver(c2, P); }, adiantamentos: function (c2) { window.AGE_ADIANT.ver(c2, P); }, combinado: function (c2) { window.AGE_COMBINADO.ver(c2, P); }, aparelhos: function (c2) { window.AGE_APAR.ver(c2, P); }, testes: function (c2) { window.AGE_TESTES.ver(c2, P); }, lixeira: function (c2) { window.AGE_LIXO.ver(c2, P); }, videos: function (c2) { window.AGE_VIDEOS.ver(c2, P); }, socios: function (c2) { window.AGE_SOC.ver(c2, P); }, ferramentas: function (c2) { window.AGE_FERR.ver(c2, P); }, precos: function (c2) { window.AGE_PRECOS.ver(c2, P); }, calculadora: function (c2) { window.AGE_CALC.ver(c2, P); }, custos: function (c2) { window.AGE_CUSTOS.ver(c2, P); }, lavajato: function (c2) { window.AGE_LJ.ver(c2, P); }, equipe: verEquipe, listacompras: function (c2) { window.AGE_LISTA.ver(c2, P); }, receitas: function (c2) { window.AGE_RECEITAS.ver(c2, P); }, lembretes: function (c2) { window.AGE_LEMBRETES.ver(c2, P); }, orccasa: function (c2) { window.AGE_CASAX.orcamento(c2, P); }, manutcasa: function (c2) { window.AGE_CASAX.manutencao(c2, P); }, metascasa: function (c2) { window.AGE_CASAX.metas(c2, P); }, docscasa: function (c2) { window.AGE_CASAX.docs(c2, P); } })[aba])(c);
+    (/^x-/.test(aba) ? function (c2) { window.AGE_CONF.verAba(c2, P, aba.slice(2)); } : ({ config: function (c2) { window.AGE_CONF.ver(c2, P); }, hoje: verHoje, agenda: function (c2) { window.AGE_AGENDA.ver(c2, P); }, servicos: verServicos, avisosbh: function (c2) { window.AGE_BH.ver(c2, P); }, executados: verExecutados, arqfotos: function (c2) { window.AGE_ARQFOTOS.ver(c2, P); }, prefeitura: function (c2) { window.AGE_PREF.ver(c2, P); }, cadcaixa: function (c2) { window.AGE_PREF.cadastroCaixa(c2, P); }, rotas: verRotas, lojas: verLojas, ponto: verPonto, pagamentos: function (c2) { window.AGE_PAG.ver(c2, P); }, demonstrativos: function (c2) { window.AGE_DEMO.ver(c2, P); }, casa: function (c2) { window.AGE_CASA.ver(c2, P); }, aluguel: function (c2) { window.AGE_ALUGUEL.ver(c2, P); }, comuns: function (c2) { window.AGE_COMUNS.ver(c2, P); }, compras: function (c2) { window.AGE_COMPRAS.ver(c2, P); }, orclojas: function (c2) { window.AGE_ORCLOJA.ver(c2, P); }, faturamento: function (c2) { window.AGE_FAT.ver(c2, P); }, caixaserv: function (c2) { window.AGE_CXS.ver(c2, P); }, reserva: function (c2) { window.AGE_RESERVA.ver(c2, P); }, ficha: function (c2) { window.AGE_FICHA.ver(c2, P); }, impostos: function (c2) { window.AGE_IMP.ver(c2, P); }, prospeccao: function (c2) { window.AGE_PROSP.ver(c2, P); }, veiculos: verVeiculos, coletas: function (c2) { window.AGE_COLETAM.ver(c2, P); }, seguro: function (c2) { window.AGE_SEGURO.ver(c2, P); }, combustivel: function (c2) { window.AGE_COMB.ver(c2, P); }, relatorios: verRelatorios, clientes: function (c2) { window.AGE_CLI.ver(c2, P); }, orcamentos: verOrcamentos, propostas: function (c2) { window.AGE_PROP.ver(c2, P); }, contratos: function (c2) { window.AGE_CONTR.ver(c2, P); }, parceiros: function (c2) { window.AGE_PARC.ver(c2, P); }, empresa: function (c2) { window.AGE_EMPRESA.ver(c2, P); }, docs: function (c2) { window.AGE_DOCS.ver(c2, P); }, adiantamentos: function (c2) { window.AGE_ADIANT.ver(c2, P); }, combinado: function (c2) { window.AGE_COMBINADO.ver(c2, P); }, aparelhos: function (c2) { window.AGE_APAR.ver(c2, P); }, testes: function (c2) { window.AGE_TESTES.ver(c2, P); }, lixeira: function (c2) { window.AGE_LIXO.ver(c2, P); }, videos: function (c2) { window.AGE_VIDEOS.ver(c2, P); }, socios: function (c2) { window.AGE_SOC.ver(c2, P); }, ferramentas: function (c2) { window.AGE_FERR.ver(c2, P); }, precos: function (c2) { window.AGE_PRECOS.ver(c2, P); }, calculadora: function (c2) { window.AGE_CALC.ver(c2, P); }, custos: function (c2) { window.AGE_CUSTOS.ver(c2, P); }, lavajato: function (c2) { window.AGE_LJ.ver(c2, P); }, equipe: verEquipe, listacompras: function (c2) { window.AGE_LISTA.ver(c2, P); }, receitas: function (c2) { window.AGE_RECEITAS.ver(c2, P); }, lembretes: function (c2) { window.AGE_LEMBRETES.ver(c2, P); }, orccasa: function (c2) { window.AGE_CASAX.orcamento(c2, P); }, manutcasa: function (c2) { window.AGE_CASAX.manutencao(c2, P); }, metascasa: function (c2) { window.AGE_CASAX.metas(c2, P); }, docscasa: function (c2) { window.AGE_CASAX.docs(c2, P); } })[aba])(c);
     if (!mudouAba) segurarRolagem(yAntes);
   }
 
@@ -919,7 +919,7 @@
       var aguard = S.orc.filter(function (o) { return o.status === "enviado"; });
       var visitasOrc = S.serv.filter(function (s) { return s.status === "aguardando"; }).length;
       var probl = S.obras.filter(function (o) { return problemaPortal(o.portal); }), reprov = probl.length, pend = pendencias();
-      var h = '<div id="fer-aviso"></div><div id="cp-aviso"></div><div id="oc-aviso"></div><div id="sg-aviso"></div><div id="mv-aviso"></div><div id="col-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div><div id="pf-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
+      var h = '<div id="fer-aviso"></div><div id="cp-aviso"></div><div id="oc-aviso"></div><div id="cm-aviso"></div><div id="sg-aviso"></div><div id="mv-aviso"></div><div id="col-aviso"></div><div id="bh-aviso"></div><div id="bl-aviso"></div><div id="pf-aviso"></div>' + (probl.length ? '<div class="aviso erro" style="margin-bottom:12px">' + probl.map(function (o) {
           var pr = o.portal.reprovado || o.portal.reclamacao, sv = S.serv.filter(function (x) { return x.obra_id === o.id; })[0];
           return '<div style="margin:2px 0' + (sv ? ';cursor:pointer" data-h-prob="' + sv.id + '" role="button" tabindex="0"' : '"') + '>🚨 <b>' + esc(o.cliente) + "</b> · chamado " + esc(o.chamado || "") + " · " +
             (o.portal.reprovado ? "REPROVADO" : "RECLAMAÇÃO") + " em " + esc(pr.data || "") + ": “" + esc(String(pr.motivo || pr.txt || "").slice(0, 160)) + "”</div>";
@@ -972,6 +972,7 @@
       if (window.AGE_FER) window.AGE_FER.preencher($("#fer-aviso", c), P);
       avisoCanceladosPortal($("#cp-aviso", c));
       if (window.AGE_OCVEIC) window.AGE_OCVEIC.aviso($("#oc-aviso", c), P);
+      if (window.AGE_COLETAM) window.AGE_COLETAM.aviso($("#cm-aviso", c), P);
       if (window.AGE_SEGURO) window.AGE_SEGURO.aviso($("#sg-aviso", c), P);
       if (window.AGE_MANVEIC) window.AGE_MANVEIC.aviso($("#mv-aviso", c), P);
       if (window.AGE_COLETA) window.AGE_COLETA.aviso($("#col-aviso", c), P);
@@ -2825,32 +2826,6 @@
       });
       return fontes;
     }
-    // 📋 requisição de material do portal do BH ("Número / Número O.S / Emissão / Situação" + tabela Árvore, Material, Embalagem, Qtde.): colada, foto ou PDF
-    function lerRequisicaoPortal(texto) {
-      var L = String(texto || "").replace(/\r/g, "").split("\n").map(function (x) { return x.replace(/\s+/g, " ").trim(); }).filter(Boolean), r = { itens: [] };
-      var campo = function (rot) { for (var i = 0; i < L.length - 1; i++) if (rot.test(L[i]) && L[i].length < 22) { var v = L[i + 1]; if (v && !/^(n[uú]mero|emiss|usu[aá]rio|situa|[aá]rvore)/i.test(v)) return v; } return ""; };
-      r.req = (campo(/^n[uú]mero$/i).match(/\d+/) || [""])[0]; r.os = (campo(/^n[uú]mero o\.?s\.?$/i).match(/\d+/) || [""])[0];
-      r.emissao = campo(/^emiss[aã]o$/i); r.situacao = campo(/^situa[cç][aã]o$/i);
-      var i0 = 0; for (var k = 0; k < L.length; k++) if (/^[aá]rvore\b.*material|^qtde\.?$|^embalagem$/i.test(L[k])) i0 = k + 1;
-      var UN = "metros?|unidades?|caixas?|pacotes?|rolos?|pe[cç]as?|kg|litros?|barras?|pares?|jogos?|latas?|gal[oõ]es|galao|sacos?|fardos?|conjuntos?|m|un|cx|pc|l", desc = [], un = null;
-      var ruido = /^(adicionar|cancelar|salvar|salvar e enviar manuten[cç][aã]o|material n[aã]o encontrado|-|[aá]rvore|material|embalagem|qtde\.?)$/i;
-      var arv = /^[A-Za-zÀ-ú ]{3,20}\/[A-Za-zÀ-ú ]{2,20}$/;
-      var abrev = function (u) { u = u.toLowerCase(); return /^metro/.test(u) ? "m" : /^unidade|^un$/.test(u) ? "un" : u.replace(/s$/, ""); };
-      var fecha = function (u, q) { var d = desc.join(" ").replace(/\s*material n[aã]o encontrado\s*/ig, " ").replace(/\s+/g, " ").trim(); if (d) r.itens.push({ descricao: d, un: abrev(u), qtd: q }); desc = []; un = null; };
-      for (var i = i0; i < L.length; i++) {
-        var x = L[i].replace(/^[A-Za-zÀ-ú]{3,20}\/[A-Za-zÀ-ú]{2,20}\s+/, "");
-        if (!x || ruido.test(x) || arv.test(x)) continue;
-        var m = x.match(new RegExp("^(.*?)\\s*(?:material n[aã]o encontrado)?\\s*\\b(" + UN + ")\\s+(\\d+(?:[.,]\\d+)?)\\s*-?$", "i"));
-        if (m) { if (m[1]) desc.push(m[1]); fecha(m[2], m[3].replace(",", ".")); continue; }
-        if (new RegExp("^(" + UN + ")$", "i").test(x)) { un = x; continue; }
-        if (un && /^\d+(?:[.,]\d+)?$/.test(x)) { fecha(un, x.replace(",", ".")); continue; }
-        if (!un) desc.push(x);
-      }
-      return r;
-    }
-    function textoRequisicao(r) {
-      return r.itens.map(function (i) { return ((i.qtd ? i.qtd.replace(".", ",") + " " : "") + (i.un && i.un !== "un" ? i.un + " " : "") + i.descricao).trim(); }).join("; ");
-    }
     // 📦 aguardando material (o serviço NÃO é concluído nem cancelado; o chamado continua aberto)
     $("#es-semmat", el).onclick = function () {
       // só serviço APROVADO (etapa 🔧 Serviço ou OS aprovada no portal) pode ficar "aguardando material"; para retomar não exige nada
@@ -2878,8 +2853,16 @@
         '<div class="acoes"><button id="sm-req-ler">📖 Ler o texto colado</button><label class="botao" style="cursor:pointer">📷 Foto ou PDF<input type="file" id="sm-reqf" accept="image/*,application/pdf" hidden></label></div><div id="sm-reqmsg" class="peq" style="margin:4px 0"></div></details>' +
         (fontesMat.length ? '<div id="sm-fontes" style="margin:6px 0;padding:6px 8px;border-radius:8px;background:#fef3c7"><b>📋 Já orçado na visita:</b> ' + (fontesMat.length > 1 ? '<select id="sm-fonte">' + fontesMat.map(function (f, k) { return '<option value="' + k + '">' + esc(f.rot) + "</option>"; }).join("") + "</select>" : esc(fontesMat[0].rot)) + ' <span class="peq mudo">— preenchido abaixo; confira e tire o que não falta.</span></div>' : '<p class="peq mudo" style="margin:4px 0">Nenhum orçamento/lista de materiais desta obra foi encontrado: escreva o que falta.</p>') +
         '<label for="sm-falta">Que material falta *</label><textarea id="sm-falta" rows="4" placeholder="ex.: disjuntor 20 A, 30 m de cabo 2,5 mm"></textarea>' +
-        '<div class="acoes"><button class="prim" id="sm-ok">💾 Registrar e manter aberto</button><button id="sm-x">Cancelar</button></div>', { titulo: "📦 Aguardando material" });
+        '<div class="acoes"><button class="prim" id="sm-ok">💾 Registrar e manter aberto</button><button id="sm-coleta" title="Cria um pedido de coleta para um motorista, com os chamados e a lista de material">🚚 Enviar para coleta</button><button id="sm-x">Cancelar</button></div>', { titulo: "📦 Aguardando material" });
       $("#sm-x", jm.el).onclick = function () { jm.fechar(); };
+      $("#sm-coleta", jm.el).onclick = function () {
+        var itensTxt = $("#sm-falta", jm.el).value.replace(/\s*\(requisi[cç][aã]o[^)]*\)\s*$/i, "").trim(), rq = ($("#sm-falta", jm.el).value.match(/requisi[cç][aã]o (\d+)/i) || [])[1] || "";
+        var cham = (String(s.descricao || "").match(/Chamado nº (\S+)/) || [])[1] || (porId(S.obras, s.obra_id) || {}).chamado || "", osS = ((String(s.descricao || "").match(/OS da AGE\s*(\d+)/i) || [])[1]) || ((osValor(s) || {}).os || "");
+        if (!itensTxt) { A.avisar("Escreva ou leia primeiro a lista de material.", "erro"); return; }
+        var loja = (porId(S.obras, s.obra_id) || {}).cliente || "";
+        jm.fechar(); j.fechar();
+        window.AGE_COLETAM.nova(P, { chamados: cham ? cham + (loja ? " — " + loja : "") : "", itens: itensTxt.split(/;\s*/).join("\n"), requisicao: rq, os: osS }, function () { location.hash = "#coletas"; });
+      };
       var osDoServico = ((String(s.descricao || "").match(/OS da AGE\s*(\d+)/i) || [])[1]) || ((osValor(s) || {}).os || "");
       function aplicarReq(texto) {
         var r = lerRequisicaoPortal(texto), msg = $("#sm-reqmsg", jm.el);
@@ -6980,6 +6963,32 @@
   }
 
   // o módulo da prefeitura (prefeitura.js) usa as mesmas funções do painel
+    // 📋 requisição de material do portal do BH ("Número / Número O.S / Emissão / Situação" + tabela Árvore, Material, Embalagem, Qtde.): colada, foto ou PDF
+    function lerRequisicaoPortal(texto) {
+      var L = String(texto || "").replace(/\r/g, "").split("\n").map(function (x) { return x.replace(/\s+/g, " ").trim(); }).filter(Boolean), r = { itens: [] };
+      var campo = function (rot) { for (var i = 0; i < L.length - 1; i++) if (rot.test(L[i]) && L[i].length < 22) { var v = L[i + 1]; if (v && !/^(n[uú]mero|emiss|usu[aá]rio|situa|[aá]rvore)/i.test(v)) return v; } return ""; };
+      r.req = (campo(/^n[uú]mero$/i).match(/\d+/) || [""])[0]; r.os = (campo(/^n[uú]mero o\.?s\.?$/i).match(/\d+/) || [""])[0];
+      r.emissao = campo(/^emiss[aã]o$/i); r.situacao = campo(/^situa[cç][aã]o$/i);
+      var i0 = 0; for (var k = 0; k < L.length; k++) if (/^[aá]rvore\b.*material|^qtde\.?$|^embalagem$/i.test(L[k])) i0 = k + 1;
+      var UN = "metros?|unidades?|caixas?|pacotes?|rolos?|pe[cç]as?|kg|litros?|barras?|pares?|jogos?|latas?|gal[oõ]es|galao|sacos?|fardos?|conjuntos?|m|un|cx|pc|l", desc = [], un = null;
+      var ruido = /^(adicionar|cancelar|salvar|salvar e enviar manuten[cç][aã]o|material n[aã]o encontrado|-|[aá]rvore|material|embalagem|qtde\.?)$/i;
+      var arv = /^[A-Za-zÀ-ú ]{3,20}\/[A-Za-zÀ-ú ]{2,20}$/;
+      var abrev = function (u) { u = u.toLowerCase(); return /^metro/.test(u) ? "m" : /^unidade|^un$/.test(u) ? "un" : u.replace(/s$/, ""); };
+      var fecha = function (u, q) { var d = desc.join(" ").replace(/\s*material n[aã]o encontrado\s*/ig, " ").replace(/\s+/g, " ").trim(); if (d) r.itens.push({ descricao: d, un: abrev(u), qtd: q }); desc = []; un = null; };
+      for (var i = i0; i < L.length; i++) {
+        var x = L[i].replace(/^[A-Za-zÀ-ú]{3,20}\/[A-Za-zÀ-ú]{2,20}\s+/, "");
+        if (!x || ruido.test(x) || arv.test(x)) continue;
+        var m = x.match(new RegExp("^(.*?)\\s*(?:material n[aã]o encontrado)?\\s*\\b(" + UN + ")\\s+(\\d+(?:[.,]\\d+)?)\\s*-?$", "i"));
+        if (m) { if (m[1]) desc.push(m[1]); fecha(m[2], m[3].replace(",", ".")); continue; }
+        if (new RegExp("^(" + UN + ")$", "i").test(x)) { un = x; continue; }
+        if (un && /^\d+(?:[.,]\d+)?$/.test(x)) { fecha(un, x.replace(",", ".")); continue; }
+        if (!un) desc.push(x);
+      }
+      return r;
+    }
+    function textoRequisicao(r) {
+      return r.itens.map(function (i) { return ((i.qtd ? i.qtd.replace(".", ",") + " " : "") + (i.un && i.un !== "un" ? i.un + " " : "") + i.descricao).trim(); }).join("; ");
+    }
   var P = {
     get sb() { return sb; }, S: S, q: q, catNome: catNome, ligarMaiuscula: ligarMaiuscula, ligarNome: ligarNome, nomeProprio: nomeProprio, maiusculaInicial: maiusculaInicial,
     tiposServico: function () { return Object.keys(CAT_ORC).filter(function (k) { return k !== "eletrica_pintura"; }).map(catNome); }, porId: porId, trocar: trocar, tirar: tirar, falhou: falhou, nomeFunc: nomeFunc, carregando: carregando,
@@ -6993,7 +7002,7 @@
     calcOrc: function (o) { return calcOrc(o); }, textoCondicao: textoCondicao,
     laudos: { lista: function () { return modelosLaudo(); }, salvar: salvarModeloLaudo, apagar: apagarModeloLaudo },
     acharEndereco: acharEndereco,
-    semMaterial: semMaterial,
+    semMaterial: semMaterial, linkFunc: linkFunc, lerRequisicaoPortal: lerRequisicaoPortal, textoRequisicao: textoRequisicao,
     novoOrcamento: function (base) { editarOrcamento(null, base || {}); }, editarOrcamento: function (o, base) { editarOrcamento(o, base || {}); },
     areas: function () { return CAT_ORC; }, editarAreas: function (depois) { editarAreas(depois); },
     orcMateriais: function (c) { editarOrcamento(null, { tipo: "materiais", categoria: c.area === "eletrica" || c.area === "pintura" ? c.area : "", _nota: c }); }

@@ -35,6 +35,7 @@
     ["p-osvalor", "🖥️ Painel do dono", "💲 OS e valor aprovado", "Gravar OS 42271 / R$ 600,00 e OS 43921 / R$ 1.200,00; depois atualizar chamados pelo portal e conferir que a linha continua.", "servicos", "#345"],
     ["p-caixa", "🖥️ Painel do dono", "Colar chamados do portal, caixa e lançamento", "Colar lista do portal, lançar, conferir mesmo funcionário por loja, urgente e finalizados automáticos.", "servicos", ""],
     ["p-material", "🖥️ Painel do dono", "Aguardando material / Não terminei / Retorno", "Testar os três botões na janela do serviço (e as fotos antes/depois do retorno).", "servicos", ""],
+    ["p-coleta-motorista", "🖥️ Painel do dono", "Coleta de material pelo motorista", "Em 🚚 Coletas de material: criar a coleta (motorista, local, chamados, lista), conferir no app do motorista (peguei/parte/faltou + fotos) e anotar nos serviços.", "coletas", ""],
     ["p-req-material", "🖥️ Painel do dono", "Aguardando material: requisição do portal", "Em 📦 Aguardando material, colar o texto da requisição do portal (ou foto/PDF): os materiais e quantidades devem preencher; conferir a O.S.", "servicos", ""],
     ["p-coord", "🖥️ Painel do dono", "Orçamentos por coordenador e mensagem", "Filtro de coordenador e botão “📋 Coordenador” montam a mensagem certa.", "servicos", ""],
     ["p-agenda", "🖥️ Painel do dono", "Agenda: tipos, endereço automático, enviar ao app, virar serviço", "Criar tipo “Retorno”; digitar “Retorno na Primax Betim” e ver o endereço; “Salvar e enviar ao app”; “Virar serviço”.", "agenda", ""],
