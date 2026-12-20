@@ -101,6 +101,12 @@
     P = ctx;
     Promise.all([carregar().catch(function () {}), lerComprovante(f).catch(function () { return {}; })]).then(function (rs) {
       var c = rs[1] || {};
+      // primeiro: é pagamento de um SERVIÇO COMBINADO em aberto (📋 Serviço combinado)? Então vira pagamento dele (recibo, saldo, repasses)
+      var seguir = function () { resto(c); };
+      if (window.AGE_COMBINADO) { Promise.resolve(window.AGE_COMBINADO.tratarPix(ctx, c, seguir)).then(function (tratado) { if (!tratado) seguir(); }); return; }
+      resto(c);
+    });
+    function resto(c) {
       // o Pix é do mesmo cliente que já deu entrada (adiantamento em aberto): é o SALDO, vai direto para Notas e resultado
       var ab = c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null;
       if (ab && A.confirmar("Este Pix" + (c.valor ? " de " + din(c.valor) : "") + " é de " + c.pagador + ", que já deu entrada de " + din(ab.valor) + " (adiantamento em aberto).\n\nÉ o SALDO do serviço? OK = vai direto para 🧾 Notas e resultado (dar baixa na nota) e fecha o adiantamento. Cancelar = escolher outra opção.")) {
@@ -113,7 +119,7 @@
         '<div class="acoes"><button class="prim" id="ae-nota">💰 Pagamento de nota</button><button id="ae-adi">💵 Adiantamento (entrada do serviço)</button></div>', { titulo: "Como lançar este Pix?" });
       $("#ae-nota", j.el).onclick = function () { j.fechar(); aoNota(); };
       $("#ae-adi", j.el).onclick = function () { j.fechar(); novo(ctx, f, function () { if (location.hash !== "#adiantamentos") location.hash = "#adiantamentos"; }); };
-    });
+    }
   }
 
   function ver(c, ctx) {
