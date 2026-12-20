@@ -30,6 +30,20 @@
   function isoLocal(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+  // 🧪 Período de experiência: dias = duração, inicio = "AAAA-MM-DD" (vazio = ainda não começou: começa no 1º dia de serviço).
+  // Devolve {k: "sem"|"aguarda"|"andamento"|"terminou", dia, dias, fim (ISO do último dia), resta}
+  function experiencia(dias, inicio, hojeIso) {
+    dias = Number(dias) || 0;
+    if (!dias) return { k: "sem" };
+    if (!inicio) return { k: "aguarda", dias: dias };
+    var a = String(inicio).slice(0, 10).split("-"), h = String(hojeIso || isoLocal(new Date())).split("-");
+    var d0 = Date.UTC(+a[0], +a[1] - 1, +a[2]), d1 = Date.UTC(+h[0], +h[1] - 1, +h[2]);
+    var dia = Math.round((d1 - d0) / 86400000) + 1, fim = new Date(d0 + (dias - 1) * 86400000);
+    var fimIso = fim.getUTCFullYear() + "-" + String(fim.getUTCMonth() + 1).padStart(2, "0") + "-" + String(fim.getUTCDate()).padStart(2, "0");
+    if (dia < 1) return { k: "aguarda", dias: dias, inicio: String(inicio).slice(0, 10) };
+    if (dia > dias) return { k: "terminou", dia: dia, dias: dias, fim: fimIso, resta: 0 };
+    return { k: "andamento", dia: dia, dias: dias, fim: fimIso, resta: dias - dia };
+  }
   function inicioDia(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
   function duracao(ms) {
     var min = Math.max(0, Math.round(ms / 60000));
@@ -450,7 +464,7 @@
     ligarInstalar: ligarInstalar, abrirZips: abrirZips, ehZip: ehZip,
     CFG: CFG, CATEG: CATEG, AREA: AREA, STATUS: STATUS, TIPO_PONTO: TIPO_PONTO,
     esc: esc, $: $, $$: $$, data: data, hora: hora, dataHora: dataHora, dataSimples: dataSimples, isoLocal: isoLocal,
-    inicioDia: inicioDia, duracao: duracao, dinheiro: dinheiro, numero: numero, lerNumero: lerNumero, soDigitos: soDigitos,
+    experiencia: experiencia, inicioDia: inicioDia, duracao: duracao, dinheiro: dinheiro, numero: numero, lerNumero: lerNumero, soDigitos: soDigitos,
     linkZap: linkZap, abrirZap: abrirZap, compartilhar: compartilhar, lerRecebido: lerRecebido, linkMapa: linkMapa, linkEndereco: linkEndereco, seloCategoria: seloCategoria, seloStatus: seloStatus,
     avisar: avisar, msgErro: msgErro, janela: janela, confirmar: confirmar, ocupado: ocupado, uuid: uuid,
     configurado: configurado, cliente: cliente, telaSemConfig: telaSemConfig, prepararFoto: prepararFoto
