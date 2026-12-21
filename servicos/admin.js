@@ -5163,11 +5163,12 @@
   function previaPdf(blob, titulo, ac) {
     ac = ac || {};
     var j = A.janela('<div id="pv-corpo" style="background:#8a8f98;padding:8px;border-radius:8px;max-height:68vh;overflow:auto;text-align:center"><p style="color:#fff">Preparando a prévia…</p></div>' +
-      '<p class="peq mudo" style="margin:6px 0">Confira os dados, os valores e o texto. Se algo estiver errado, feche, corrija e veja de novo. <b>Nada foi enviado ao cliente.</b></p>' +
-      '<div class="acoes">' + (ac.enviar ? '<button class="prim" id="pv-env">📤 Enviar ao cliente</button>' : "") + (ac.baixar ? '<button id="pv-bx">📄 Baixar PDF</button>' : "") + '<button id="pv-fecha">✖ Fechar</button></div>', { titulo: titulo || "👁 Prévia do PDF", larga: true });
+      '<p class="peq mudo" style="margin:6px 0">Confira os dados, os valores e o texto. Se algo estiver errado, feche, corrija e veja de novo. <b>Nada foi enviado.</b></p>' +
+      '<div class="acoes">' + (ac.enviar ? '<button class="prim" id="pv-env">' + (ac.rotuloEnviar || "📤 Enviar ao cliente") + "</button>" : "") + (ac.imprimir ? '<button id="pv-imp">🖨 Imprimir</button>' : "") + (ac.baixar ? '<button id="pv-bx">📄 Baixar PDF</button>' : "") + '<button id="pv-fecha">✖ Fechar</button></div>', { titulo: titulo || "👁 Prévia do PDF", larga: true });
     var corpo = j.el.querySelector("#pv-corpo");
     if (j.el.querySelector("#pv-env")) j.el.querySelector("#pv-env").onclick = function () { j.fechar(); ac.enviar(); };
     if (j.el.querySelector("#pv-bx")) j.el.querySelector("#pv-bx").onclick = ac.baixar;
+    if (j.el.querySelector("#pv-imp")) j.el.querySelector("#pv-imp").onclick = ac.imprimir;
     j.el.querySelector("#pv-fecha").onclick = j.fechar;
     function embutido() {
       var url = URL.createObjectURL(blob);
