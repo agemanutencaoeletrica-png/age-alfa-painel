@@ -154,7 +154,13 @@
     return { cliente: cli, servico: srv.slice(0, 600), total: o.valor || 0, data: o.data || "", cnpj: cnpj, reconhecido: !!(window.AGE_ORCARQ && window.AGE_ORCARQ.reconhece && window.AGE_ORCARQ.reconhece(t)) };
   }
   function repetido(d, exceto) {
-    return cfg.itens.filter(function (x) { return x !== exceto && norm(x.cliente) === norm(d.cliente) && Math.abs(Number(x.total) - Number(d.total)) < 0.01 && norm(x.servico).slice(0, 40) === norm(d.servico).slice(0, 40); })[0];
+    return cfg.itens.filter(function (x) {
+      if (x === exceto) return false;
+      var mesmoCli = norm(x.cliente) === norm(d.cliente), mesmoVal = Math.abs(Number(x.total) - Number(d.total)) < 0.01;
+      return (mesmoCli && mesmoVal && norm(x.servico).slice(0, 40) === norm(d.servico).slice(0, 40)) ||
+        (d.arq && x.orc_arq === d.arq) ||                                                          // o mesmo arquivo (nome + tamanho) já virou serviço
+        (mesmoCli && mesmoVal && d.data && x.orc_data === d.data);                                  // mesmo cliente, valor e data de orçamento
+    })[0];
   }
   function porOrcamentos(files) {
     files = Array.prototype.slice.call(files || []); if (!files.length) return;
@@ -164,6 +170,7 @@
     var el = j.el;
     $("#oc-x", el).onclick = function () { j.fechar(); };
     function status(l) {
+      if (linhas.some(function (o) { return o !== l && linhas.indexOf(o) < linhas.indexOf(l) && o.f.name === l.f.name && o.f.size === l.f.size; })) return { t: "⛔ Arquivo repetido nesta seleção (já está acima)", bom: false, rep: true };
       if (!l.ok) return { t: "⚠️ Não consegui ler este arquivo. Preencha à mão ou use ➕ Novo serviço combinado.", bom: false };
       if (repetido(l.d)) return { t: "⛔ Já cadastrado (mesmo cliente, serviço e valor)", bom: false, rep: true };
       if (linhas.some(function (o) { return o !== l && o.marcado && linhas.indexOf(o) < linhas.indexOf(l) && repetido(l.d, { cliente: o.d.cliente, total: o.d.total, servico: o.d.servico }) && norm(o.d.cliente) === norm(l.d.cliente) && Math.abs(o.d.total - l.d.total) < 0.01 && norm(o.d.servico).slice(0, 40) === norm(l.d.servico).slice(0, 40); })) return { t: "⛔ Repetido neste envio", bom: false, rep: true };
@@ -196,7 +203,7 @@
     carregar(P).then(function () {
       return files.reduce(function (pr, f) {
         return pr.then(function () {
-          return window.AGE_PAG.lerArquivo(f).then(function (r) { var d = lerOrcamentoTexto(r.texto); d.pct = 50; linhas.push({ f: f, d: d, ok: true, marcado: true, texto: r.texto }); },
+          return window.AGE_PAG.lerArquivo(f).then(function (r) { var d = lerOrcamentoTexto(r.texto); d.pct = 50; d.arq = f.name + "|" + f.size; linhas.push({ f: f, d: d, ok: true, marcado: true, texto: r.texto }); },
             function () { linhas.push({ f: f, d: { cliente: "", servico: "", total: 0, pct: 50, reconhecido: false }, ok: false, marcado: false }); });
         });
       }, Promise.resolve());
@@ -212,7 +219,7 @@
       if (ruim.length) { A.avisar("Corrija ou desmarque: " + ruim.map(function (l) { return l.f.name; }).join(", ") + " (falta cliente, serviço ou valor, ou é repetido).", "erro"); return; }
       var semPct = sel.filter(function (l) { return l.d.pessoa && !(Number(l.d.pessoaPct) > 0 && Number(l.d.pessoaPct) <= 100); });
       if (semPct.length) { A.avisar("Informe o % de quem recebe parte (1 a 100) em: " + semPct.map(function (l) { return l.f.name; }).join(", ") + ".", "erro"); return; }
-      var ant = cfg.itens.slice(), novos = sel.map(function (l) { var v = (l.d.pessoa || "").split(":"), pe = l.d.pessoa ? pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0] : null; return { id: A.uuid(), cliente: String(l.d.cliente).trim(), servico: String(l.d.servico).trim(), total: Number(l.d.total), pct_entrada: Number(l.d.pct), partes: pe ? [{ k: pe.k, id: pe.id, nome: pe.nome, pct: Number(l.d.pessoaPct) }] : [], pagamentos: [], gerados: {}, obs: l.d.data ? "Orçamento de " + A.dataSimples(l.d.data) : "", criado_em: new Date().toISOString() }; });
+      var ant = cfg.itens.slice(), novos = sel.map(function (l) { var v = (l.d.pessoa || "").split(":"), pe = l.d.pessoa ? pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0] : null; return { id: A.uuid(), cliente: String(l.d.cliente).trim(), servico: String(l.d.servico).trim(), total: Number(l.d.total), pct_entrada: Number(l.d.pct), partes: pe ? [{ k: pe.k, id: pe.id, nome: pe.nome, pct: Number(l.d.pessoaPct) }] : [], pagamentos: [], gerados: {}, obs: l.d.data ? "Orçamento de " + A.dataSimples(l.d.data) : "", orc_arq: l.d.arq || "", orc_data: l.d.data || "", criado_em: new Date().toISOString() }; });
       A.ocupado(b, true, "Salvando...");
       cfg.itens = novos.concat(cfg.itens);
       gravar().then(function () { j.fechar(); A.avisar("📋 " + novos.length + " serviço(s) combinado(s) criado(s). Agora escolha quem recebe parte em ✏️ Editar.", "ok"); desenharAtual(); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
