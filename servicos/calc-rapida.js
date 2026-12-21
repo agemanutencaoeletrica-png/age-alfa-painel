@@ -3,7 +3,10 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$;
-  var hist = [];
+  var hist = [], expr0 = "", res0 = null, LS = "age_calc_rapida";
+  // a conta e o histórico ficam guardados neste aparelho: fechar a calculadora ou voltar de página não perde nada
+  try { var sv = JSON.parse(localStorage.getItem(LS) || "null"); if (sv) { hist = Array.isArray(sv.h) ? sv.h.slice(0, 20) : []; expr0 = String(sv.e || ""); res0 = typeof sv.r === "number" ? sv.r : null; } } catch (e) { /* sem cópia */ }
+  function guardar(e, r) { expr0 = e; res0 = r; try { localStorage.setItem(LS, JSON.stringify({ e: e, r: r, h: hist })); } catch (x) { /* sem espaço */ } }
 
   // texto -> número. Aceita + − × ÷ ( ) e % (ex.: 200 + 10% = 220; 200 × 10% = 20)
   function calcular(txt) {
@@ -57,12 +60,12 @@
       }).join("") + "</div>" +
       '<div class="acoes"><button id="cr-copiar">📋 Copiar resultado</button><button id="cr-limpar-h" class="texto peq">Limpar histórico</button></div>' +
       '<div id="cr-hist" class="peq mudo"></div>', { titulo: "🧮 Calculadora", semRascunho: true });
-    var el = j.el, expr = "", resultado = null;
+    var el = j.el, expr = expr0, resultado = res0;
     function pintar() {
       $("#cr-expr", el).textContent = expr.replace(/\*/g, "×").replace(/\//g, "÷").replace(/-/g, "−").replace(/\./g, ",");
       var r;
       try { r = expr ? fmtBR(calcular(expr)) : "0"; } catch (e) { r = resultado !== null && !expr ? fmtBR(resultado) : ($("#cr-res", el).dataset.ult || "0"); }
-      $("#cr-res", el).textContent = r; $("#cr-res", el).dataset.ult = r;
+      $("#cr-res", el).textContent = r; $("#cr-res", el).dataset.ult = r; guardar(expr, resultado);
       $("#cr-hist", el).innerHTML = hist.slice(0, 6).map(function (h, n) { return '<div><a href="#" data-h="' + n + '">' + esc(h.e) + " = <b>" + esc(h.r) + "</b></a></div>"; }).join("");
       Array.prototype.forEach.call(el.querySelectorAll("[data-h]"), function (a) { a.onclick = function (ev) { ev.preventDefault(); var h = hist[Number(a.dataset.h)]; expr = h.v; resultado = null; pintar(); }; });
     }
