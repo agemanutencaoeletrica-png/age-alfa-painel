@@ -797,6 +797,129 @@
       guardar().then(function () { var reg = it.repasses[chave]; return numerar([reg], "relatorio").then(function () { rp.numero = reg.numero; return pdfRepasse(it, pt, reg); }); }).then(function () { A.ocupado(b, false); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
     };
   }
+
+  // ---------- relatório ÚNICO do repasse: vários serviços da mesma pessoa, um comprovante ----------
+  function parteDe(it, pt) { var rp = (it.repasses || {})[pt.k + pt.id] || {}; return { c: calcRel(it, pt, rp), rp: rp }; }
+  function relatorioJunto() {
+    var mapa = {};
+    cfg.itens.forEach(function (x) { (x.partes || []).forEach(function (pt) { var k = pt.k + pt.id; (mapa[k] = mapa[k] || { pt: pt, its: [] }).its.push(x); }); });
+    var chaves = Object.keys(mapa);
+    if (!chaves.length) { A.avisar("Nenhum serviço combinado tem sócio ou parceiro. Escolha em ✏️ Editar.", "erro"); return; }
+    var j = A.janela('<p class="mudo peq" style="margin-top:0">Junte vários serviços da <b>mesma pessoa</b> num relatório só, com um comprovante só (um Pix que pagou tudo).</p>' +
+      '<label for="rj-p">Pessoa</label><select id="rj-p">' + chaves.map(function (k) { return '<option value="' + esc(k) + '">' + (mapa[k].pt.k === "s" ? "👔 " : "🤝 ") + esc(mapa[k].pt.nome) + " (" + mapa[k].its.length + " serviço(s))</option>"; }).join("") + "</select>" +
+      '<div id="rj-l" style="margin:8px 0"></div><div id="rj-tot" class="aviso" style="margin:6px 0"></div>' +
+      '<div class="acoes" style="margin:6px 0"><label class="botao" style="cursor:pointer">📥 Ler comprovante da transferência (foto ou PDF)<input type="file" id="rj-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div><div id="rj-st" class="peq mudo" aria-live="polite"></div>' +
+      '<div class="duas"><div><label for="rj-val">Valor repassado (R$)</label><input id="rj-val" inputmode="decimal"></div><div><label for="rj-data">Data</label><input id="rj-data" type="date" value="' + hoje() + '"></div></div>' +
+      '<div class="duas"><div><label for="rj-forma">Forma</label><select id="rj-forma">' + FORMAS.map(function (f) { return "<option>" + f + "</option>"; }).join("") + '</select></div><div><label for="rj-id">ID da transação</label><input id="rj-id" maxlength="60"></div></div>' +
+      '<div id="rj-av" class="peq" style="margin:6px 0"></div><p class="peq mudo">⚠️ Confira antes de gerar. O comprovante fica guardado e vai anexado ao PDF. Cada serviço fica marcado como repassado.</p>' +
+      '<div class="acoes"><button class="prim" id="rj-pdf">📄 Gerar relatório único (PDF)</button><button id="rj-x">Fechar</button></div>', { titulo: "📄 Relatório único do repasse", larga: true, fixa: true });
+    var el = j.el, sel = {}, nova = null, recebedor = "", valorManual = false, lista = [];
+    function chave() { return $("#rj-p", el).value; }
+    function pintar() {
+      var m = mapa[chave()], pt = m.pt; lista = m.its.slice();
+      $("#rj-l", el).innerHTML = lista.map(function (x) {
+        var d = parteDe(x, pt), ja = (x.repasses || {})[chave()];
+        if (!(x.id in sel)) sel[x.id] = !(ja && ja.valor);
+        return '<label class="linha" style="gap:8px;margin:4px 0;font-weight:400;align-items:flex-start"><input type="checkbox" data-rj="' + x.id + '"' + (sel[x.id] ? " checked" : "") + '> <span><b>' + esc(x.cliente) + "</b> · " + esc(String(x.servico).slice(0, 70)) + "<br><span class=\"peq mudo\">Serviço " + din(x.total) + " · " + String(pt.pct).replace(".", ",") + "% · parte <b>" + din(d.c.parte) + "</b>" + (ja && ja.valor ? " · já tem repasse de " + din(ja.valor) + (ja.grupo ? " (em relatório único)" : "") : "") + "</span></span></label>";
+      }).join("");
+      $$("[data-rj]", el).forEach(function (cb) { cb.onchange = function () { sel[cb.dataset.rj] = cb.checked; total(); }; });
+      total();
+    }
+    function escolhidos() { return lista.filter(function (x) { return sel[x.id]; }); }
+    function soma() { var pt = mapa[chave()].pt; return r2(escolhidos().reduce(function (t, x) { return t + parteDe(x, pt).c.parte; }, 0)); }
+    function total() { var sm = soma(); $("#rj-tot", el).innerHTML = escolhidos().length + " serviço(s) · soma das partes: <b>" + din(sm) + "</b>"; if (!valorManual) $("#rj-val", el).value = sm ? String(sm).replace(".", ",") : ""; aviso(); }
+    function aviso() {
+      var v = A.lerNumero($("#rj-val", el).value) || 0, sm = soma(), pt = mapa[chave()].pt, t = [];
+      if (v > 0 && Math.abs(v - sm) > 0.009) t.push("⚠️ O valor repassado (" + din(v) + ") é diferente da soma das partes (" + din(sm) + ").");
+      if (recebedor && !mesmoNome(recebedor, pt.nome)) t.push("⚠️ O comprovante mostra o recebedor “" + recebedor + "”, que não bate com " + pt.nome + ". Confirme que é a conta dele(a).");
+      t.push(nova ? "📎 Comprovante anexado." : "Sem comprovante anexado (o relatório sai sem a página do comprovante).");
+      $("#rj-av", el).innerHTML = t.map(function (x) { return '<div style="' + (x.indexOf("⚠️") === 0 ? "color:var(--critico)" : "") + '">' + esc(x) + "</div>"; }).join("");
+    }
+    $("#rj-p", el).onchange = function () { sel = {}; pintar(); };
+    $("#rj-val", el).oninput = function () { valorManual = true; aviso(); };
+    $("#rj-x", el).onclick = function () { j.fechar(); };
+    $("#rj-arq", el).onchange = function () {
+      var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+      $("#rj-st", el).textContent = "📖 Lendo o comprovante...";
+      window.AGE_PAG.lerArquivo(f).then(function (r) {
+        var px = window.AGE_PAG.lerPix(r.texto || ""), id = px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : idDeposito(r.texto || "");
+        $("#rj-st", el).textContent = "";
+        if (px.valor) { $("#rj-val", el).value = String(px.valor).replace(".", ","); valorManual = true; }
+        if (px.data) $("#rj-data", el).value = px.data;
+        if (id) $("#rj-id", el).value = id;
+        recebedor = px.recebedor || px.favorecido || px.destinatario || "";
+        if (r.imagem) nova = r.imagem; else A.avisar("Li os dados, mas não consegui guardar a imagem do comprovante.", "erro");
+        aviso(); A.avisar(id ? "Comprovante lido. Confira os campos." : "Comprovante lido, mas não achei o ID: digite-o (impede usar o mesmo comprovante duas vezes).", id ? "ok" : "erro");
+      }).catch(function (e) { $("#rj-st", el).textContent = ""; A.avisar("Não consegui ler: " + A.msgErro(e) + ". Digite os dados.", "erro"); });
+    };
+    $("#rj-pdf", el).onclick = function () {
+      var b = this, m = mapa[chave()], pt = m.pt, its = escolhidos(), v = A.lerNumero($("#rj-val", el).value) || 0, d = $("#rj-data", el).value, id = $("#rj-id", el).value.trim().toUpperCase(), k = chave();
+      if (its.length < 1) { A.avisar("Marque ao menos um serviço.", "erro"); return; }
+      if (!(v > 0)) { A.avisar("Informe o valor repassado.", "erro"); return; }
+      if (!d) { A.avisar("Informe a data da transferência.", "erro"); return; }
+      var gid = k + ":" + its.map(function (x) { return x.id; }).sort().join(",");
+      if (id) { var usado = null; cfg.itens.forEach(function (x) { var r = (x.repasses || {})[k]; Object.keys(x.repasses || {}).forEach(function (kk) { var rr = x.repasses[kk]; if (rr && rr.comp_id === id && rr.grupo !== gid && !(rr.junto && sel[x.id] && kk === k)) usado = x; }); }); if (!usado) usado = compUsado(id); if (usado) { A.avisar("Este comprovante já foi usado (" + (usado.it ? usado.it.cliente : usado.cliente) + ").", "erro"); return; } }
+      A.ocupado(b, true, "Montando...");
+      var enviar = !nova ? Promise.resolve("") : A.prepararFoto(nova, [], 1600).then(function (bl) { var cam = "admin/combinado/junto/" + A.uuid() + ".jpg"; return P.q(P.sb.storage.from("fotos").upload(cam, bl, { contentType: "image/jpeg" })).then(function () { return cam; }); });
+      var reg = null;
+      enviar.then(function (cam) {
+        cfg.relatorios_juntos = cfg.relatorios_juntos || [];
+        reg = cfg.relatorios_juntos.filter(function (z) { return z.gid === gid; })[0];
+        var antCfg = JSON.stringify([cfg.relatorios_juntos, cfg.itens.map(function (x) { return x.repasses || null; })]);
+        if (!reg) { reg = { gid: gid, pessoa: { k: pt.k, id: pt.id, nome: pt.nome }, em: new Date().toISOString() }; cfg.relatorios_juntos = cfg.relatorios_juntos.concat([reg]); }
+        reg.itens = its.map(function (x) { return { id: x.id, parte: parteDe(x, pt).c.parte }; }); reg.valor = v; reg.data = d; reg.forma = $("#rj-forma", el).value; reg.comp_id = id; if (cam) reg.comp = cam; reg.recebedor = recebedor || reg.recebedor || ""; reg.atualizado_em = new Date().toISOString();
+        its.forEach(function (x) { var pe = parteDe(x, pt); x.repasses = Object.assign({}, x.repasses || {}); x.repasses[k] = Object.assign({}, pe.rp, { valor: pe.c.parte, data: d, forma: reg.forma, comp_id: id, comp: reg.comp || "", recebedor: reg.recebedor, junto: true, grupo: gid }); });
+        return gravar().then(function () { return numerar([reg], "relatorio"); });
+      }).then(function () { return pdfJunto(reg, pt, its); }).then(function () { A.ocupado(b, false); A.avisar("Relatório único nº " + nn(reg.numero) + " gerado e repasses marcados.", "ok"); desenharAtual(); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+    };
+    pintar();
+  }
+  function pdfJunto(reg, pt, its) {
+    return Promise.all([P.carregarJsPdf(), urlComp(reg.comp).then(imagemUrl)]).then(function (r) {
+      var JsPDF = r[0], im = r[1], E = A.CFG.EMPRESA || {}, doc = new JsPDF({ unit: "mm", format: "a4" }), L = 15, R = 195, y = 20, totalPartes = 0;
+      var f = function (st, t) { doc.setFont("helvetica", st); doc.setFontSize(t); };
+      var esp = function (a) { if (y + a > 275) { doc.addPage(); y = 20; } };
+      var linha = function (rot, v, forte) { esp(8); f(forte ? "bold" : "normal", forte ? 12 : 10.5); doc.text(tx(rot), L + 1, y); doc.text(tx(v), R - 1, y, { align: "right" }); y += forte ? 7.5 : 6; };
+      var titulo = function (t) { esp(14); y += 3; f("bold", 11); doc.setTextColor(20, 50, 92); doc.text(tx(t), L, y); y += 2; doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.4); doc.line(L, y, R, y); y += 6; doc.setTextColor(20, 20, 20); };
+      f("bold", 16); doc.setTextColor(20, 50, 92); doc.text(tx(E.nome || "AGE Eletrica e Pintura"), L, y);
+      f("bold", 12); doc.setTextColor(20, 20, 20); doc.text("RELATORIO DE REPASSE N\u00ba " + nn(reg.numero), R, y, { align: "right" });
+      f("normal", 9); var yi = y + 6; [E.documento, E.telefone, E.email].filter(Boolean).forEach(function (l) { doc.text(tx(l), L, yi); yi += 4.5; });
+      doc.text("Emitido em " + A.data(new Date()), R, y + 6, { align: "right" });
+      y = Math.max(yi, y + 12) + 2; doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.8); doc.line(L, y, R, y); y += 8;
+      f("normal", 11); doc.text(tx("Para: " + pt.nome + (pt.k === "s" ? " (socio)" : " (parceiro)") + " - " + its.length + " servico(s)"), L, y); y += 6;
+      its.forEach(function (it, i) {
+        var pe = parteDe(it, pt), cc = pe.c; totalPartes = r2(totalPartes + cc.parte);
+        titulo("Servico " + (i + 1) + " de " + its.length);
+        linha("Cliente", it.cliente);
+        f("normal", 10.5); var sv = doc.splitTextToSize(tx("Servico: " + it.servico), R - L - 2); esp(sv.length * 5 + 4); doc.text(sv, L + 1, y); y += sv.length * 5 + 2;
+        linha("Valor combinado com o cliente", din(it.total), true);
+        linha("Entrada combinada", Number(it.pct_entrada) > 0 ? String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) : "sem entrada");
+        linha("Recebido do cliente", din(recebido(it)) + (it.quitado_em ? " (quitado)" : " (saldo " + din(saldo(it)) + ")"));
+        if (cc.mo) linha("(-) Mao de obra paga", din(cc.mo));
+        if (cc.imp) linha("(-) Imposto (" + String(cc.pcImp).replace(".", ",") + "%)", din(cc.imp));
+        if (cc.mo || cc.imp) linha("Valor liquido", din(cc.liq));
+        linha("Percentual combinado", String(pt.pct).replace(".", ",") + (cc.mo || cc.imp ? "% do liquido" : "% do valor total"));
+        linha("Sua parte neste servico", din(cc.parte), true);
+      });
+      titulo("Repasse feito pela AGE (um so comprovante)");
+      linha("Soma das partes", din(totalPartes), true);
+      linha("Data da transferencia", A.dataSimples(reg.data));
+      linha("Forma", reg.forma || "-");
+      if (reg.comp_id) linha("ID da transacao", reg.comp_id);
+      linha("Valor transferido", din(reg.valor), true);
+      var dif = r2(reg.valor - totalPartes); if (Math.abs(dif) > 0.009) linha(dif < 0 ? "Falta repassar" : "Repassado a mais", din(Math.abs(dif))); else linha("Situacao", "Partes repassadas integralmente");
+      esp(62); y += 4; f("normal", 10); var dec = doc.splitTextToSize(tx("Declaro que recebi da " + (E.nome || "AGE") + " a quantia de " + din(reg.valor) + ", em " + A.dataSimples(reg.data) + ", referente a minha parte dos " + its.length + " servicos acima, conforme este relatorio."), R - L - 2); doc.text(dec, L + 1, y); y += dec.length * 5 + 4;
+      f("normal", 10); doc.text("Local e data: ____________________, ____ / ____ / ________", L + 1, y); y += 24;
+      doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(L, y, L + 82, y); doc.line(R - 82, y, R, y); y += 5; f("normal", 9);
+      doc.text(tx(E.nome || "AGE"), L, y); doc.text(tx(pt.nome), R - 82, y); y += 4.5; doc.setTextColor(110, 110, 110); doc.text("Pagador", L, y); doc.text(pt.k === "s" ? "Socio - recebedor" : "Parceiro - recebedor", R - 82, y); doc.setTextColor(20, 20, 20);
+      f("normal", 7.5); doc.setTextColor(110, 110, 110); doc.text(tx("Relatorio de controle - nao substitui nota fiscal." + (reg.comp ? " Comprovante da transferencia em anexo." : " Sem comprovante anexado.")), L, 288);
+      if (im) { doc.addPage(); f("bold", 12); doc.setTextColor(20, 50, 92); doc.text("Anexo - comprovante da transferencia", L, 18); f("normal", 10); doc.setTextColor(20, 20, 20); doc.text(tx(A.dataSimples(reg.data) + " - " + (reg.forma || "") + " - " + din(reg.valor) + " - " + pt.nome), L, 25); var k = Math.min((R - L) / im.w, 245 / im.h); doc.addImage(im.data, "JPEG", L, 30, im.w * k, im.h * k, undefined, "FAST"); }
+      else if (reg.comp) { doc.addPage(); f("normal", 10); doc.text("Nao foi possivel carregar a imagem do comprovante.", L, 25); }
+      return doc.output("blob");
+    }).then(function (blob) {
+      entregarPdf(blob, "Relatorio-repasse-unico-" + (norm(pt.nome).replace(/ /g, "-") || "pessoa") + "-" + reg.data + ".pdf", "👁 Prévia — relatório único para " + pt.nome, "Relatório do repasse - " + pt.nome + " - " + empresaNome(), { rotuloEnviar: "📤 Enviar ao sócio/parceiro" });
+    });
+  }
   function pdfRepasse(it, pt, rp) {
     return Promise.all([P.carregarJsPdf(), urlComp(rp.comp).then(imagemUrl), rp.assin ? urlComp(rp.assin.c).then(imagemUrl) : Promise.resolve(null), Promise.all((rp.mo || []).map(function (m) { return m.comp ? urlComp(m.comp).then(imagemUrl) : Promise.resolve(null); }))]).then(function (r) {
       var JsPDF = r[0], im = r[1], ass = r[2], imsMo = r[3], E = A.CFG.EMPRESA || {}, doc = new JsPDF({ unit: "mm", format: "a4" }), L = 15, R = 195, y = 20, cc = calcRel(it, pt, rp), parte = cc.parte;
@@ -901,11 +1024,12 @@
     c.innerHTML = '<div class="cab-secao"><h2>📋 Serviço combinado</h2></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Do combinado ao repasse: cadastre o serviço e o valor, jogue os comprovantes do cliente (entrada e saldo) e o app dá baixa, faz o <b>recibo em PDF</b>, monta a <b>cobrança do saldo</b> e, quando quitar, lança a parte de cada <b>sócio ou parceiro</b>. <b>Não paga Pix e não envia sozinho</b> (você toca em enviar). Não é nota fiscal: não entra em notas, resultado nem imposto.</p>' +
       '<div class="cartao"><div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo">Em aberto: ' + abertos.length + '</span><span class="selo bom">Já entrou: ' + din(jaRec) + '</span><span class="selo atencao">Saldo a receber: ' + din(aRec) + '</span></div>' +
-      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
+      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><button id="cb-rj">📄 Relatório único (2 ou mais serviços)</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
       (abertos.length ? abertos.map(cartao).join("") : '<div class="cartao vazio">Nenhum serviço combinado em aberto.</div>') +
       (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "");
     var rec = function () { desenhar(c); };
     $("#cb-novo", c).onclick = function () { form(null, rec); };
+    $("#cb-rj", c).onclick = function () { relatorioJunto(); };
     $("#cb-orc", c).onchange = function () { var fs = this.files; var l = Array.prototype.slice.call(fs || []); this.value = ""; if (l.length) porOrcamentos(l); };
     $("#cb-arq", c).onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, null); };
     $$("[data-cb-arq]", c).forEach(function (i) { i.onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, achar(i.dataset.cbArq)); }; });
