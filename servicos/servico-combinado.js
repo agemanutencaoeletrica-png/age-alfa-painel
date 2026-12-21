@@ -275,9 +275,16 @@
   }
 
   // ---------- comprovante do cliente → pagamento ----------
+  // comprovante em que quem PAGOU é a própria AGE (transferência de saída, ex.: repasse a parceiro): não é pagamento de cliente
+  function pagouAGE(texto, pagador) {
+    var t = String(texto || ""), pg = String(pagador || "");
+    if (/(^|\b)AGE\s+(SOLU|ELETR|MANUT)/i.test(pg) || /AGE SOLU[CÇ][OÕ]ES/i.test(pg)) return true;
+    return /pagador[\s\S]{0,220}?17\.?134\.?491\s*\/?\s*0001[-\s]?66/i.test(t) && /recebedor|favorecido|benefici[aá]rio/i.test(t);
+  }
   function lerComprovante(f) {
     return window.AGE_PAG.lerArquivo(f).then(function (r) {
       var px = window.AGE_PAG.lerPix(r.texto || "");
+      if (pagouAGE(r.texto, px.pagador)) { var er0 = new Error("Este comprovante é de um pagamento feito pela AGE (saída), não de um cliente. Para pagar sócio ou parceiro, use 📄 Relatório do repasse."); er0.recusa = true; throw er0; }
       return { valor: px.valor || 0, data: px.data || "", id: px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : "", pagador: px.pagador || "", texto: r.texto || "" };
     });
   }
@@ -1161,7 +1168,7 @@
       var alvo = it || (c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null) || cfg.itens.filter(function (x) { return !x.quitado_em; })[0];
       if (!alvo) { A.avisar("Cadastre antes o serviço combinado.", "erro"); return; }
       janelaPagamento(alvo, c, null);
-    }).catch(function () { A.avisar("Não consegui ler o comprovante. Use ✍️ Lançar pagamento.", "erro"); });
+    }).catch(function (e) { A.avisar(e && e.recusa ? e.message : "Não consegui ler o comprovante. Use ✍️ Lançar pagamento.", "erro"); });
   }
 
   // ---------- a aba ----------
@@ -1177,7 +1184,7 @@
       return '<div class="cartao" style="margin:8px 0"><div class="linha"><b>' + esc(x.cliente) + "</b> " + (x.quitado_em ? '<span class="selo bom">✔ quitado em ' + esc(A.dataSimples(x.quitado_em)) + "</span>" : '<span class="selo atencao">saldo ' + din(saldo(x)) + "</span>") + "</div>" +
         '<div class="peq">' + esc(x.servico) + "</div>" +
         '<div class="peq mudo">Combinado ' + din(x.total) + " · entrada " + String(x.pct_entrada).replace(".", ",") + "% (" + din(x.total * x.pct_entrada / 100) + ") · recebido " + din(rec) + "</div>" +
-        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button>'; }).join("<br>") + "</div>" : "") +
+        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button> <button class="peq perigo" data-cb-tira="' + x.id + "|" + p.id + '">🗑 Tirar</button>'; }).join("<br>") + "</div>" : "") +
         (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + (Number(pt.fixo) > 0 ? "fixo" : pctTxt(pt.pct) + "%") + " (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
         '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
         (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") + (pts.length ? '<button class="peq" data-cb-av="' + x.id + '">📲 Avisar sócio</button><button class="peq" data-cb-rel="' + x.id + '">📄 Relatório do repasse</button>' : "") +
@@ -1200,6 +1207,19 @@
     $$("[data-cb-rel]", c).forEach(function (b) { b.onclick = function () { relatorioRepasse(achar(b.dataset.cbRel)); }; });
     $$("[data-cb-av]", c).forEach(function (b) { b.onclick = function () { avisarSocios(achar(b.dataset.cbAv)); }; });
     $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
+    $$("[data-cb-tira]", c).forEach(function (b) { b.onclick = function () {
+      var v = b.dataset.cbTira.split("|"), x = achar(v[0]), p = x && (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return;
+      if (p.grupo) { A.avisar("Este pagamento foi lançado junto com outros serviços (recibo único). Não dá para tirar só um; me avise para ajustar.", "erro"); return; }
+      if (!A.confirmar("Tirar o pagamento de " + din(p.valor) + " de " + A.dataSimples(p.data) + " do serviço de " + x.cliente + "?\n\nUse só se ele foi lançado por engano (ex.: era um Pix que a AGE fez, não um pagamento do cliente). O ID dele fica liberado e o registro da retirada fica guardado.")) return;
+      var ant = { pag: x.pagamentos, q: x.quitado_em, rm: x.pag_removidos };
+      x.pagamentos = (x.pagamentos || []).filter(function (z) { return z.id !== p.id; });
+      x.pag_removidos = (x.pag_removidos || []).concat([{ em: new Date().toISOString(), valor: p.valor, data: p.data, tipo: p.tipo, comp_id: p.comp_id || "", pagador: p.pagador || "", motivo: "retirado por engano pelo painel" }]);
+      if (x.quitado_em && saldo(x) > 0.004) x.quitado_em = null;
+      gravar().then(function () {
+        if (window.AGE_DEMO && window.AGE_DEMO.auditar) try { window.AGE_DEMO.auditar(P, { acao: "pagamento do cliente retirado (lançado por engano)", tipo: "parc", id: x.id, nome: x.cliente, servico: x.servico, antes: { valor: p.valor, data: p.data, comp_id: p.comp_id || "" }, depois: "retirado" }); } catch (e) { /* auditoria extra */ }
+        A.avisar("Pagamento tirado. Os recibos já emitidos dele continuam como estavam.", "ok"); desenharAtual();
+      }, function (e) { x.pagamentos = ant.pag; x.quitado_em = ant.q; x.pag_removidos = ant.rm; A.avisar(A.msgErro(e), "erro"); });
+    }; });
     $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return; if (p.grupo) { var q = []; cfg.itens.forEach(function (z) { (z.pagamentos || []).forEach(function (pp) { if (pp.grupo === p.grupo) q.push({ it: z, p: pp }); }); }); if (q.length > 1) { reciboGrupo(q); return; } } recibo(x, p); }; });
     $$("[data-cb-ed]", c).forEach(function (b) { b.onclick = function () { form(achar(b.dataset.cbEd), rec); }; });
     $$("[data-cb-ap]", c).forEach(function (b) {
