@@ -72,7 +72,7 @@
       '<div><label for="cb-pct">Entrada combinada (%)</label><input id="cb-pct" inputmode="decimal" value="' + esc(String(d.pct_entrada || 50).replace(".", ",")) + '"></div></div>' +
       '<div id="cb-ent" class="peq mudo" style="margin:4px 0"></div>' +
       "<b>Quem recebe parte quando o cliente quitar (% do valor total)</b>" +
-      '<div id="cb-partes"></div><div class="linha" style="justify-content:space-between"><button type="button" class="peq" id="cb-mais">➕ Sócio ou parceiro</button><span id="cb-soma" class="peq"></span></div>' +
+      '<div id="cb-partes"></div><div class="linha" style="justify-content:space-between"><span><button type="button" class="peq" id="cb-mais">➕ Sócio ou parceiro</button> <button type="button" class="peq" id="cb-cartao">📇 Ler cartão de visita</button></span><span id="cb-soma" class="peq"></span></div>' +
       '<label for="cb-obs">Observação</label><input id="cb-obs" maxlength="300" value="' + esc(d.obs || "") + '">' +
       (it0 ? "" : '<p id="cb-rasc" class="peq mudo" style="margin:6px 0">' + (doRasc ? "📝 Voltei com o que você tinha digitado. " : "📝 O que você digita fica guardado até salvar. ") + '<a href="#" id="cb-limpa">🧹 Começar do zero</a></p>') +
       '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: it0 ? "✏️ Serviço combinado" : "📋 Novo serviço combinado", larga: true });
@@ -121,6 +121,10 @@
       $("#cb-limpa", el).onclick = function (ev) { ev.preventDefault(); gravarRasc(null); j.fechar(); form(null, depois); };
     }
     $("#cb-mais", el).onclick = function () { if (!ps.length) { A.avisar("Cadastre antes o sócio (👔 Sócios) ou o parceiro (🤝 Parceiros).", "erro"); return; } partes.push({ k: "", id: "", nome: "", pct: 0 }); desenharPartes(); };
+    $("#cb-cartao", el).onclick = function () {
+      if (!window.AGE_CARTAO) { A.avisar("Leitor de cartão indisponível.", "erro"); return; }
+      window.AGE_CARTAO.abrir(P, null, function () { ps = pessoas(); desenharPartes(); A.avisar("Cadastrado. Agora escolha a pessoa na lista de quem recebe parte.", "ok"); });
+    };
     desenharPartes();
     $("#cb-x", el).onclick = function () { j.fechar(); };
     $("#cb-ok", el).onclick = function () {
@@ -196,11 +200,16 @@
     carregar(P).then(function () {
       return files.reduce(function (pr, f) {
         return pr.then(function () {
-          return window.AGE_PAG.lerArquivo(f).then(function (r) { var d = lerOrcamentoTexto(r.texto); d.pct = 50; linhas.push({ f: f, d: d, ok: true, marcado: true }); },
+          return window.AGE_PAG.lerArquivo(f).then(function (r) { var d = lerOrcamentoTexto(r.texto); d.pct = 50; linhas.push({ f: f, d: d, ok: true, marcado: true, texto: r.texto }); },
             function () { linhas.push({ f: f, d: { cliente: "", servico: "", total: 0, pct: 50, reconhecido: false }, ok: false, marcado: false }); });
         });
       }, Promise.resolve());
-    }).then(function () { $("#oc-st", el).textContent = "Confira os dados de cada orçamento antes de salvar."; linhas.forEach(function (l) { if (!status(l).bom && status(l).rep) l.marcado = false; }); desenhar(); });
+    }).then(function () {
+      if (linhas.length === 1 && !linhas[0].d.reconhecido && window.AGE_CARTAO && window.AGE_CARTAO.pareceCartao(linhas[0].texto)) {
+        j.fechar(); A.avisar("Este arquivo é um cartão de visita, não um orçamento. Abri o leitor de cartão.", "ok");
+        window.AGE_CARTAO.abrir(P, null, desenharAtual, linhas[0].f); linhas.length = 0; return;
+      }
+      $("#oc-st", el).textContent = "Confira os dados de cada orçamento antes de salvar."; linhas.forEach(function (l) { if (!status(l).bom && status(l).rep) l.marcado = false; }); desenhar(); });
     $("#oc-ok", el).onclick = function () {
       var b = this, sel = linhas.filter(function (l) { return l.marcado; });
       if (!sel.length) { A.avisar("Marque ao menos um orçamento.", "erro"); return; }
@@ -219,7 +228,7 @@
   function lerComprovante(f) {
     return window.AGE_PAG.lerArquivo(f).then(function (r) {
       var px = window.AGE_PAG.lerPix(r.texto || "");
-      return { valor: px.valor || 0, data: px.data || "", id: px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : "", pagador: px.pagador || "" };
+      return { valor: px.valor || 0, data: px.data || "", id: px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : "", pagador: px.pagador || "", texto: r.texto || "" };
     });
   }
   // irmãos = outros serviços em aberto do mesmo cliente (podem receber parte do mesmo comprovante)
@@ -545,6 +554,7 @@
   }
   function porArquivo(f, it) {
     lerComprovante(f).then(function (c) {
+      if (!c.valor && !c.id && window.AGE_CARTAO && window.AGE_CARTAO.pareceCartao(c.texto)) { A.avisar("Este arquivo é um cartão de visita, não um comprovante. Abri o leitor de cartão.", "ok"); window.AGE_CARTAO.abrir(P, null, desenharAtual, f); return; }
       var u = c.id && compUsado(c.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
       var alvo = it || (c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null) || cfg.itens.filter(function (x) { return !x.quitado_em; })[0];
       if (!alvo) { A.avisar("Cadastre antes o serviço combinado.", "erro"); return; }
@@ -574,10 +584,11 @@
     c.innerHTML = '<div class="cab-secao"><h2>📋 Serviço combinado</h2></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Do combinado ao repasse: cadastre o serviço e o valor, jogue os comprovantes do cliente (entrada e saldo) e o app dá baixa, faz o <b>recibo em PDF</b>, monta a <b>cobrança do saldo</b> e, quando quitar, lança a parte de cada <b>sócio ou parceiro</b>. <b>Não paga Pix e não envia sozinho</b> (você toca em enviar). Não é nota fiscal: não entra em notas, resultado nem imposto.</p>' +
       '<div class="cartao"><div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo">Em aberto: ' + abertos.length + '</span><span class="selo bom">Já entrou: ' + din(jaRec) + '</span><span class="selo atencao">Saldo a receber: ' + din(aRec) + '</span></div>' +
-      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
+      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><button id="cb-cartao-l">📇 Ler cartão de visita</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
       (abertos.length ? abertos.map(cartao).join("") : '<div class="cartao vazio">Nenhum serviço combinado em aberto.</div>') +
       (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "");
     var rec = function () { desenhar(c); };
+    $("#cb-cartao-l", c).onclick = function () { if (window.AGE_CARTAO) window.AGE_CARTAO.abrir(P, null, rec); };
     $("#cb-novo", c).onclick = function () { form(null, rec); };
     $("#cb-orc", c).onchange = function () { var fs = this.files; var l = Array.prototype.slice.call(fs || []); this.value = ""; if (l.length) porOrcamentos(l); };
     $("#cb-arq", c).onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, null); };
