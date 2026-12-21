@@ -42,6 +42,39 @@
       semParcelas: Math.max(0, total - ps.length) };   // parcelas contratadas que ainda não foram cadastradas
   }
 
+  // ---------- duplicidade: a mesma dívida nunca entra duas vezes ----------
+  function semAc(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  // chave do número da dívida: com 5+ dígitos vale só o número (017886594 = "PGFN-SISPAR 017886594"); número curto vale com o texto (PARCSN nº 5)
+  function chaveNum(n) { var s = String(n || "").trim(); if (!s) return ""; var d = s.replace(/\D/g, ""); return d.length >= 5 ? "d" + d.replace(/^0+/, "") : "t" + semAc(s).replace(/[^a-z0-9]/g, ""); }
+  function chaveNome(d) { return semAc(d.nome).replace(/[^a-z0-9]/g, "") + "|" + semAc(d.orgao).replace(/[^a-z0-9]/g, ""); }
+  // acha dívida já cadastrada igual à que vai ser criada: mesmo número, ou mesmo nome + órgão sem número diferente
+  function achaIgual(dados, exceto) {
+    var kn = chaveNum(dados.numero), kd = chaveNome(dados);
+    return dividas().filter(function (x) {
+      if (exceto && x.id === exceto) return false;
+      var xn = chaveNum(x.numero);
+      if (kn && xn && kn === xn) return true;
+      return chaveNome(x) === kd && (!kn || !xn);
+    })[0] || null;
+  }
+  function mesmoParcelamento(numero, n) { var m = /(?:PARCSN|DAS|PARCELAMENTO)\D{0,10}(\d+)/i.exec(String(numero || "")); return !!m && Number(m[1]) === Number(n); }
+  // pares de dívidas que parecem a mesma, com o motivo
+  function suspeitas() {
+    var ds = dividas(), pares = {};
+    function marca(a, b, motivo) { var k = a.id < b.id ? a.id + "|" + b.id : b.id + "|" + a.id; if (!pares[k]) pares[k] = { a: a, b: b, motivos: [] }; if (pares[k].motivos.indexOf(motivo) < 0) pares[k].motivos.push(motivo); }
+    for (var i = 0; i < ds.length; i++) for (var j = i + 1; j < ds.length; j++) {
+      var a = ds[i], b = ds[j], ka = chaveNum(a.numero), kb = chaveNum(b.numero);
+      if (ka && ka === kb) marca(a, b, "mesmo número (" + (a.numero || "") + ")");
+      else if (chaveNome(a) === chaveNome(b) && (!ka || !kb)) marca(a, b, "mesmo nome e órgão");
+      var pa = parcelasDe(a.id), pb = parcelasDe(b.id), iguais = 0;
+      pa.forEach(function (x) { if (pb.some(function (y) { return y.vencimento === x.vencimento && Math.abs(Number(y.valor) - Number(x.valor)) < 0.005; })) iguais++; });
+      if (iguais) marca(a, b, iguais + " parcela(s) com a mesma data e o mesmo valor");
+      var docs = pa.filter(function (x) { return x.documento && pb.some(function (y) { return soDig(y.documento) === soDig(x.documento); }); }).length;
+      if (docs) marca(a, b, docs + " guia(s) com o mesmo nº de documento");
+    }
+    return Object.keys(pares).map(function (k) { return pares[k]; });
+  }
+
   // ---------- gravação ----------
   function gravarParcela(id, dados) {
     var r = fila.then(function () {
@@ -55,7 +88,7 @@
   function ver(c, ctx) {
     P = ctx; raiz = c;
     var S = P.S, ds = dividas().filter(function (d) { return d.ativo !== false; }), rs = ds.map(function (d) { return { d: d, r: resumo(d) }; });
-    var aberto = 0, pago = 0, venc7 = 0, nVenc7 = 0, atras = 0, nAtras = 0, proximas = [];
+    var aberto = 0, pago = 0, venc7 = 0, nVenc7 = 0, atras = 0, nAtras = 0, proximas = [], sus = suspeitas();
     rs.forEach(function (x) {
       aberto += x.r.restante; pago += x.r.valorPago;
       x.r.abertas.forEach(function (p) {
@@ -65,9 +98,10 @@
       });
     });
     proximas.sort(function (a, b) { return a.p.vencimento < b.p.vencimento ? -1 : a.p.vencimento > b.p.vencimento ? 1 : 0; });
-    c.innerHTML = '<div class="cab-secao"><h2>🧾 Impostos e dívidas</h2><span><button class="prim" id="im-novo">+ Parcelamento / dívida</button> <button class="prim" id="im-esc" title="Tira a foto ou escolhe os arquivos: o app separa o que é guia e o que é comprovante e lê tudo">📷 Escanear</button> <button id="im-acordo" title="Lê o print/PDF do acordo de um banco (entrada + parcelas) e cadastra a dívida com todas as parcelas">🤝 Acordo</button> <button id="im-info" title="O que cada imposto pago pela firma representa (IRPJ, CSLL, COFINS, PIS, INSS, ISS...) e a composição dos DAS lidos">📚 O que cada imposto representa</button> <button id="im-guia" title="Lê a guia (DAS, DARF ou boleto de imposto) em PDF ou foto e cadastra a parcela ou a dívida">📄 Ler guia</button> <button id="im-comp" title="Dá baixa nas parcelas lendo o comprovante (foto, print ou PDF)">📎 Ler comprovantes</button> <button id="im-veic">🚗 + Imposto de veículo</button> <button id="im-tg" title="Aviso no Telegram dois dias antes de vencer">🔔 Lembrete no Telegram</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🧾 Impostos e dívidas</h2><span><button class="prim" id="im-novo">+ Parcelamento / dívida</button> <button class="prim" id="im-esc" title="Tira a foto ou escolhe os arquivos: o app separa o que é guia e o que é comprovante e lê tudo">📷 Escanear</button> <button id="im-acordo" title="Lê o print/PDF do acordo de um banco (entrada + parcelas) e cadastra a dívida com todas as parcelas">🤝 Acordo</button> <button id="im-dup" title="Procura dívidas lançadas duas vezes (mesmo número, mesmo nome ou parcelas iguais) e deixa juntar">🔎 Duplicados</button> <button id="im-info" title="O que cada imposto pago pela firma representa (IRPJ, CSLL, COFINS, PIS, INSS, ISS...) e a composição dos DAS lidos">📚 O que cada imposto representa</button> <button id="im-guia" title="Lê a guia (DAS, DARF ou boleto de imposto) em PDF ou foto e cadastra a parcela ou a dívida">📄 Ler guia</button> <button id="im-comp" title="Dá baixa nas parcelas lendo o comprovante (foto, print ou PDF)">📎 Ler comprovantes</button> <button id="im-veic">🚗 + Imposto de veículo</button> <button id="im-tg" title="Aviso no Telegram dois dias antes de vencer">🔔 Lembrete no Telegram</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Cada dívida da firma separada, com as parcelas, o que já foi pago e o que falta. Marque a parcela como paga quando pagar.</p>' +
       (S.semImpostos ? '<div class="aviso">Para usar, rode no Supabase o <b>supabase.sql</b> atualizado (tabelas <b>impostos_parcelamentos</b> e <b>impostos_parcelas</b>) e depois o arquivo de dados iniciais.</div>' : "") +
+      (sus.length ? '<div class="aviso" style="border-left:4px solid var(--critico)"><b>⚠️ Possível lançamento duplicado:</b> ' + sus.length + ' par(es) de dívidas parecem ser a mesma. <button class="im-dup-b">🔎 Conferir</button></div>' : "") +
       '<div class="cartao"><div><b>Em aberto:</b> ' + dinheiro(aberto) + ' · <b>Já pago:</b> ' + dinheiro(pago) + '</div>' +
       (nAtras ? '<div style="margin-top:4px;color:var(--critico)"><b>⚠ Atrasadas:</b> ' + nAtras + " parcela(s), " + dinheiro(atras) + "</div>" : "") +
       '<div style="margin-top:4px"><b>Vencem em até 7 dias:</b> ' + nVenc7 + " parcela(s), " + dinheiro(venc7) + "</div>" +
@@ -84,6 +118,8 @@
     $("#im-acordo", c).onclick = function () { lerAcordos(); };
     $("#im-guia", c).onclick = function () { lerGuias(); };
     $("#im-info", c).onclick = abrirEntenda;
+    $("#im-dup", c).onclick = abrirDuplicados;
+    $$(".im-dup-b", c).forEach(function (b) { b.onclick = abrirDuplicados; });
     $("#im-esc", c).onclick = escanear;
     $("#im-novo", c).onclick = function () { editar(null); };
     $("#im-tg", c).onclick = lembrete;
@@ -224,6 +260,8 @@
       if (tipo === "avulsa") np = 1;
       var dados = { nome: nome, orgao: $("#id-orgao", el).value.trim() || null, numero: $("#id-num", el).value.trim() || null, tipo: tipo, valor_total: total === null ? 0 : total,
         principal: lerValor($("#id-pri", el).value), multa: lerValor($("#id-mul", el).value), juros: lerValor($("#id-jur", el).value), n_parcelas: np, obs: $("#id-obs", el).value.trim() || null };
+      var mudouId = novo || chaveNum(dados.numero) !== chaveNum(d.numero) || chaveNome(dados) !== chaveNome(d), igual = mudouId ? achaIgual(dados, novo ? null : d.id) : null;
+      if (igual) return msg("Já existe a dívida “" + igual.nome + "”" + (igual.numero ? " (nº " + igual.numero + ")" : "") + (igual.ativo === false ? " (desativada)" : "") + ". Não cadastrei outra igual: edite a que já existe (✏️) ou acrescente parcelas nela.");
       var parcelas = [];
       if (novo) {
         var v1 = lerValor($("#id-v1", el).value), d1 = $("#id-d1", el).value, vd = lerValor($("#id-vd", el).value);
@@ -306,7 +344,7 @@
   function novoLote() { return { vistos: {}, usadas: {}, hashes: {} }; }
   function diasEntre(a, b) { return Math.abs(Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5)); }
   function proximoNumero(did) { var ps = parcelasDe(did); return ps.length ? ps[ps.length - 1].numero + 1 : 1; }
-  function nomeNova(g) { if (g.nomeDivida) return g.nomeDivida; return g.tipo === "DARF" ? "DARF" + (g.codigo ? " código " + g.codigo : "") : g.parcela ? "Parcelamento (DAS" + (g.parcelamento ? " nº " + g.parcelamento : "") + ")" : "DAS do Simples Nacional"; }
+  function nomeNova(g) { if (g.nomeDivida) return g.nomeDivida; if (g.sispar && g.tipo !== "DARF") return "Dívida ativa do Simples (PGFN) — SISPAR " + g.sispar; return g.tipo === "DARF" ? "DARF" + (g.codigo ? " código " + g.codigo : "") : g.parcela ? "Parcelamento (DAS" + (g.parcelamento ? " nº " + g.parcelamento : "") + ")" : "DAS do Simples Nacional"; }
   function parcelaExistente(e) { return e.dividaId && e.numero ? parcelasDe(e.dividaId).filter(function (p) { return p.numero === e.numero && !p.pago_em; })[0] || null : null; }
 
   function analisarComprovante(f, lote) {
@@ -381,13 +419,17 @@
       });
     }
     return Promise.resolve().then(function () {
+      // outra guia do mesmo lote pode ter acabado de criar esta dívida: confere de novo antes de criar outra
+      if (!e.dividaId) { var ja = dividaDaGuia(g); if (ja) { e.dividaId = ja.d.id; e.como = ja.como; if (!g.parcela) num = proximoNumero(ja.d.id); } }
       if (e.dividaId) return daParcela(e.dividaId, false);
       if (g.ehDram) {
         var nd = { nome: nomeNova(g), orgao: g.orgao, numero: g.numeroDivida || null, tipo: g.parcelas > 1 ? "parcelamento" : "avulsa", valor_total: g.totalDivida || g.valor, n_parcelas: g.parcelas || 1,
           obs: g.totalDivida ? "Guia " + (g.documento || "") + ": entrada de " + dinheiro(g.valor) + (g.valorParcela ? " e mais " + ((g.parcelas || 1) - 1) + " parcelas de " + dinheiro(g.valorParcela) + " (o vencimento das parcelas segue o dia do pagamento da entrada: lance as datas quando a prefeitura informar)." : ".") : null };
+        var igD = achaIgual(nd); if (igD) { e.dividaId = igD.id; if (!g.parcela) num = proximoNumero(igD.id); return daParcela(igD.id, false); }
         return P.q(P.sb.from("impostos_parcelamentos").insert(nd).select().single()).then(function (n) { P.trocar(P.S.impDividas, n); e.dividaId = n.id; return daParcela(n.id, true).then(function () { e.resultado = "nova dívida “" + n.nome + "”, " + e.resultado; }); });
       }
       var nova = { nome: nomeNova(g), orgao: g.sispar ? "PGFN" : "Receita Federal", numero: g.sispar ? "PGFN-SISPAR " + g.sispar : g.parcelamento ? "DAS nº " + g.parcelamento : g.darfRef || null, tipo: g.parcelas || g.parcelamento || g.sispar ? "parcelamento" : "avulsa", valor_total: g.parcelas ? 0 : g.valor, n_parcelas: g.parcelas || (g.parcelamento || g.sispar ? null : 1) };
+      var igN = achaIgual(nova); if (igN) { e.dividaId = igN.id; if (!g.parcela) num = proximoNumero(igN.id); return daParcela(igN.id, false); }
       return P.q(P.sb.from("impostos_parcelamentos").insert(nova).select().single()).then(function (n) { P.trocar(P.S.impDividas, n); e.dividaId = n.id; return daParcela(n.id, true).then(function () { e.resultado = "nova dívida “" + n.nome + "”, " + e.resultado; }); });
     }).then(function () { return guardarDas(e.g); }).then(function () { e.salvo = true; return e; })
       .catch(function (er) { e.erro = A.msgErro(er) + (/documento|column|schema cache/i.test(A.msgErro(er)) ? " — rode de novo o impostos.sql no Supabase." : ""); return e; });
@@ -602,7 +644,7 @@
     if (g.numeroDivida) { var nd0 = ds.filter(function (d) { return String(d.numero || "").replace(/\s+/g, "").toLowerCase() === String(g.numeroDivida).replace(/\s+/g, "").toLowerCase(); })[0]; if (nd0) return { d: nd0, como: "pelo nº do parcelamento/lançamento" }; }
     if (g.darfRef) { var a = ds.filter(function (d) { return soDig(d.numero) === g.darfRef; })[0]; if (a) return { d: a, como: "pelo nº do parcelamento" }; }
     if (g.sispar) { var b = ds.filter(function (d) { return soDig(d.numero).indexOf(g.sispar) >= 0; })[0]; if (b) return { d: b, como: "pelo nº SISPAR da PGFN" }; }
-    if (g.parcelamento && g.tipo === "DAS") { var c = ds.filter(function (d) { return new RegExp("PARCSN\\s*" + g.parcelamento + "\\b", "i").test(d.numero || ""); })[0]; if (c) return { d: c, como: "pelo nº do parcelamento (PARCSN " + g.parcelamento + ")" }; }
+    if (g.parcelamento && g.tipo === "DAS") { var c = ds.filter(function (d) { return mesmoParcelamento(d.numero, g.parcelamento); })[0]; if (c) return { d: c, como: "pelo nº do parcelamento (PARCSN " + g.parcelamento + ")" }; }
     return null;
   }
   function lerGuias(arquivosIni, depois) {
@@ -887,6 +929,55 @@
     };
   }
 
+  // junta a dívida copiada na que fica: move as parcelas que faltam, descarta as idênticas e só apaga a cópia se nada ficou para trás
+  function juntar(keep, copia) {
+    var pk = parcelasDe(keep.id), conflitos = 0, movidas = 0, descartadas = 0, fila2 = Promise.resolve();
+    parcelasDe(copia.id).forEach(function (cp) {
+      var kp = pk.filter(function (x) { return x.numero === cp.numero; })[0];
+      fila2 = fila2.then(function () {
+        if (!kp) { movidas++; return gravarParcela(cp.id, { parcelamento_id: keep.id }); }
+        var igual = kp.vencimento === cp.vencimento && Math.abs(Number(kp.valor) - Number(cp.valor)) < 0.005;
+        if (!igual) { conflitos++; return null; }
+        var up = {}; if (!kp.pago_em && cp.pago_em) { up.pago_em = cp.pago_em; up.valor_pago = cp.valor_pago; up.forma = cp.forma || null; } if (!kp.documento && cp.documento) up.documento = cp.documento;
+        return (Object.keys(up).length ? gravarParcela(kp.id, up) : Promise.resolve()).then(function () {
+          var cs = (P.S.impComprov || []).filter(function (x) { return x.parcela_id === cp.id; });
+          return Promise.all(cs.map(function (x) { return P.q(P.sb.from("impostos_comprovantes").update({ parcela_id: kp.id }).eq("id", x.id)).then(function () { x.parcela_id = kp.id; }); }));
+        }).then(function () { return P.q(P.sb.from("impostos_parcelas").delete().eq("id", cp.id)); }).then(function () { P.tirar(P.S.impParcelas, cp.id); descartadas++; });
+      });
+    });
+    return fila2.then(function () {
+      var up = {}; if (!keep.numero && copia.numero) up.numero = copia.numero; if (!keep.n_parcelas && copia.n_parcelas) up.n_parcelas = copia.n_parcelas; if (!(Number(keep.valor_total) > 0) && Number(copia.valor_total) > 0) up.valor_total = copia.valor_total;
+      return Object.keys(up).length ? P.q(P.sb.from("impostos_parcelamentos").update(up).eq("id", keep.id).select().single()).then(function (n) { P.trocar(P.S.impDividas, n); }) : null;
+    }).then(function () {
+      if (conflitos) return { conflitos: conflitos, movidas: movidas, descartadas: descartadas, apagada: false };
+      return P.q(P.sb.from("impostos_parcelamentos").delete().eq("id", copia.id)).then(function () { P.tirar(P.S.impDividas, copia.id); P.S.impParcelas = P.S.impParcelas.filter(function (x) { return x.parcelamento_id !== copia.id; }); return { conflitos: 0, movidas: movidas, descartadas: descartadas, apagada: true }; });
+    });
+  }
+  function abrirDuplicados() {
+    var j = A.janela('<div id="du-corpo"></div><div class="acoes"><button id="du-fechar">Fechar</button></div>', { titulo: "🔎 Conferir lançamentos duplicados", larga: true, semRascunho: true, aoFechar: function () { refrescar(); } }), el = j.el;
+    $("#du-fechar", el).onclick = function () { j.fechar(); };
+    function resumoD(d) { var r = resumo(d); return "<b>" + esc(d.nome) + "</b>" + (d.ativo === false ? " <span class=\"selo\">desativada</span>" : "") + '<div class="peq">' + esc(d.orgao || "") + (d.numero ? " · nº " + esc(d.numero) : "") + " · " + r.ps.length + " parcela(s) cadastrada(s), " + r.pagas + " paga(s) · em aberto " + dinheiro(r.restante) + "</div>"; }
+    function desenhar(msg) {
+      var sus = suspeitas();
+      $("#du-corpo", el).innerHTML = (msg ? '<div class="aviso">' + esc(msg) + "</div>" : "") +
+        '<p class="peq mudo" style="margin:0 0 8px">O app compara número da dívida, nome, órgão, parcelas (mesma data e valor) e nº das guias. <b>Parece igual não é certeza</b>: dívidas diferentes podem ter parcelas iguais. “Juntar” passa as parcelas para a dívida que fica e só apaga a outra se não sobrar nenhuma parcela diferente.</p>' +
+        (sus.length ? sus.map(function (x, i) {
+          return '<div class="cartao" data-p="' + i + '"><div>' + resumoD(x.a) + '</div><div style="margin-top:6px">' + resumoD(x.b) + '</div><div class="peq" style="color:var(--critico);margin-top:6px">Por quê: ' + esc(x.motivos.join("; ")) + "</div>" +
+            '<div class="acoes"><button class="prim du-ab">🔀 Manter a 1ª e juntar a 2ª nela</button><button class="du-ba">🔀 Manter a 2ª e juntar a 1ª nela</button></div></div>';
+        }).join("") : '<div class="cartao">✅ Nenhuma dívida parece duplicada.</div>');
+      $$("[data-p]", el).forEach(function (cx) {
+        var x = sus[Number(cx.dataset.p)];
+        function ir(keep, copia) {
+          if (!A.confirmar("Juntar “" + copia.nome + "” em “" + keep.nome + "”?\n\nAs parcelas da segunda passam para a primeira (as idênticas não duplicam). A segunda só é apagada se não sobrar nenhuma parcela diferente. Isso não tem volta.")) return;
+          juntar(keep, copia).then(function (r) { desenhar(r.apagada ? "Juntado: " + r.movidas + " parcela(s) movida(s), " + r.descartadas + " repetida(s) descartada(s); a cópia foi apagada." : "Juntado em parte: " + r.movidas + " movida(s), " + r.descartadas + " repetida(s); sobraram " + r.conflitos + " parcela(s) com data/valor diferentes na cópia (confira à mão). A cópia NÃO foi apagada."); }).catch(function (er) { desenhar("Não deu para juntar: " + A.msgErro(er)); });
+        }
+        $(".du-ab", cx).onclick = function () { ir(x.a, x.b); };
+        $(".du-ba", cx).onclick = function () { ir(x.b, x.a); };
+      });
+    }
+    desenhar();
+  }
+
   // ---------- imposto de veículo (IPVA, licenciamento, seguro obrigatório, multa...) ----------
   var CAT_VEIC = ["IPVA", "Licenciamento", "Seguro obrigatório (DPVAT/SPVAT)", "Multa", "Outro"];
   function editarVeiculo() {
@@ -911,6 +1002,7 @@
       for (var k = 1; k <= np; k++) { var val = k === np ? num(total - soma) : base; soma += val; parcelas.push({ numero: k, vencimento: k === 1 ? d1 : maisMeses(d1, k - 1, $("#iv-regra", el).value), valor: val }); }
       var dados = { nome: cat.replace(/ \(.*\)$/, "") + (ref ? " " + ref : "") + " — " + (v ? v.placa : ""), orgao: "Detran / Estado", tipo: "veiculo", categoria: cat.replace(/ \(.*\)$/, ""), veiculo_id: vid,
         valor_total: total, n_parcelas: np, obs: $("#iv-obs", el).value.trim() || null };
+      var igV = achaIgual(dados); if (igV) return msg("Já existe “" + igV.nome + "” cadastrado. Não cadastrei outro igual: abra o que já existe ou mude o ano/referência.");
       var b = this; A.ocupado(b, true, "Salvando...");
       P.q(P.sb.from("impostos_parcelamentos").insert(dados).select().single()).then(function (n) {
         P.trocar(P.S.impDividas, n);
