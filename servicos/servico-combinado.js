@@ -69,7 +69,7 @@
       '<label for="cb-cli">Cliente *</label><input id="cb-cli" maxlength="160" list="cb-clis" autocomplete="off" value="' + esc(d.cliente || "") + '"><datalist id="cb-clis">' + clientes.map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>" +
       '<label for="cb-srv">Serviço combinado * (ex.: pintura, lavagem…)</label><textarea id="cb-srv" rows="2" maxlength="600">' + esc(d.servico || "") + "</textarea>" +
       '<div class="duas"><div><label for="cb-tot">Valor total (R$) *</label><input id="cb-tot" inputmode="decimal" value="' + (d.total ? String(d.total).replace(".", ",") : "") + '"></div>' +
-      '<div><label for="cb-pct">Entrada combinada (%)</label><input id="cb-pct" inputmode="decimal" value="' + esc(String(d.pct_entrada || 50).replace(".", ",")) + '"></div></div>' +
+      '<div><label for="cb-pct">Entrada combinada (%) — 0 = sem entrada</label><input id="cb-pct" inputmode="decimal" value="' + esc(String(d.pct_entrada == null ? 50 : d.pct_entrada).replace(".", ",")) + '"></div></div>' +
       '<div id="cb-ent" class="peq mudo" style="margin:4px 0"></div>' +
       "<b>Quem recebe parte quando o cliente quitar (% do valor total)</b>" +
       '<div id="cb-partes"></div><div class="linha" style="justify-content:space-between"><button type="button" class="peq" id="cb-mais">➕ Sócio ou parceiro</button><span id="cb-soma" class="peq"></span></div>' +
@@ -124,11 +124,11 @@
     desenharPartes();
     $("#cb-x", el).onclick = function () { j.fechar(); };
     $("#cb-ok", el).onclick = function () {
-      var b = this, cli = $("#cb-cli", el).value.trim(), srv = $("#cb-srv", el).value.trim(), tot = A.lerNumero($("#cb-tot", el).value), pc = A.lerNumero($("#cb-pct", el).value) || 50;
+      var b = this, cli = $("#cb-cli", el).value.trim(), srv = $("#cb-srv", el).value.trim(), tot = A.lerNumero($("#cb-tot", el).value), pc = $("#cb-pct", el).value.trim() === "" ? 50 : A.lerNumero($("#cb-pct", el).value);
       if (!cli) { A.avisar("Informe o cliente.", "erro"); return; }
       if (!srv) { A.avisar("Escreva o serviço combinado.", "erro"); return; }
       if (!(tot > 0)) { A.avisar("Informe o valor total.", "erro"); return; }
-      if (pc <= 0 || pc > 100) { A.avisar("A entrada deve ficar entre 1% e 100%.", "erro"); return; }
+      if (pc < 0 || pc > 100) { A.avisar("A entrada deve ficar entre 0% (sem entrada) e 100%.", "erro"); return; }
       var pts = partes.filter(function (x) { return x.k && x.id; });
       if (partes.length !== pts.length) { A.avisar("Escolha a pessoa de cada linha ou tire a linha.", "erro"); return; }
       var ids = pts.map(function (x) { return x.k + x.id; });
@@ -198,7 +198,7 @@
           '<div class="peq ' + (st.bom ? "" : "mudo") + '" style="margin:4px 0;' + (st.bom ? "" : "color:var(--critico)") + '">' + esc(st.t) + "</div>" +
           '<label>Cliente *</label><input data-oc-c="' + i + '" maxlength="160" value="' + esc(l.d.cliente) + '">' +
           '<label>Serviço combinado *</label><textarea data-oc-s="' + i + '" rows="2" maxlength="600">' + esc(l.d.servico) + "</textarea>" +
-          '<div class="duas"><div><label>Valor total (R$) *</label><input data-oc-v="' + i + '" inputmode="decimal" value="' + (l.d.total ? String(l.d.total).replace(".", ",") : "") + '"></div><div><label>Entrada (%)</label><input data-oc-p="' + i + '" inputmode="decimal" value="' + esc(String(l.d.pct).replace(".", ",")) + '"></div></div>' +
+          '<div class="duas"><div><label>Valor total (R$) *</label><input data-oc-v="' + i + '" inputmode="decimal" value="' + (l.d.total ? String(l.d.total).replace(".", ",") : "") + '"></div><div><label>Entrada (%) — 0 = sem entrada</label><input data-oc-p="' + i + '" inputmode="decimal" value="' + esc(String(l.d.pct).replace(".", ",")) + '"></div></div>' +
           '<label>Quem recebe parte (opcional)</label><div class="linha" style="gap:6px"><select data-oc-q="' + i + '" style="flex:1 1 55%">' + opcoesPessoa(l.d.pessoa || "") + '</select><input data-oc-r="' + i + '" inputmode="decimal" style="width:84px" placeholder="%" value="' + esc(l.d.pessoaPct ? String(l.d.pessoaPct).replace(".", ",") : "") + '"></div><div class="peq" data-oc-age="' + i + '" style="margin-top:4px"></div></div>';
       }).join("");
       function linhaAge(i) { var l = linhas[i], e = $('[data-oc-age="' + i + '"]', el); if (!e) return; var pc = Number(l.d.pessoaPct) || 0, tot = Number(l.d.total) || 0; e.innerHTML = l.d.pessoa && pc > 0 && pc <= 100 ? "🏢 <b>AGE fica com " + String(r2(100 - pc)).replace(".", ",") + "%" + (tot > 0 ? " (" + din(tot * (100 - pc) / 100) + ")" : "") + "</b> · parte do outro: " + String(pc).replace(".", ",") + "%" + (tot > 0 ? " (" + din(tot * pc / 100) + ")" : "") + " · fica registrado com data e e-mail." : l.d.pessoa ? "Informe o % de quem recebe parte." : "Sem sócio/parceiro: todo o valor fica com a AGE."; }
@@ -206,7 +206,7 @@
       var campo = { c: "cliente", s: "servico" };
       Object.keys(campo).forEach(function (k) { $$("[data-oc-" + k + "]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-" + k))].d[campo[k]] = inp.value; desenhar(); }; }); });
       $$("[data-oc-v]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-v"))].d.total = A.lerNumero(inp.value) || 0; desenhar(); }; });
-      $$("[data-oc-p]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-p"))].d.pct = A.lerNumero(inp.value) || 50; }; });
+      $$("[data-oc-p]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-p"))].d.pct = inp.value.trim() === "" ? 50 : A.lerNumero(inp.value); }; });
       $$("[data-oc-q]", el).forEach(function (sl) { sl.onchange = function () { var l = linhas[Number(sl.getAttribute("data-oc-q"))], v = sl.value.split(":"), p = pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0]; l.d.pessoa = sl.value; l.d.pessoaPct = sl.value ? (p && p.k === "s" && p.pct ? p.pct : (Number(l.d.pessoaPct) > 0 ? l.d.pessoaPct : 50)) : 0; desenhar(); }; });
       $$("[data-oc-r]", el).forEach(function (inp) { inp.oninput = function () { var k = Number(inp.getAttribute("data-oc-r")); linhas[k].d.pessoaPct = A.lerNumero(inp.value) || 0; linhaAge(k); }; });
       $$("[data-oc-m]", el).forEach(function (cb) { cb.onchange = function () { linhas[Number(cb.getAttribute("data-oc-m"))].marcado = cb.checked; }; });
@@ -226,7 +226,7 @@
     $("#oc-ok", el).onclick = function () {
       var b = this, sel = linhas.filter(function (l) { return l.marcado; });
       if (!sel.length) { A.avisar("Marque ao menos um orçamento.", "erro"); return; }
-      var ruim = sel.filter(function (l) { var d = l.d; return status(l).rep || !String(d.cliente).trim() || !String(d.servico).trim() || !(Number(d.total) > 0) || !(Number(d.pct) > 0 && Number(d.pct) <= 100); });
+      var ruim = sel.filter(function (l) { var d = l.d; return status(l).rep || !String(d.cliente).trim() || !String(d.servico).trim() || !(Number(d.total) > 0) || !(Number(d.pct) >= 0 && Number(d.pct) <= 100); });
       if (ruim.length) { A.avisar("Corrija ou desmarque: " + ruim.map(function (l) { return l.f.name; }).join(", ") + " (falta cliente, serviço ou valor, ou é repetido).", "erro"); return; }
       sel.forEach(function (l) { if (l.d.pessoa && !(Number(l.d.pessoaPct) > 0)) l.d.pessoaPct = 50; });
       var semPct = sel.filter(function (l) { return l.d.pessoa && !(Number(l.d.pessoaPct) > 0 && Number(l.d.pessoaPct) <= 100); });
@@ -531,7 +531,7 @@
     var rec = recebido(it), sd = saldo(it), parte = parteValor(it, pt);
     return "Olá, " + primeiro(pt.nome) + "! Segue o andamento do serviço combinado:\n\n" +
       "Cliente: " + it.cliente + "\nServiço: " + it.servico + "\n" +
-      "Valor combinado: " + din(it.total) + " (entrada " + String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) + ")\n" +
+      "Valor combinado: " + din(it.total) + (Number(it.pct_entrada) > 0 ? " (entrada " + String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) + ")" : " (sem entrada)") + "\n" +
       ((it.pagamentos || []).length ? "Já recebido: " + din(rec) + "\n" + it.pagamentos.map(function (x) { return "• " + A.dataSimples(x.data) + " — " + din(x.valor) + " (" + x.tipo + ")"; }).join("\n") + "\n" : "Ainda não houve pagamento do cliente.\n") +
       (it.quitado_em ? "Situação: QUITADO\n" : "Saldo a receber: " + din(sd) + "\n") +
       "\nSua parte: " + String(pt.pct).replace(".", ",") + "% do total = " + din(parte) + (it.quitado_em ? "" : " (a acertar quando o cliente quitar)") + ".\n" + empresaNome();
@@ -937,7 +937,7 @@
       linha("Cliente", it.cliente);
       f("normal", 10.5); var sv = doc.splitTextToSize(tx("Servico: " + it.servico), R - L - 2); esp(sv.length * 5 + 4); doc.text(sv, L + 1, y); y += sv.length * 5 + 2;
       linha("Valor combinado com o cliente", din(it.total), true);
-      linha("Entrada combinada", String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100));
+      linha("Entrada combinada", Number(it.pct_entrada) > 0 ? String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) : "sem entrada");
       titulo("Forma de pagamento do cliente");
       if (!(it.pagamentos || []).length) { f("normal", 10.5); doc.text("Nenhum pagamento do cliente registrado.", L + 1, y); y += 6; }
       (it.pagamentos || []).forEach(function (x) { linha(A.dataSimples(x.data) + " - " + (x.tipo === "entrada" ? "entrada" : x.tipo === "saldo" ? "saldo" : x.tipo === "total" ? "pagamento total" : "pagamento parcial") + (x.comp_id ? " (Pix)" : ""), din(x.valor)); });
