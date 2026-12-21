@@ -62,14 +62,14 @@
   var RASC = "age_combinado_rascunho";
   function lerRasc() { try { var r = JSON.parse(localStorage.getItem(RASC) || "null"); return r && typeof r === "object" ? r : null; } catch (e) { return null; } }
   function gravarRasc(r) { try { if (r) localStorage.setItem(RASC, JSON.stringify(r)); else localStorage.removeItem(RASC); } catch (e) { /* sem armazenamento */ } }
-  function ultimoDoCliente(nome) { var n = norm(nome); if (!n) return null; return cfg.itens.filter(function (x) { return norm(x.cliente) === n; }).sort(function (a, b) { return String(b.criado_em || "").localeCompare(String(a.criado_em || "")); })[0] || null; }
+  function ultimoDoCliente(nome) { var n = norm(nome); if (!n) return null; return cfg.itens.concat((cfg.apagados || []).map(function (z) { return z.item; })).filter(function (x) { return x && norm(x.cliente) === n; }).sort(function (a, b) { return String(b.criado_em || "").localeCompare(String(a.criado_em || "")); })[0] || null; }
 
   function form(it0, depois) {
     var rasc = it0 ? null : lerRasc(), doRasc = !!(rasc && (rasc.cliente || rasc.servico || rasc.total || rasc.obs || (rasc.partes || []).length));
     var d = Object.assign({ pct_entrada: 50, partes: [] }, it0 || {}), partes = (d.partes || []).map(function (x) { return Object.assign({}, x); });
     if (doRasc) { d = Object.assign(d, { cliente: rasc.cliente || "", servico: rasc.servico || "", total: A.lerNumero(rasc.total) || 0, pct_entrada: A.lerNumero(rasc.pct) || 50, obs: rasc.obs || "" }); partes = (rasc.partes || []).map(function (x) { return Object.assign({}, x); }); }
     var clientes = [], servicosAnt = [];
-    cfg.itens.forEach(function (x) { if (x.cliente && clientes.indexOf(x.cliente) < 0) clientes.push(x.cliente); if (x.servico && servicosAnt.indexOf(x.servico) < 0) servicosAnt.push(x.servico); });
+    cfg.itens.concat((cfg.apagados || []).map(function (z) { return z.item; })).forEach(function (x) { if (x && x.cliente && clientes.indexOf(x.cliente) < 0) clientes.push(x.cliente); if (x.servico && servicosAnt.indexOf(x.servico) < 0) servicosAnt.push(x.servico); });
     var ps = pessoas();
     var j = A.janela(
       '<p class="mudo peq" style="margin-top:0">O que foi combinado com o cliente. Cada pagamento que ele fizer entra aqui, gera o recibo e, quando quitar, a parte de cada pessoa abaixo é lançada. <b>Não é nota fiscal.</b></p>' +
@@ -1204,7 +1204,8 @@
       '<div class="cartao"><div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo">Em aberto: ' + abertos.length + '</span><span class="selo bom">Já entrou: ' + din(jaRec) + '</span><span class="selo atencao">Saldo a receber: ' + din(aRec) + '</span></div>' +
       '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><button id="cb-rj">📄 Relatório único (2 ou mais serviços)</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
       (abertos.length ? abertos.map(cartao).join("") : '<div class="cartao vazio">Nenhum serviço combinado em aberto.</div>') +
-      (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "");
+      (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "") +
+      ((cfg.apagados || []).length ? "<details><summary><b>🗑 Apagados (" + cfg.apagados.length + ")</b></summary><p class=\"peq mudo\">Cópia dos últimos serviços apagados, com pagamentos, partes e repasses. Restaurar traz tudo de volta.</p>" + cfg.apagados.map(function (z) { var x = z.item || {}; return '<div class="cartao" style="margin:6px 0"><div class="linha"><b>' + esc(x.cliente || "") + "</b> <span class=\"peq mudo\">" + din(x.total) + " · apagado em " + esc(A.dataSimples(String(z.em || "").slice(0, 10))) + '</span></div><div class="peq">' + esc(String(x.servico || "").slice(0, 120)) + '</div><div class="acoes" style="margin-top:6px"><button class="peq prim" data-cb-rest="' + esc(x.id) + '">↩️ Restaurar</button></div></div>'; }).join("") + "</details>" : "");
     var rec = function () { desenhar(c); };
     $("#cb-novo", c).onclick = function () { form(null, rec); };
     $("#cb-rj", c).onclick = function () { relatorioJunto(); };
@@ -1246,11 +1247,20 @@
     }; });
     $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return; if (p.grupo) { var q = []; cfg.itens.forEach(function (z) { (z.pagamentos || []).forEach(function (pp) { if (pp.grupo === p.grupo) q.push({ it: z, p: pp }); }); }); if (q.length > 1) { reciboGrupo(q); return; } } recibo(x, p); }; });
     $$("[data-cb-ed]", c).forEach(function (b) { b.onclick = function () { form(achar(b.dataset.cbEd), rec); }; });
+    $$("[data-cb-rest]", c).forEach(function (b) {
+      b.onclick = function () {
+        var z = (cfg.apagados || []).filter(function (w) { return w.item && w.item.id === b.dataset.cbRest; })[0]; if (!z) return;
+        if (achar(z.item.id)) { A.avisar("Este serviço já está na lista.", "erro"); return; }
+        var ant = cfg.itens.slice(), antAp = cfg.apagados.slice();
+        cfg.itens = cfg.itens.concat([z.item]); cfg.apagados = cfg.apagados.filter(function (w) { return w !== z; });
+        gravar().then(function () { A.avisar("Serviço de " + z.item.cliente + " restaurado, com pagamentos, partes e repasses.", "ok"); rec(); }).catch(function (e) { cfg.itens = ant; cfg.apagados = antAp; A.avisar(A.msgErro(e), "erro"); });
+      };
+    });
     $$("[data-cb-ap]", c).forEach(function (b) {
       b.onclick = function () {
         var x = achar(b.dataset.cbAp), gerou = Object.keys(x.gerados || {}).length;
-        if (!A.confirmar("Apagar o serviço combinado de " + x.cliente + " (" + din(x.total) + ")?" + (gerou ? "\n\nOs repasses já lançados em Sócios/Parceiros NÃO são apagados (apague lá se for o caso)." : "") + "\n\nOs pagamentos registrados aqui somem desta lista.")) return;
-        var ant = cfg.itens.slice(); cfg.itens = cfg.itens.filter(function (z) { return z.id !== x.id; }); gravar().then(rec).catch(function (e) { cfg.itens = ant; A.avisar(A.msgErro(e), "erro"); });
+        if (!A.confirmar("Apagar o serviço combinado de " + x.cliente + " (" + din(x.total) + ")?" + (gerou ? "\n\nOs repasses já lançados em Sócios/Parceiros NÃO são apagados (apague lá se for o caso)." : "") + "\n\nOs pagamentos registrados aqui somem desta lista, mas ficam numa cópia em “🗑 Apagados” para restaurar.")) return;
+        var ant = cfg.itens.slice(), antAp = (cfg.apagados || []).slice(); cfg.itens = cfg.itens.filter(function (z) { return z.id !== x.id; }); cfg.apagados = [{ em: new Date().toISOString(), item: x }].concat(antAp).slice(0, 30); gravar().then(function () { A.avisar("Serviço apagado. Dá para trazer de volta em “🗑 Apagados” (no fim da lista).", "ok"); rec(); }).catch(function (e) { cfg.itens = ant; cfg.apagados = antAp; A.avisar(A.msgErro(e), "erro"); });
       };
     });
   }
