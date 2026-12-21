@@ -1184,7 +1184,7 @@
       return '<div class="cartao" style="margin:8px 0"><div class="linha"><b>' + esc(x.cliente) + "</b> " + (x.quitado_em ? '<span class="selo bom">✔ quitado em ' + esc(A.dataSimples(x.quitado_em)) + "</span>" : '<span class="selo atencao">saldo ' + din(saldo(x)) + "</span>") + "</div>" +
         '<div class="peq">' + esc(x.servico) + "</div>" +
         '<div class="peq mudo">Combinado ' + din(x.total) + " · entrada " + String(x.pct_entrada).replace(".", ",") + "% (" + din(x.total * x.pct_entrada / 100) + ") · recebido " + din(rec) + "</div>" +
-        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button> <button class="peq perigo" data-cb-tira="' + x.id + "|" + p.id + '">🗑 Tirar</button>'; }).join("<br>") + "</div>" : "") +
+        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button> <button class="peq" data-cb-id="' + x.id + "|" + p.id + '">✏️ ID</button> <button class="peq perigo" data-cb-tira="' + x.id + "|" + p.id + '">🗑 Tirar</button>'; }).join("<br>") + "</div>" : "") +
         (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + (Number(pt.fixo) > 0 ? "fixo" : pctTxt(pt.pct) + "%") + " (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
         '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
         (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") + (pts.length ? '<button class="peq" data-cb-av="' + x.id + '">📲 Avisar sócio</button><button class="peq" data-cb-rel="' + x.id + '">📄 Relatório do repasse</button>' : "") +
@@ -1207,6 +1207,21 @@
     $$("[data-cb-rel]", c).forEach(function (b) { b.onclick = function () { relatorioRepasse(achar(b.dataset.cbRel)); }; });
     $$("[data-cb-av]", c).forEach(function (b) { b.onclick = function () { avisarSocios(achar(b.dataset.cbAv)); }; });
     $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
+    $$("[data-cb-id]", c).forEach(function (b) { b.onclick = function () {
+      var v = b.dataset.cbId.split("|"), x = achar(v[0]), p = x && (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return;
+      var jm = A.janela('<p class="peq mudo" style="margin-top:0">Pagamento de <b>' + din(p.valor) + "</b> em <b>" + esc(A.dataSimples(p.data)) + '</b>. Valor, data e recibos <b>não mudam</b>; só o ID da transação.</p><label for="pid-v">ID da transação do <b>comprovante do cliente</b> (deixe em branco se não tiver)</label><input id="pid-v" maxlength="60" value="' + esc(p.comp_id || "") + '"><p class="peq mudo">Use quando o ID gravado aqui é de outro Pix (ex.: um pagamento da AGE ao parceiro) e está bloqueando o relatório do repasse.</p><div class="acoes"><button class="prim" id="pid-ok">Salvar</button><button id="pid-x">Cancelar</button></div>', { titulo: "✏️ ID do pagamento", fixa: true });
+      $("#pid-x", jm.el).onclick = function () { jm.fechar(); };
+      $("#pid-ok", jm.el).onclick = function () {
+        var novo = $("#pid-v", jm.el).value.trim().toUpperCase().replace(/\s/g, ""), velho = p.comp_id || "";
+        if (novo === velho) { jm.fechar(); return; }
+        var u = novo ? compUsado(novo) : null; if (u && u.p !== p) { A.avisar("Este ID já está em outro pagamento (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
+        p.comp_id = novo || null; p.id_hist = (p.id_hist || []).concat([{ em: new Date().toISOString(), de: velho, para: novo }]);
+        gravar().then(function () {
+          if (window.AGE_DEMO && window.AGE_DEMO.auditar) try { window.AGE_DEMO.auditar(P, { acao: "ID do pagamento do cliente corrigido", tipo: "parc", id: x.id, nome: x.cliente, servico: x.servico, antes: { comp_id: velho }, depois: { comp_id: novo } }); } catch (e) { /* auditoria extra */ }
+          jm.fechar(); A.avisar("ID corrigido.", "ok"); desenharAtual();
+        }, function (e) { p.comp_id = velho || null; p.id_hist.pop(); A.avisar(A.msgErro(e), "erro"); });
+      };
+    }; });
     $$("[data-cb-tira]", c).forEach(function (b) { b.onclick = function () {
       var v = b.dataset.cbTira.split("|"), x = achar(v[0]), p = x && (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return;
       if (p.grupo) { A.avisar("Este pagamento foi lançado junto com outros serviços (recibo único). Não dá para tirar só um; me avise para ajustar.", "erro"); return; }
