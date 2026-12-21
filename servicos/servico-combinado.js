@@ -1041,7 +1041,7 @@
         if (cc.imp) linha("(-) Imposto (" + String(cc.pcImp).replace(".", ",") + "%)", din(cc.imp));
         if (cc.mo || cc.imp) linha("Valor liquido", din(cc.liq));
         linha(cc.fixo ? "Valor fixo combinado" : "Percentual combinado", cc.fixo ? din(cc.base) : pctTxt(pt.pct) + (cc.mo || cc.imp ? "% do liquido" : "% do valor total"));
-        if (cc.desc) linha("(-) Desconto: " + String(cc.descMotivo || "erro no orcamento").slice(0, 60), din(cc.desc));
+        if (cc.desc) { linha("(-) Desconto", din(cc.desc)); f("normal", 9.5); doc.setTextColor(60, 60, 60); var dmo = doc.splitTextToSize(tx("Motivo do desconto (acordado): " + String(cc.descMotivo || "erro no orcamento")), R - L - 2); esp(dmo.length * 4.5 + 3); doc.text(dmo, L + 1, y + 1); y += dmo.length * 4.5 + 3; doc.setTextColor(0, 0, 0); }
         linha("Sua parte neste servico", din(cc.parte), true);
       });
       titulo("Repasse feito pela AGE (um so comprovante)");
@@ -1100,7 +1100,7 @@
       if (cc.imp) linha("(-) Imposto (" + String(cc.pcImp).replace(".", ",") + "% do servico)", din(cc.imp));
       if (cc.mo || cc.imp) linha("Valor liquido", din(cc.liq), true);
       linha(cc.fixo ? "Valor fixo combinado" : "Percentual combinado", cc.fixo ? din(cc.base) : pctTxt(pt.pct) + (cc.mo || cc.imp ? "% do valor liquido" : "% do valor total"));
-      if (cc.desc) linha("(-) Desconto: " + String(cc.descMotivo || "erro no orcamento").slice(0, 60), din(cc.desc));
+      if (cc.desc) { linha("(-) Desconto", din(cc.desc)); f("normal", 9.5); doc.setTextColor(60, 60, 60); var dmo = doc.splitTextToSize(tx("Motivo do desconto (acordado): " + String(cc.descMotivo || "erro no orcamento")), R - L - 2); esp(dmo.length * 4.5 + 3); doc.text(dmo, L + 1, y + 1); y += dmo.length * 4.5 + 3; doc.setTextColor(0, 0, 0); }
       linha("Valor da sua parte", din(parte), true);
       if (pt.k === "p") { f("normal", 9.5); doc.setTextColor(60, 60, 60); var cl1 = doc.splitTextToSize(tx(CLAUSULA), R - L - 2); esp(cl1.length * 4.5 + 3); doc.text(cl1, L + 1, y + 1); y += cl1.length * 4.5 + 3; doc.setTextColor(0, 0, 0); }
       titulo("Repasse feito pela AGE");
