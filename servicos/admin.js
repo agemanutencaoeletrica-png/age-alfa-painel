@@ -837,9 +837,9 @@
   // cor de cada grupo de abas no menu: dia a dia (azul), prefeitura/portais (roxo), dinheiro (verde), vendas (laranja), obra/técnico (azul-petróleo), empresa (rosa)
   var COR_ABA = (function () {
     var m = {};
-    [["#2563eb", "hoje agenda servicos avisosbh executados arqfotos rotas lojas ponto"], ["#7c3aed", "prefeitura cadcaixa"],
-     ["#15803d", "pagamentos demonstrativos casa aluguel comuns compras orclojas faturamento caixaserv reserva impostos"], ["#c2410c", "prospeccao clientes orcamentos propostas contratos parceiros precos"],
-     ["#0e7490", "ficha custos calculadora lavajato veiculos coletas combustivel seguro ferramentas relatorios listacompras receitas lembretes orccasa manutcasa metascasa docscasa"], ["#be185d", "socios empresa docs equipe lixeira config"]]
+    [["#2563eb", "hoje agenda servicos avisosbh executados arqfotos rotas lojas ponto videos"], ["#7c3aed", "prefeitura cadcaixa"],
+     ["#15803d", "pagamentos demonstrativos casa aluguel comuns compras orclojas faturamento caixaserv reserva impostos adiantamentos combinado"], ["#c2410c", "prospeccao clientes orcamentos propostas contratos parceiros precos"],
+     ["#0e7490", "ficha custos calculadora lavajato veiculos coletas combustivel seguro ferramentas relatorios listacompras receitas lembretes orccasa manutcasa metascasa docscasa testes"], ["#be185d", "socios empresa docs equipe lixeira config aparelhos"]]
       .forEach(function (g) { g[1].split(" ").forEach(function (k) { m[k] = g[0]; }); });
     return m;
   })();
