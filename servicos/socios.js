@@ -51,10 +51,11 @@
   // ---------------- tela ----------------
   function ver(c, ctx) {
     P = ctx;
-    c.innerHTML = '<div class="cab-secao"><h2>👔 Sócios</h2><span><button class="prim" id="so-novo">+ Novo sócio</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>👔 Sócios</h2><span><button class="prim" id="so-novo">+ Novo sócio</button> <button id="so-cartao" title="Foto ou PDF do cartão de visita: o app lê e você escolhe parceiro ou sócio">📇 Ler cartão de visita</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Lance os <b>serviços fechados</b> por cada sócio e os <b>repasses</b> a ele (Pix, comprovante ou extrato). O app mostra a parte dele, o que já foi repassado e o <b>saldo</b>. Isso fica <b>separado</b> dos pagamentos da equipe e não altera o resultado das obras.</p>' +
       (P.S.semSocios ? '<div class="aviso">Para usar esta área, rode no Supabase o <b>supabase.sql</b> atualizado (tabelas <b>socios</b>, <b>socio_servicos</b> e <b>socio_repasses</b>) e atualize o app.</div>' : "") +
       '<div id="so-res"></div>';
+    $("#so-cartao", c).onclick = function () { if (window.AGE_CARTAO) window.AGE_CARTAO.abrir(P, "socio"); };
     $("#so-novo", c).onclick = function () { if (P.S.semSocios) { A.avisar("Rode o supabase.sql atualizado no Supabase primeiro.", "erro"); return; } editarSocio({}); };
     desenhar();
   }
