@@ -812,7 +812,7 @@
       '<div class="duas"><div><label for="rj-val">Valor repassado (R$)</label><input id="rj-val" inputmode="decimal"></div><div><label for="rj-data">Data</label><input id="rj-data" type="date" value="' + hoje() + '"></div></div>' +
       '<div class="duas"><div><label for="rj-forma">Forma</label><select id="rj-forma">' + FORMAS.map(function (f) { return "<option>" + f + "</option>"; }).join("") + '</select></div><div><label for="rj-id">ID da transação</label><input id="rj-id" maxlength="60"></div></div>' +
       '<div id="rj-av" class="peq" style="margin:6px 0"></div><p class="peq mudo">⚠️ Confira antes de gerar. O comprovante fica guardado e vai anexado ao PDF. Cada serviço fica marcado como repassado.</p>' +
-      '<div class="acoes"><button class="prim" id="rj-pdf">📄 Gerar relatório único (PDF)</button><button id="rj-x">Fechar</button></div>', { titulo: "📄 Relatório único do repasse", larga: true, fixa: true });
+      '<div class="acoes"><button class="prim" id="rj-pdf">📄 Gerar relatório único (PDF)</button><button id="rj-tela">✍️ Assinar na tela e gerar o PDF</button><button id="rj-x">Fechar</button></div><div id="rj-ass" class="peq" style="margin:6px 0"></div>', { titulo: "📄 Relatório único do repasse", larga: true, fixa: true });
     var el = j.el, sel = {}, nova = null, recebedor = "", valorManual = false, lista = [];
     function chave() { return $("#rj-p", el).value; }
     function pintar() {
@@ -852,31 +852,69 @@
         aviso(); A.avisar(id ? "Comprovante lido. Confira os campos." : "Comprovante lido, mas não achei o ID: digite-o (impede usar o mesmo comprovante duas vezes).", id ? "ok" : "erro");
       }).catch(function (e) { $("#rj-st", el).textContent = ""; A.avisar("Não consegui ler: " + A.msgErro(e) + ". Digite os dados.", "erro"); });
     };
-    $("#rj-pdf", el).onclick = function () {
-      var b = this, m = mapa[chave()], pt = m.pt, its = escolhidos(), v = A.lerNumero($("#rj-val", el).value) || 0, d = $("#rj-data", el).value, id = $("#rj-id", el).value.trim().toUpperCase(), k = chave();
-      if (its.length < 1) { A.avisar("Marque ao menos um serviço.", "erro"); return; }
-      if (!(v > 0)) { A.avisar("Informe o valor repassado.", "erro"); return; }
-      if (!d) { A.avisar("Informe a data da transferência.", "erro"); return; }
+    function salvarJunto() {
+      var m = mapa[chave()], pt = m.pt, its = escolhidos(), v = A.lerNumero($("#rj-val", el).value) || 0, d = $("#rj-data", el).value, id = $("#rj-id", el).value.trim().toUpperCase(), k = chave();
+      if (its.length < 1) return Promise.reject(new Error("Marque ao menos um serviço."));
+      if (!(v > 0)) return Promise.reject(new Error("Informe o valor repassado."));
+      if (!d) return Promise.reject(new Error("Informe a data da transferência."));
       var gid = k + ":" + its.map(function (x) { return x.id; }).sort().join(",");
-      if (id) { var usado = null; cfg.itens.forEach(function (x) { var r = (x.repasses || {})[k]; Object.keys(x.repasses || {}).forEach(function (kk) { var rr = x.repasses[kk]; if (rr && rr.comp_id === id && rr.grupo !== gid && !(rr.junto && sel[x.id] && kk === k)) usado = x; }); }); if (!usado) usado = compUsado(id); if (usado) { A.avisar("Este comprovante já foi usado (" + (usado.it ? usado.it.cliente : usado.cliente) + ").", "erro"); return; } }
-      A.ocupado(b, true, "Montando...");
+      if (id) { var usado = null; cfg.itens.forEach(function (x) { Object.keys(x.repasses || {}).forEach(function (kk) { var rr = x.repasses[kk]; if (rr && rr.comp_id === id && rr.grupo !== gid && !(rr.junto && sel[x.id] && kk === k)) usado = x; }); }); if (!usado) usado = compUsado(id); if (usado) return Promise.reject(new Error("Este comprovante já foi usado (" + (usado.it ? usado.it.cliente : usado.cliente) + ").")); }
       var enviar = !nova ? Promise.resolve("") : A.prepararFoto(nova, [], 1600).then(function (bl) { var cam = "admin/combinado/junto/" + A.uuid() + ".jpg"; return P.q(P.sb.storage.from("fotos").upload(cam, bl, { contentType: "image/jpeg" })).then(function () { return cam; }); });
-      var reg = null;
-      enviar.then(function (cam) {
+      return enviar.then(function (cam) {
         cfg.relatorios_juntos = cfg.relatorios_juntos || [];
-        reg = cfg.relatorios_juntos.filter(function (z) { return z.gid === gid; })[0];
-        var antCfg = JSON.stringify([cfg.relatorios_juntos, cfg.itens.map(function (x) { return x.repasses || null; })]);
+        var reg = cfg.relatorios_juntos.filter(function (z) { return z.gid === gid; })[0];
         if (!reg) { reg = { gid: gid, pessoa: { k: pt.k, id: pt.id, nome: pt.nome }, em: new Date().toISOString() }; cfg.relatorios_juntos = cfg.relatorios_juntos.concat([reg]); }
-        reg.itens = its.map(function (x) { return { id: x.id, parte: parteDe(x, pt).c.parte }; }); reg.valor = v; reg.data = d; reg.forma = $("#rj-forma", el).value; reg.comp_id = id; if (cam) reg.comp = cam; reg.recebedor = recebedor || reg.recebedor || ""; reg.atualizado_em = new Date().toISOString();
+        reg.itens = its.map(function (x) { return { id: x.id, parte: parteDe(x, pt).c.parte }; }); reg.valor = v; reg.data = d; reg.forma = $("#rj-forma", el).value; reg.comp_id = id; if (cam) reg.comp = cam; nova = null; reg.recebedor = recebedor || reg.recebedor || ""; reg.atualizado_em = new Date().toISOString();
         its.forEach(function (x) { var pe = parteDe(x, pt); x.repasses = Object.assign({}, x.repasses || {}); x.repasses[k] = Object.assign({}, pe.rp, { valor: pe.c.parte, data: d, forma: reg.forma, comp_id: id, comp: reg.comp || "", recebedor: reg.recebedor, junto: true, grupo: gid }); });
-        return gravar().then(function () { return numerar([reg], "relatorio"); });
-      }).then(function () { return pdfJunto(reg, pt, its); }).then(function () { A.ocupado(b, false); A.avisar("Relatório único nº " + nn(reg.numero) + " gerado e repasses marcados.", "ok"); desenharAtual(); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+        return gravar().then(function () { return numerar([reg], "relatorio"); }).then(function () { return { reg: reg, pt: pt, its: its }; });
+      });
+    }
+    $("#rj-pdf", el).onclick = function () {
+      var b = this; A.ocupado(b, true, "Montando...");
+      salvarJunto().then(function (o) { return pdfJunto(o.reg, o.pt, o.its).then(function () { A.ocupado(b, false); A.avisar("Relatório único nº " + nn(o.reg.numero) + " gerado e repasses marcados.", "ok"); desenharAtual(); }); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
     };
+    $("#rj-tela", el).onclick = function () {
+      var b = this; A.ocupado(b, true, "Guardando...");
+      salvarJunto().then(function (o) {
+        A.ocupado(b, false);
+        var jj = A.janela('<p class="peq mudo" style="margin-top:0">' + esc(o.pt.nome) + ", assine no quadro abaixo (dedo no celular, mouse ou caneta no computador). A assinatura sai no PDF do relatório único.</p>" +
+          '<canvas id="as-cv" width="720" height="260" style="width:100%;max-width:720px;height:auto;aspect-ratio:720/260;background:#fff;border:2px dashed #94a3b8;border-radius:8px;touch-action:none;display:block"></canvas>' +
+          '<div class="acoes"><button class="prim" id="as-ok">✔ Confirmar e gerar o PDF</button><button id="as-lp">🧹 Limpar</button><button id="as-x">Cancelar</button></div>', { titulo: "✍️ Assinatura de " + o.pt.nome, fixa: true });
+        var cv = $("#as-cv", jj.el), cx = cv.getContext("2d"), desenhando = false, tocou = false, ult = null;
+        function ini() { cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.strokeStyle = "#111"; cx.lineWidth = 3; cx.lineCap = "round"; cx.lineJoin = "round"; tocou = false; }
+        function pos(e) { var rc = cv.getBoundingClientRect(); return { x: (e.clientX - rc.left) * cv.width / rc.width, y: (e.clientY - rc.top) * cv.height / rc.height }; }
+        ini();
+        cv.onpointerdown = function (e) { e.preventDefault(); desenhando = true; ult = pos(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* sem captura */ } cx.beginPath(); cx.moveTo(ult.x, ult.y); cx.lineTo(ult.x + 0.1, ult.y + 0.1); cx.stroke(); tocou = true; };
+        cv.onpointermove = function (e) { if (!desenhando) return; e.preventDefault(); var q = pos(e); cx.beginPath(); cx.moveTo(ult.x, ult.y); cx.lineTo(q.x, q.y); cx.stroke(); ult = q; };
+        cv.onpointerup = cv.onpointercancel = function () { desenhando = false; };
+        $("#as-lp", jj.el).onclick = ini; $("#as-x", jj.el).onclick = function () { jj.fechar(); };
+        $("#as-ok", jj.el).onclick = function () {
+          if (!tocou) { A.avisar("Faça a assinatura no quadro antes de confirmar.", "erro"); return; }
+          var b2 = this; A.ocupado(b2, true, "Guardando...");
+          cv.toBlob(function (bl) {
+            var cam = "admin/combinado/junto/assinatura-" + A.uuid() + ".png", velha = o.reg.assin && o.reg.assin.c;
+            P.q(P.sb.storage.from("fotos").upload(cam, bl, { contentType: "image/png" })).then(function () {
+              o.reg.assin = { c: cam, em: new Date().toISOString() };
+              return gravar();
+            }).then(function () {
+              if (velha) { try { Promise.resolve(P.sb.storage.from("fotos").remove([velha])).catch(function () {}); } catch (e0) { /* arquivo antigo */ } }
+              jj.fechar(); return pdfJunto(o.reg, o.pt, o.its);
+            }).then(function () { A.avisar("Assinatura guardada e PDF gerado com ela.", "ok"); pintaAssJ(); desenharAtual(); }).catch(function (e) { A.ocupado(b2, false); A.avisar("Não guardei a assinatura: " + A.msgErro(e), "erro"); });
+          }, "image/png");
+        };
+      }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+    };
+    function pintaAssJ() {
+      var rg = (cfg.relatorios_juntos || []).filter(function (z) { return z.gid === (chave() + ":" + escolhidos().map(function (x) { return x.id; }).sort().join(",")); })[0];
+      $("#rj-ass", el).innerHTML = rg && rg.assin ? "✅ " + esc(primeiro(mapa[chave()].pt.nome)) + " assinou na tela em " + esc(A.data(new Date(rg.assin.em))) + " (a assinatura sai no PDF). Assinar de novo substitui." : "Sem assinatura na tela.";
+    }
+    $("#rj-p", el).addEventListener("change", pintaAssJ); el.addEventListener("change", function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute("data-rj")) pintaAssJ(); });
+    pintaAssJ();
     pintar();
   }
   function pdfJunto(reg, pt, its) {
-    return Promise.all([P.carregarJsPdf(), urlComp(reg.comp).then(imagemUrl)]).then(function (r) {
-      var JsPDF = r[0], im = r[1], E = A.CFG.EMPRESA || {}, doc = new JsPDF({ unit: "mm", format: "a4" }), L = 15, R = 195, y = 20, totalPartes = 0;
+    return Promise.all([P.carregarJsPdf(), urlComp(reg.comp).then(imagemUrl), reg.assin ? urlComp(reg.assin.c).then(imagemUrl) : Promise.resolve(null)]).then(function (r) {
+      var JsPDF = r[0], im = r[1], ass = r[2], E = A.CFG.EMPRESA || {}, doc = new JsPDF({ unit: "mm", format: "a4" }), L = 15, R = 195, y = 20, totalPartes = 0;
       var f = function (st, t) { doc.setFont("helvetica", st); doc.setFontSize(t); };
       var esp = function (a) { if (y + a > 275) { doc.addPage(); y = 20; } };
       var linha = function (rot, v, forte) { esp(8); f(forte ? "bold" : "normal", forte ? 12 : 10.5); doc.text(tx(rot), L + 1, y); doc.text(tx(v), R - 1, y, { align: "right" }); y += forte ? 7.5 : 6; };
@@ -910,8 +948,9 @@
       var dif = r2(reg.valor - totalPartes); if (Math.abs(dif) > 0.009) linha(dif < 0 ? "Falta repassar" : "Repassado a mais", din(Math.abs(dif))); else linha("Situacao", "Partes repassadas integralmente");
       esp(62); y += 4; f("normal", 10); var dec = doc.splitTextToSize(tx("Declaro que recebi da " + (E.nome || "AGE") + " a quantia de " + din(reg.valor) + ", em " + A.dataSimples(reg.data) + ", referente a minha parte dos " + its.length + " servicos acima, conforme este relatorio."), R - L - 2); doc.text(dec, L + 1, y); y += dec.length * 5 + 4;
       f("normal", 10); doc.text("Local e data: ____________________, ____ / ____ / ________", L + 1, y); y += 24;
+      if (ass) { var ka = Math.min(60 / ass.w, 22 / ass.h); doc.addImage(ass.data, "JPEG", R - 82 + (82 - ass.w * ka) / 2, y - ass.h * ka - 1, ass.w * ka, ass.h * ka, undefined, "FAST"); }
       doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(L, y, L + 82, y); doc.line(R - 82, y, R, y); y += 5; f("normal", 9);
-      doc.text(tx(E.nome || "AGE"), L, y); doc.text(tx(pt.nome), R - 82, y); y += 4.5; doc.setTextColor(110, 110, 110); doc.text("Pagador", L, y); doc.text(pt.k === "s" ? "Socio - recebedor" : "Parceiro - recebedor", R - 82, y); doc.setTextColor(20, 20, 20);
+      doc.text(tx(E.nome || "AGE"), L, y); doc.text(tx(pt.nome), R - 82, y); y += 4.5; doc.setTextColor(110, 110, 110); doc.text("Pagador", L, y); doc.text(pt.k === "s" ? "Socio - recebedor" : "Parceiro - recebedor", R - 82, y); if (ass && reg.assin) { y += 4; doc.setFontSize(7.5); doc.text(tx("Assinado na tela em " + A.data(new Date(reg.assin.em))), R - 82, y); } doc.setTextColor(20, 20, 20);
       f("normal", 7.5); doc.setTextColor(110, 110, 110); doc.text(tx("Relatorio de controle - nao substitui nota fiscal." + (reg.comp ? " Comprovante da transferencia em anexo." : " Sem comprovante anexado.")), L, 288);
       if (im) { doc.addPage(); f("bold", 12); doc.setTextColor(20, 50, 92); doc.text("Anexo - comprovante da transferencia", L, 18); f("normal", 10); doc.setTextColor(20, 20, 20); doc.text(tx(A.dataSimples(reg.data) + " - " + (reg.forma || "") + " - " + din(reg.valor) + " - " + pt.nome), L, 25); var k = Math.min((R - L) / im.w, 245 / im.h); doc.addImage(im.data, "JPEG", L, 30, im.w * k, im.h * k, undefined, "FAST"); }
       else if (reg.comp) { doc.addPage(); f("normal", 10); doc.text("Nao foi possivel carregar a imagem do comprovante.", L, 25); }
