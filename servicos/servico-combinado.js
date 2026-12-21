@@ -144,6 +144,77 @@
     };
   }
 
+  // ---------- orçamento da AGE (PDF/foto) → serviço combinado ----------
+  function lerOrcamentoTexto(t) {
+    t = String(t || ""); var o = (window.AGE_ORCARQ && window.AGE_ORCARQ.lerTexto) ? window.AGE_ORCARQ.lerTexto(t) : { cliente: "", cnpj: "", data: "", valor: 0, descricao: "" };
+    var m = t.match(/objeto\s+do\s+or[çc]amento\s*\n+([\s\S]*?)(?:\n\s*\n|\n\s*\d\.\s)/i), srv = m ? m[1].replace(/\s+/g, " ").trim() : (o.descricao || "");
+    var cnpj = o.cnpj ? (window.AGE_ORCARQ.fmtCnpj ? window.AGE_ORCARQ.fmtCnpj(o.cnpj) : o.cnpj) : "";
+    var mh = t.match(/(?:^|\n)[ \t]*CLIENTE[ \t]+DATA[^\n]*\n+[ \t]*([^\n]+)/i), cli = o.cliente || "";
+    if (mh) { var nm = mh[1].replace(/\s*\d{1,2}\/\d{2}\/\d{4}\s*$/, "").replace(/\s{2,}.*$/, "").trim(); if (nm) cli = nm.slice(0, 120); }
+    return { cliente: cli, servico: srv.slice(0, 600), total: o.valor || 0, data: o.data || "", cnpj: cnpj, reconhecido: !!(window.AGE_ORCARQ && window.AGE_ORCARQ.reconhece && window.AGE_ORCARQ.reconhece(t)) };
+  }
+  function repetido(d, exceto) {
+    return cfg.itens.filter(function (x) { return x !== exceto && norm(x.cliente) === norm(d.cliente) && Math.abs(Number(x.total) - Number(d.total)) < 0.01 && norm(x.servico).slice(0, 40) === norm(d.servico).slice(0, 40); })[0];
+  }
+  function porOrcamentos(files) {
+    files = Array.prototype.slice.call(files || []); if (!files.length) return;
+    if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { A.avisar("Leitor de arquivos indisponível.", "erro"); return; }
+    var linhas = [], j = A.janela('<p class="mudo peq" style="margin-top:0"><b>Confira antes de salvar.</b> O app leu o orçamento; o arquivo não é guardado, só os dados. Quem recebe parte (sócio/parceiro) você escolhe depois em ✏️ Editar.</p><div id="oc-st" class="peq mudo">Lendo ' + files.length + " arquivo(s)…</div><div id=\"oc-lista\"></div>" +
+      '<div class="acoes"><button class="prim" id="oc-ok">💾 Criar serviço(s) combinado(s)</button><button id="oc-x">Cancelar</button></div>', { titulo: "📄 Orçamento → serviço combinado", larga: true });
+    var el = j.el;
+    $("#oc-x", el).onclick = function () { j.fechar(); };
+    function status(l) {
+      if (!l.ok) return { t: "⚠️ Não consegui ler este arquivo. Preencha à mão ou use ➕ Novo serviço combinado.", bom: false };
+      if (repetido(l.d)) return { t: "⛔ Já cadastrado (mesmo cliente, serviço e valor)", bom: false, rep: true };
+      if (linhas.some(function (o) { return o !== l && o.marcado && linhas.indexOf(o) < linhas.indexOf(l) && repetido(l.d, { cliente: o.d.cliente, total: o.d.total, servico: o.d.servico }) && norm(o.d.cliente) === norm(l.d.cliente) && Math.abs(o.d.total - l.d.total) < 0.01 && norm(o.d.servico).slice(0, 40) === norm(l.d.servico).slice(0, 40); })) return { t: "⛔ Repetido neste envio", bom: false, rep: true };
+      if (!l.d.reconhecido) return { t: "⚠️ Não parece um orçamento da AGE — confira tudo.", bom: false };
+      return { t: "✔ Lido do orçamento" + (l.d.data ? " de " + A.dataSimples(l.d.data) : "") + (l.d.cnpj ? " · CNPJ " + l.d.cnpj : ""), bom: true };
+    }
+    function opcoesPessoa(sel) {
+      var ps = pessoas(), so = ps.filter(function (x) { return x.k === "s"; }), pa = ps.filter(function (x) { return x.k === "p"; });
+      var o = function (x) { return '<option value="' + x.k + ":" + esc(x.id) + '"' + (sel === x.k + ":" + x.id ? " selected" : "") + ">" + esc(x.nome) + "</option>"; };
+      return '<option value="">— ninguém —</option>' + (so.length ? '<optgroup label="👔 Sócios">' + so.map(o).join("") + "</optgroup>" : "") + (pa.length ? '<optgroup label="🤝 Parceiros">' + pa.map(o).join("") + "</optgroup>" : "");
+    }
+    function desenhar() {
+      $("#oc-lista", el).innerHTML = linhas.map(function (l, i) {
+        var st = status(l);
+        return '<div class="cartao" style="margin:8px 0"><label class="linha" style="gap:6px"><input type="checkbox" data-oc-m="' + i + '"' + (l.marcado && !st.rep ? " checked" : "") + (st.rep ? " disabled" : "") + '> <b>' + esc(l.f.name || "arquivo") + "</b></label>" +
+          '<div class="peq ' + (st.bom ? "" : "mudo") + '" style="margin:4px 0;' + (st.bom ? "" : "color:var(--critico)") + '">' + esc(st.t) + "</div>" +
+          '<label>Cliente *</label><input data-oc-c="' + i + '" maxlength="160" value="' + esc(l.d.cliente) + '">' +
+          '<label>Serviço combinado *</label><textarea data-oc-s="' + i + '" rows="2" maxlength="600">' + esc(l.d.servico) + "</textarea>" +
+          '<div class="duas"><div><label>Valor total (R$) *</label><input data-oc-v="' + i + '" inputmode="decimal" value="' + (l.d.total ? String(l.d.total).replace(".", ",") : "") + '"></div><div><label>Entrada (%)</label><input data-oc-p="' + i + '" inputmode="decimal" value="' + esc(String(l.d.pct).replace(".", ",")) + '"></div></div>' +
+          '<label>Quem recebe parte (opcional)</label><div class="linha" style="gap:6px"><select data-oc-q="' + i + '" style="flex:1 1 55%">' + opcoesPessoa(l.d.pessoa || "") + '</select><input data-oc-r="' + i + '" inputmode="decimal" style="width:84px" placeholder="%" value="' + esc(l.d.pessoaPct ? String(l.d.pessoaPct).replace(".", ",") : "") + '"></div></div>';
+      }).join("");
+      var campo = { c: "cliente", s: "servico" };
+      Object.keys(campo).forEach(function (k) { $$("[data-oc-" + k + "]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-" + k))].d[campo[k]] = inp.value; desenhar(); }; }); });
+      $$("[data-oc-v]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-v"))].d.total = A.lerNumero(inp.value) || 0; desenhar(); }; });
+      $$("[data-oc-p]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-p"))].d.pct = A.lerNumero(inp.value) || 50; }; });
+      $$("[data-oc-q]", el).forEach(function (sl) { sl.onchange = function () { var l = linhas[Number(sl.getAttribute("data-oc-q"))], v = sl.value.split(":"), p = pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0]; l.d.pessoa = sl.value; l.d.pessoaPct = p && p.k === "s" && p.pct ? p.pct : (sl.value ? l.d.pessoaPct : 0); desenhar(); }; });
+      $$("[data-oc-r]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-r"))].d.pessoaPct = A.lerNumero(inp.value) || 0; }; });
+      $$("[data-oc-m]", el).forEach(function (cb) { cb.onchange = function () { linhas[Number(cb.getAttribute("data-oc-m"))].marcado = cb.checked; }; });
+    }
+    carregar(P).then(function () {
+      return files.reduce(function (pr, f) {
+        return pr.then(function () {
+          return window.AGE_PAG.lerArquivo(f).then(function (r) { var d = lerOrcamentoTexto(r.texto); d.pct = 50; linhas.push({ f: f, d: d, ok: true, marcado: true }); },
+            function () { linhas.push({ f: f, d: { cliente: "", servico: "", total: 0, pct: 50, reconhecido: false }, ok: false, marcado: false }); });
+        });
+      }, Promise.resolve());
+    }).then(function () { $("#oc-st", el).textContent = "Confira os dados de cada orçamento antes de salvar."; linhas.forEach(function (l) { if (!status(l).bom && status(l).rep) l.marcado = false; }); desenhar(); });
+    $("#oc-ok", el).onclick = function () {
+      var b = this, sel = linhas.filter(function (l) { return l.marcado; });
+      if (!sel.length) { A.avisar("Marque ao menos um orçamento.", "erro"); return; }
+      var ruim = sel.filter(function (l) { var d = l.d; return status(l).rep || !String(d.cliente).trim() || !String(d.servico).trim() || !(Number(d.total) > 0) || !(Number(d.pct) > 0 && Number(d.pct) <= 100); });
+      if (ruim.length) { A.avisar("Corrija ou desmarque: " + ruim.map(function (l) { return l.f.name; }).join(", ") + " (falta cliente, serviço ou valor, ou é repetido).", "erro"); return; }
+      var semPct = sel.filter(function (l) { return l.d.pessoa && !(Number(l.d.pessoaPct) > 0 && Number(l.d.pessoaPct) <= 100); });
+      if (semPct.length) { A.avisar("Informe o % de quem recebe parte (1 a 100) em: " + semPct.map(function (l) { return l.f.name; }).join(", ") + ".", "erro"); return; }
+      var ant = cfg.itens.slice(), novos = sel.map(function (l) { var v = (l.d.pessoa || "").split(":"), pe = l.d.pessoa ? pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0] : null; return { id: A.uuid(), cliente: String(l.d.cliente).trim(), servico: String(l.d.servico).trim(), total: Number(l.d.total), pct_entrada: Number(l.d.pct), partes: pe ? [{ k: pe.k, id: pe.id, nome: pe.nome, pct: Number(l.d.pessoaPct) }] : [], pagamentos: [], gerados: {}, obs: l.d.data ? "Orçamento de " + A.dataSimples(l.d.data) : "", criado_em: new Date().toISOString() }; });
+      A.ocupado(b, true, "Salvando...");
+      cfg.itens = novos.concat(cfg.itens);
+      gravar().then(function () { j.fechar(); A.avisar("📋 " + novos.length + " serviço(s) combinado(s) criado(s). Agora escolha quem recebe parte em ✏️ Editar.", "ok"); desenharAtual(); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+    };
+  }
+
   // ---------- comprovante do cliente → pagamento ----------
   function lerComprovante(f) {
     return window.AGE_PAG.lerArquivo(f).then(function (r) {
@@ -309,6 +380,28 @@
     var pe = pessoaDe(pt);
     return "Olá, " + primeiro(pt.nome) + "! O cliente " + it.cliente + " pagou o serviço (" + it.servico + "), total de " + din(it.total) + ".\nSua parte (" + String(pt.pct).replace(".", ",") + "%) é de " + din(parteValor(it, pt)) + ". Vou fazer o repasse e te aviso com o comprovante.\n" + empresaNome();
   }
+  // acompanhamento ao sócio/parceiro em qualquer fase (WhatsApp): serviço, valores, o que já entrou e a parte dele
+  function msgAcompanha(it, pt) {
+    var rec = recebido(it), sd = saldo(it), parte = parteValor(it, pt);
+    return "Olá, " + primeiro(pt.nome) + "! Segue o andamento do serviço combinado:\n\n" +
+      "Cliente: " + it.cliente + "\nServiço: " + it.servico + "\n" +
+      "Valor combinado: " + din(it.total) + " (entrada " + String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) + ")\n" +
+      ((it.pagamentos || []).length ? "Já recebido: " + din(rec) + "\n" + it.pagamentos.map(function (x) { return "• " + A.dataSimples(x.data) + " — " + din(x.valor) + " (" + x.tipo + ")"; }).join("\n") + "\n" : "Ainda não houve pagamento do cliente.\n") +
+      (it.quitado_em ? "Situação: QUITADO\n" : "Saldo a receber: " + din(sd) + "\n") +
+      "\nSua parte: " + String(pt.pct).replace(".", ",") + "% do total = " + din(parte) + (it.quitado_em ? "" : " (a acertar quando o cliente quitar)") + ".\n" + empresaNome();
+  }
+  function avisarSocios(it) {
+    var pts = it.partes || [];
+    if (!pts.length) { A.avisar("Este serviço não tem sócio nem parceiro. Escolha em ✏️ Editar.", "erro"); return; }
+    var j = A.janela('<p class="mudo peq" style="margin-top:0">Escolha quem vai receber o resumo do serviço de <b>' + esc(it.cliente) + "</b>. A mensagem abre no WhatsApp para você revisar e tocar em enviar (o app não envia sozinho).</p><div id=\"as-l\"></div>", { titulo: "📲 Avisar sócio no WhatsApp", larga: true });
+    $("#as-l", j.el).innerHTML = pts.map(function (pt, i) { var pe = pessoaDe(pt); return '<div class="cartao" style="margin:6px 0"><div class="linha"><b>' + esc(pt.nome) + "</b> · " + (pt.k === "s" ? "👔 sócio" : "🤝 parceiro") + ' <span class="dir">' + String(pt.pct).replace(".", ",") + "% = " + din(parteValor(it, pt)) + '</span></div><button class="peq prim" data-as="' + i + '">📲 ' + (pe.fone ? "WhatsApp de " + esc(primeiro(pt.nome)) : "Mensagem") + "</button>" + (pe.fone ? "" : ' <span class="peq mudo">Sem telefone cadastrado: abre sem destinatário.</span>') + "</div>"; }).join("");
+    $$("[data-as]", j.el).forEach(function (b) { b.onclick = function () {
+      var pt = pts[Number(b.dataset.as)], pe = pessoaDe(pt);
+      var jm = A.janela('<textarea id="am-t" rows="13" style="width:100%">' + esc(msgAcompanha(it, pt)) + '</textarea><div class="acoes"><button class="prim" id="am-sh">📲 ' + (pe.fone ? "Enviar para " + esc(primeiro(pt.nome)) : "Enviar") + '</button><button id="am-cp">📋 Copiar</button></div>', { titulo: "📲 Mensagem para " + pt.nome });
+      $("#am-cp", jm.el).onclick = function () { copiar($("#am-t", jm.el).value, "Mensagem copiada"); };
+      $("#am-sh", jm.el).onclick = function () { compartilhar($("#am-t", jm.el).value, pe.fone); };
+    }; });
+  }
   function repasses(it) {
     var pts = it.partes || [];
     if (!pts.length) { A.avisar("Este serviço não tem sócio nem parceiro com parte.", "erro"); return; }
@@ -370,21 +463,23 @@
         ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo</button>'; }).join("<br>") + "</div>" : "") +
         (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + String(pt.pct).replace(".", ",") + "% (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
         '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
-        (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") +
+        (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") + (pts.length ? '<button class="peq" data-cb-av="' + x.id + '">📲 Avisar sócio</button>' : "") +
         '<button class="peq" data-cb-ed="' + x.id + '">✏️ Editar</button><button class="peq perigo" data-cb-ap="' + x.id + '">Apagar</button></div></div>';
     }
     c.innerHTML = '<div class="cab-secao"><h2>📋 Serviço combinado</h2></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Do combinado ao repasse: cadastre o serviço e o valor, jogue os comprovantes do cliente (entrada e saldo) e o app dá baixa, faz o <b>recibo em PDF</b>, monta a <b>cobrança do saldo</b> e, quando quitar, lança a parte de cada <b>sócio ou parceiro</b>. <b>Não paga Pix e não envia sozinho</b> (você toca em enviar). Não é nota fiscal: não entra em notas, resultado nem imposto.</p>' +
       '<div class="cartao"><div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo">Em aberto: ' + abertos.length + '</span><span class="selo bom">Já entrou: ' + din(jaRec) + '</span><span class="selo atencao">Saldo a receber: ' + din(aRec) + '</span></div>' +
-      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
+      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
       (abertos.length ? abertos.map(cartao).join("") : '<div class="cartao vazio">Nenhum serviço combinado em aberto.</div>') +
       (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "");
     var rec = function () { desenhar(c); };
     $("#cb-novo", c).onclick = function () { form(null, rec); };
+    $("#cb-orc", c).onchange = function () { var fs = this.files; var l = Array.prototype.slice.call(fs || []); this.value = ""; if (l.length) porOrcamentos(l); };
     $("#cb-arq", c).onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, null); };
     $$("[data-cb-arq]", c).forEach(function (i) { i.onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, achar(i.dataset.cbArq)); }; });
     $$("[data-cb-pag]", c).forEach(function (b) { b.onclick = function () { janelaPagamento(achar(b.dataset.cbPag), {}, null); }; });
     $$("[data-cb-cob]", c).forEach(function (b) { b.onclick = function () { cobranca(achar(b.dataset.cbCob)); }; });
+    $$("[data-cb-av]", c).forEach(function (b) { b.onclick = function () { avisarSocios(achar(b.dataset.cbAv)); }; });
     $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
     $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (x && p) recibo(x, p); }; });
     $$("[data-cb-ed]", c).forEach(function (b) { b.onclick = function () { form(achar(b.dataset.cbEd), rec); }; });
@@ -397,5 +492,5 @@
     });
   }
 
-  window.AGE_COMBINADO = { ver: ver, carregar: carregar, tratarPix: tratarPix, _t: { mesmoNome: mesmoNome, saldo: saldo, parteValor: parteValor } };
+  window.AGE_COMBINADO = { ver: ver, carregar: carregar, tratarPix: tratarPix, lerOrcamentoTexto: lerOrcamentoTexto, _t: { mesmoNome: mesmoNome, saldo: saldo, parteValor: parteValor } };
 })();
