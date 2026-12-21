@@ -841,6 +841,7 @@
           n++; $("#rr-st", el).textContent = "📖 Lendo o comprovante " + n + " de " + fs.length + "...";
           return window.AGE_PAG.lerArquivo(f).then(function (r) {
             var px = window.AGE_PAG.lerPix(r.texto || ""), id = px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : idDeposito(r.texto || "");
+            if (!px.valor && !id) { recusados.push(f.name + ": não parece um comprovante de pagamento"); return; }
             if (jaTem(id)) { recusados.push(f.name + ": já está neste relatório"); return; }
             var u = repasseUsado(id, it, chave); if (u) { recusados.push(f.name + ": já usado em " + u.it.cliente); return; }
             lidos.push({ valor: px.valor || 0, data: px.data || "", id: id || "", recebedor: px.recebedor || px.favorecido || px.destinatario || "", imagem: r.imagem || null, nome: f.name });
@@ -1170,6 +1171,7 @@
     var seg = function () { if (depois) depois(); };
     lerComprovante(f).then(function (c) {
       if (!c.valor && !c.id && window.AGE_CARTAO && window.AGE_CARTAO.pareceCartao(c.texto)) { A.avisar("Este arquivo parece um cartão de visita, não um comprovante. Cadastre o sócio ou parceiro em 👔 Sócios / 🤝 Parceiros.", "erro"); seg(); return; }
+      if (!c.valor && !c.id) { A.avisar((f.name ? f.name + ": " : "") + "não parece um comprovante de pagamento (não achei valor nem ID). Se for um comprovante ruim, use ✍️ Lançar pagamento.", "erro"); seg(); return; }
       var u = c.id && compUsado(c.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); seg(); return; }
       var alvo = it || (c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null) || cfg.itens.filter(function (x) { return !x.quitado_em; })[0];
       if (!alvo) { A.avisar("Cadastre antes o serviço combinado.", "erro"); seg(); return; }
