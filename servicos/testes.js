@@ -72,6 +72,7 @@
     ["p-lupatela", "Painel", "Lupa 🔎 flutuante em qualquer tela", "Toque no botão azul 🔎 (canto da tela) em qualquer aba, no app do funcionário ou dentro de uma janela: digite parte de um nome, número ou valor; o que não bate some, o texto achado fica marcado e ▲ ▼ vão de um em um. ✕ limpa tudo.", "servicos", ""],
     ["l-nota", "📄 Leitura de arquivos reais (foto/PDF)", "NFS-e e boleto da AGE", "Ler a nota real (PDF/Word) e o boleto ligado a ela.", "faturamento", ""],
     ["l-docs", "📄 Leitura de arquivos reais (foto/PDF)", "CNH, Cartão CNPJ e certidões", "Ler os documentos reais; conferir os campos.", "docs", ""],
+    ["a-comunicado", "Painel", "Avisos do BH: comunicados somem depois da data", "Cole um comunicado do BH (horário de Natal/recesso): as linhas viram 📢 comunicado, com \"some após dd/mm\", e saem sozinhas depois da data. Pedido de nota de verdade (com nº da nota ou chamado) nunca é apagado.", "avisosbh", ""],
     ["l-bh", "📄 Leitura de arquivos reais (foto/PDF)", "Avisos do BH: despesa (SAS), coleta de material, PDF do chamado", "Ler cada tipo com arquivo real.", "avisosbh", ""],
     ["l-seguro", "📄 Leitura de arquivos reais (foto/PDF)", "Apólice e CRLV (seguro dos veículos)", "Ler a apólice real; conferir vigência e telefones.", "seguro", ""],
 
