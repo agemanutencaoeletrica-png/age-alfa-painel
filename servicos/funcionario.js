@@ -1329,8 +1329,8 @@
       // 🅿️ o Fim (devolução) só existe se o carro saiu hoje (Saída registrada) e ainda não foi devolvido; no modo de teste fica livre
       var fimOk = emTeste() || !v || ((D.km_hoje || []).some(function (k) { return k.tipo === "inicio" && k.veiculo_id === v.id; }) && !(x && x.tipo === "fim"));
       var rFim = el.querySelector('[name="fk-tipo"][value="fim"]');
-      if (rFim) { rFim.disabled = !fimOk; if (rFim.parentNode) rFim.parentNode.style.opacity = fimOk ? "" : "0.5"; }
-      $$('[name="fk-tipo"]', el).forEach(function (r) { r.checked = r.value === tipoSugerido() && !r.disabled; }); rotuloLuzes();
+      if (rFim) { rFim.disabled = !fimOk || !!op.ponto; if (rFim.parentNode) rFim.parentNode.style.opacity = fimOk ? "" : "0.5"; }
+      $$('[name="fk-tipo"]', el).forEach(function (r) { var ma = r.value === tipoSugerido() && (!r.disabled || !!op.ponto); r.checked = ma; if (r.parentNode) { r.parentNode.style.fontWeight = ma ? "700" : ""; r.parentNode.style.color = ma ? "#1d4ed8" : ""; } }); rotuloLuzes();
       $("#fk-dica", el).textContent = (!v ? "" : x && x.tipo !== "fim" ? "Último registro hoje às " + A.hora(x.criado_em) + " com " + A.numero(x.km, 0) + " km." :
         v.ultimo_km !== null && v.ultimo_km !== undefined ? "Último KM registrado deste carro: " + A.numero(v.ultimo_km, 0) + " km." : "") +
         (!fimOk ? " 🅿️ O Fim (devolução) só vale depois da Saída do carro hoje." : "");
