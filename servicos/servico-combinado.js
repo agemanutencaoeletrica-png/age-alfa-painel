@@ -306,12 +306,12 @@
     var j = A.janela(
       '<p class="mudo peq" style="margin-top:0"><b>Confira antes de salvar.</b> O arquivo não é guardado, só os dados.</p>' +
       '<label for="pg-it">Serviço combinado</label><select id="pg-it">' + abertos.map(function (x) { return '<option value="' + x.id + '"' + (it && x.id === it.id ? " selected" : "") + ">" + esc(x.cliente) + " · " + esc(String(x.servico).slice(0, 40)) + " · saldo " + din(saldo(x)) + "</option>"; }).join("") + "</select>" +
-      (lido.pagador ? '<p class="peq mudo">Pix de <b>' + esc(lido.pagador) + "</b></p>" : "") +
+      (lido._pos ? '<p class="peq"><b>📄 Comprovante ' + esc(lido._pos) + "</b></p>" : "") + (lido.pagador ? '<p class="peq mudo">Pix de <b>' + esc(lido.pagador) + "</b></p>" : "") +
       '<div class="duas"><div><label for="pg-val">Valor recebido (R$) *</label><input id="pg-val" inputmode="decimal" value="' + (lido.valor ? String(lido.valor).replace(".", ",") : "") + '"></div>' +
       '<div><label for="pg-data">Data *</label><input type="date" id="pg-data" value="' + esc(lido.data || hoje()) + '"></div></div>' +
       '<div id="pg-grupo"></div>' +
       '<div id="pg-info" class="aviso" style="margin:6px 0"></div>' + (lido.id ? '<p class="peq mudo">ID da transação: ' + esc(lido.id) + "</p>" : "") +
-      '<div class="acoes"><button class="prim" id="pg-ok">✔ Registrar pagamento</button>' + (aoOutro ? '<button id="pg-outro">Não é deste serviço</button>' : "") + '<button id="pg-x">Cancelar</button></div>', { titulo: "💰 Pagamento do cliente", larga: true, fixa: true });
+      '<div class="acoes"><button class="prim" id="pg-ok">✔ Registrar pagamento</button>' + (aoOutro ? '<button id="pg-outro">Não é deste serviço</button>' : "") + '<button id="pg-x">Cancelar</button></div>', { titulo: "💰 Pagamento do cliente", larga: true, fixa: true, aoFechar: function () { if (lido._depois) { var d = lido._depois; lido._depois = null; setTimeout(d, 50); } } });
     var el = j.el, marcados = {}, valores = {}, tocou = false, ultimo = "";
     function atual() { return achar($("#pg-it", el).value); }
     // serviços que recebem o comprovante: o escolhido + os irmãos marcados
@@ -841,6 +841,7 @@
           n++; $("#rr-st", el).textContent = "📖 Lendo o comprovante " + n + " de " + fs.length + "...";
           return window.AGE_PAG.lerArquivo(f).then(function (r) {
             var px = window.AGE_PAG.lerPix(r.texto || ""), id = px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : idDeposito(r.texto || "");
+            if (!px.valor && !id) { recusados.push(f.name + ": não parece um comprovante de pagamento"); return; }
             if (jaTem(id)) { recusados.push(f.name + ": já está neste relatório"); return; }
             var u = repasseUsado(id, it, chave); if (u) { recusados.push(f.name + ": já usado em " + u.it.cliente); return; }
             lidos.push({ valor: px.valor || 0, data: px.data || "", id: id || "", recebedor: px.recebedor || px.favorecido || px.destinatario || "", imagem: r.imagem || null, nome: f.name });
@@ -1161,14 +1162,22 @@
       janelaPagamento(it, c, aoOutro); return true;
     }).catch(function () { return false; });
   }
-  function porArquivo(f, it) {
+  // vários comprovantes de uma vez (dono, 21/12/2026): um de cada vez, a próxima conferência abre quando a anterior fecha
+  function porArquivos(fs, it) {
+    var lista = fs.slice(), total = lista.length, n = 0;
+    (function prox() { var f = lista.shift(); if (!f) return; n++; porArquivo(f, it, lista.length ? prox : null, total > 1 ? n + " de " + total : ""); })();
+  }
+  function porArquivo(f, it, depois, pos) {
+    var seg = function () { if (depois) depois(); };
     lerComprovante(f).then(function (c) {
-      if (!c.valor && !c.id && window.AGE_CARTAO && window.AGE_CARTAO.pareceCartao(c.texto)) { A.avisar("Este arquivo parece um cartão de visita, não um comprovante. Cadastre o sócio ou parceiro em 👔 Sócios / 🤝 Parceiros.", "erro"); return; }
-      var u = c.id && compUsado(c.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
+      if (!c.valor && !c.id && window.AGE_CARTAO && window.AGE_CARTAO.pareceCartao(c.texto)) { A.avisar("Este arquivo parece um cartão de visita, não um comprovante. Cadastre o sócio ou parceiro em 👔 Sócios / 🤝 Parceiros.", "erro"); seg(); return; }
+      if (!c.valor && !c.id) { A.avisar((f.name ? f.name + ": " : "") + "não parece um comprovante de pagamento (não achei valor nem ID). Se for um comprovante ruim, use ✍️ Lançar pagamento.", "erro"); seg(); return; }
+      var u = c.id && compUsado(c.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); seg(); return; }
       var alvo = it || (c.pagador ? cfg.itens.filter(function (x) { return !x.quitado_em && mesmoNome(x.cliente, c.pagador); })[0] : null) || cfg.itens.filter(function (x) { return !x.quitado_em; })[0];
-      if (!alvo) { A.avisar("Cadastre antes o serviço combinado.", "erro"); return; }
+      if (!alvo) { A.avisar("Cadastre antes o serviço combinado.", "erro"); seg(); return; }
+      c._depois = depois; c._pos = pos;
       janelaPagamento(alvo, c, null);
-    }).catch(function (e) { A.avisar(e && e.recusa ? e.message : "Não consegui ler o comprovante. Use ✍️ Lançar pagamento.", "erro"); });
+    }).catch(function (e) { A.avisar(e && e.recusa ? e.message : "Não consegui ler o comprovante. Use ✍️ Lançar pagamento.", "erro"); seg(); });
   }
 
   // ---------- a aba ----------
@@ -1184,29 +1193,44 @@
       return '<div class="cartao" style="margin:8px 0"><div class="linha"><b>' + esc(x.cliente) + "</b> " + (x.quitado_em ? '<span class="selo bom">✔ quitado em ' + esc(A.dataSimples(x.quitado_em)) + "</span>" : '<span class="selo atencao">saldo ' + din(saldo(x)) + "</span>") + "</div>" +
         '<div class="peq">' + esc(x.servico) + "</div>" +
         '<div class="peq mudo">Combinado ' + din(x.total) + " · entrada " + String(x.pct_entrada).replace(".", ",") + "% (" + din(x.total * x.pct_entrada / 100) + ") · recebido " + din(rec) + "</div>" +
-        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button> <button class="peq perigo" data-cb-tira="' + x.id + "|" + p.id + '">🗑 Tirar</button>'; }).join("<br>") + "</div>" : "") +
+        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button> <button class="peq" data-cb-id="' + x.id + "|" + p.id + '">✏️ ID</button> <button class="peq perigo" data-cb-tira="' + x.id + "|" + p.id + '">🗑 Tirar</button>'; }).join("<br>") + "</div>" : "") +
         (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + (Number(pt.fixo) > 0 ? "fixo" : pctTxt(pt.pct) + "%") + " (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
-        '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
+        '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
         (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") + (pts.length ? '<button class="peq" data-cb-av="' + x.id + '">📲 Avisar sócio</button><button class="peq" data-cb-rel="' + x.id + '">📄 Relatório do repasse</button>' : "") +
         '<button class="peq" data-cb-ed="' + x.id + '">✏️ Editar</button><button class="peq perigo" data-cb-ap="' + x.id + '">Apagar</button></div></div>';
     }
     c.innerHTML = '<div class="cab-secao"><h2>📋 Serviço combinado</h2></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Do combinado ao repasse: cadastre o serviço e o valor, jogue os comprovantes do cliente (entrada e saldo) e o app dá baixa, faz o <b>recibo em PDF</b>, monta a <b>cobrança do saldo</b> e, quando quitar, lança a parte de cada <b>sócio ou parceiro</b>. <b>Não paga Pix e não envia sozinho</b> (você toca em enviar). Não é nota fiscal: não entra em notas, resultado nem imposto.</p>' +
       '<div class="cartao"><div class="linha" style="gap:8px;flex-wrap:wrap"><span class="selo">Em aberto: ' + abertos.length + '</span><span class="selo bom">Já entrou: ' + din(jaRec) + '</span><span class="selo atencao">Saldo a receber: ' + din(aRec) + '</span></div>' +
-      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><button id="cb-rj">📄 Relatório único (2 ou mais serviços)</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
+      '<div class="acoes"><button class="prim" id="cb-novo">➕ Novo serviço combinado</button><button id="cb-rj">📄 Relatório único (2 ou mais serviços)</button><label class="botao" style="cursor:pointer">📄 Ler orçamento (PDF ou foto)<input type="file" id="cb-orc" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label><label class="botao" style="cursor:pointer">📥 Ler comprovante do cliente<input type="file" id="cb-arq" class="oculto" multiple accept="image/*,.pdf,.docx,application/pdf"></label></div></div>' +
       (abertos.length ? abertos.map(cartao).join("") : '<div class="cartao vazio">Nenhum serviço combinado em aberto.</div>') +
       (quit.length ? "<details><summary><b>Quitados (" + quit.length + ")</b></summary>" + quit.map(cartao).join("") + "</details>" : "");
     var rec = function () { desenhar(c); };
     $("#cb-novo", c).onclick = function () { form(null, rec); };
     $("#cb-rj", c).onclick = function () { relatorioJunto(); };
     $("#cb-orc", c).onchange = function () { var fs = this.files; var l = Array.prototype.slice.call(fs || []); this.value = ""; if (l.length) porOrcamentos(l); };
-    $("#cb-arq", c).onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, null); };
-    $$("[data-cb-arq]", c).forEach(function (i) { i.onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, achar(i.dataset.cbArq)); }; });
+    $("#cb-arq", c).onchange = function () { var l = Array.prototype.slice.call(this.files || []); this.value = ""; if (l.length) porArquivos(l, null); };
+    $$("[data-cb-arq]", c).forEach(function (i) { i.onchange = function () { var l = Array.prototype.slice.call(this.files || []); this.value = ""; if (l.length) porArquivos(l, achar(i.dataset.cbArq)); }; });
     $$("[data-cb-pag]", c).forEach(function (b) { b.onclick = function () { janelaPagamento(achar(b.dataset.cbPag), {}, null); }; });
     $$("[data-cb-cob]", c).forEach(function (b) { b.onclick = function () { cobranca(achar(b.dataset.cbCob)); }; });
     $$("[data-cb-rel]", c).forEach(function (b) { b.onclick = function () { relatorioRepasse(achar(b.dataset.cbRel)); }; });
     $$("[data-cb-av]", c).forEach(function (b) { b.onclick = function () { avisarSocios(achar(b.dataset.cbAv)); }; });
     $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
+    $$("[data-cb-id]", c).forEach(function (b) { b.onclick = function () {
+      var v = b.dataset.cbId.split("|"), x = achar(v[0]), p = x && (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return;
+      var jm = A.janela('<p class="peq mudo" style="margin-top:0">Pagamento de <b>' + din(p.valor) + "</b> em <b>" + esc(A.dataSimples(p.data)) + '</b>. Valor, data e recibos <b>não mudam</b>; só o ID da transação.</p><label for="pid-v">ID da transação do <b>comprovante do cliente</b> (deixe em branco se não tiver)</label><input id="pid-v" maxlength="60" value="' + esc(p.comp_id || "") + '"><p class="peq mudo">Use quando o ID gravado aqui é de outro Pix (ex.: um pagamento da AGE ao parceiro) e está bloqueando o relatório do repasse.</p><div class="acoes"><button class="prim" id="pid-ok">Salvar</button><button id="pid-x">Cancelar</button></div>', { titulo: "✏️ ID do pagamento", fixa: true });
+      $("#pid-x", jm.el).onclick = function () { jm.fechar(); };
+      $("#pid-ok", jm.el).onclick = function () {
+        var novo = $("#pid-v", jm.el).value.trim().toUpperCase().replace(/\s/g, ""), velho = p.comp_id || "";
+        if (novo === velho) { jm.fechar(); return; }
+        var u = novo ? compUsado(novo) : null; if (u && u.p !== p) { A.avisar("Este ID já está em outro pagamento (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
+        p.comp_id = novo || null; p.id_hist = (p.id_hist || []).concat([{ em: new Date().toISOString(), de: velho, para: novo }]);
+        gravar().then(function () {
+          if (window.AGE_DEMO && window.AGE_DEMO.auditar) try { window.AGE_DEMO.auditar(P, { acao: "ID do pagamento do cliente corrigido", tipo: "parc", id: x.id, nome: x.cliente, servico: x.servico, antes: { comp_id: velho }, depois: { comp_id: novo } }); } catch (e) { /* auditoria extra */ }
+          jm.fechar(); A.avisar("ID corrigido.", "ok"); desenharAtual();
+        }, function (e) { p.comp_id = velho || null; p.id_hist.pop(); A.avisar(A.msgErro(e), "erro"); });
+      };
+    }; });
     $$("[data-cb-tira]", c).forEach(function (b) { b.onclick = function () {
       var v = b.dataset.cbTira.split("|"), x = achar(v[0]), p = x && (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return;
       if (p.grupo) { A.avisar("Este pagamento foi lançado junto com outros serviços (recibo único). Não dá para tirar só um; me avise para ajustar.", "erro"); return; }
