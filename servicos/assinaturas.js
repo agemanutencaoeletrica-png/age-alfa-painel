@@ -17,7 +17,7 @@
   var MODELOS = [
     ["Domínio do site (Wix)", "Domínio", "Wix", 12], ["Plano do site (Wix)", "Site / hospedagem", "Wix", 12], ["Domínio .com.br (Registro.br)", "Domínio", "Registro.br", 12],
     ["Supabase (banco de dados do app)", "Nuvem / banco de dados", "Supabase", 1], ["GitHub (guarda o app)", "Nuvem / banco de dados", "GitHub", 1],
-    ["Claude (assistente)", "App / software", "Anthropic", 1, 110], ["Google Workspace / e-mail profissional", "Comunicação (e-mail, telefonia)", "Google", 1],
+    ["Claude (assistente)", "App / software", "Anthropic", 1, 110, 10], ["Google Workspace / e-mail profissional", "Comunicação (e-mail, telefonia)", "Google", 1],
     ["Brevo (e-mails)", "Comunicação (e-mail, telefonia)", "Brevo", 1], ["Nuvem Fiscal (notas)", "App / software", "Nuvem Fiscal", 1], ["Asaas (cobranças)", "App / software", "Asaas", 1],
     ["CapCut / edição de vídeo", "Marketing / redes", "CapCut", 1], ["Canva", "Marketing / redes", "Canva", 1], ["Anúncios (Meta / Google)", "Marketing / redes", "Meta", 1],
     ["Windows / Office / antivírus", "App / software", "Microsoft", 12], ["Plano de celular da empresa", "Comunicação (e-mail, telefonia)", "", 1], ["Internet da oficina", "Comunicação (e-mail, telefonia)", "", 1],
@@ -33,6 +33,8 @@
     var a = String(iso).split("-").map(Number), d = new Date(a[0], a[1] - 1 + n, 1), ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
     d.setDate(Math.min(a[2] || 1, ult)); return A.isoLocal(d);
   }
+  // próxima data com o dia do mês informado (hoje conta)
+  function proxDia(dia) { var h = new Date(), d = new Date(h.getFullYear(), h.getMonth(), dia); if (d < new Date(h.getFullYear(), h.getMonth(), h.getDate())) d = new Date(h.getFullYear(), h.getMonth() + 1, dia); return A.isoLocal(d); }
   function br(iso) { return String(iso || "").split("-").reverse().join("/"); }
   // mesmas frases de Impostos e dívidas
   function quando(iso) { var d = dias(iso); return d < 0 ? "venceu em " + br(iso) + " — " + (-d) + " dia" + (d === -1 ? "" : "s") + " de atraso" : d === 0 ? "vence HOJE (" + br(iso) + ")" : "vence em " + br(iso) + (d === 1 ? " (amanhã)" : " (em " + d + " dias)"); }
@@ -218,7 +220,7 @@
     $("#as-novo", c).onclick = function () { form({}, rd); };
     $("#as-modelos", c).onclick = function () {
       var j = A.janela('<p class="mudo peq" style="margin-top:0">Serviços que normalmente existem. Toque para cadastrar (você preenche valor e vencimento). Se já existir, o app recusa a repetição.</p>' + MODELOS.map(function (m, i) { var ja = ativos().some(function (x) { return norm(x.nome) === norm(m[0]); }); return '<button class="peq" style="margin:3px" data-as-m="' + i + '"' + (ja ? " disabled" : "") + ">" + (ja ? "✔ " : "") + esc(m[0]) + "</button>"; }).join(""), { titulo: "📋 Sugestões", fixa: true });
-      $$("[data-as-m]", j.el).forEach(function (b) { b.onclick = function () { var m = MODELOS[Number(b.dataset.asM)]; j.fechar(); form({ lido: { nome: m[0], tipo: m[1], empresa: m[2], meses: m[3], valor: m[4] || 0 } }, rd); }; });
+      $$("[data-as-m]", j.el).forEach(function (b) { b.onclick = function () { var m = MODELOS[Number(b.dataset.asM)]; j.fechar(); form({ lido: { nome: m[0], tipo: m[1], empresa: m[2], meses: m[3], valor: m[4] || 0, venc: m[5] ? proxDia(m[5]) : "" } }, rd); }; });
     };
     $("#as-copiar", c).onclick = function () { var t = relacaoTexto("firma"); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { A.avisar("Relação copiada.", "ok"); }, function () { A.avisar("Não consegui copiar.", "erro"); }); };
     $("#as-comp", c).onclick = function () { var t = relacaoTexto("firma"); if (navigator.share) navigator.share({ text: t }).catch(function () {}); else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); };
