@@ -31,13 +31,14 @@
   // ---------------- tela ----------------
   function ver(c, ctx) {
     P = ctx;
-    c.innerHTML = '<div class="cab-secao"><h2>🤝 Parceiros</h2><span><button class="prim" id="pa-novo">+ Novo parceiro</button> <button id="pa-tipos" title="Acrescentar, renomear ou tirar funções (Eletricista, Pintor...)">✏️ Editar funções</button> <button id="pa-env" title="Manda os mesmos documentos para os parceiros marcados">📤 Enviar para os marcados</button></span></div>' +
+    c.innerHTML = '<div class="cab-secao"><h2>🤝 Parceiros</h2><span><button class="prim" id="pa-novo">+ Novo parceiro</button> <button id="pa-cartao" title="Foto ou PDF do cartão de visita: o app lê e você escolhe parceiro ou sócio">📇 Ler cartão de visita</button> <button id="pa-tipos" title="Acrescentar, renomear ou tirar funções (Eletricista, Pintor...)">✏️ Editar funções</button> <button id="pa-env" title="Manda os mesmos documentos para os parceiros marcados">📤 Enviar para os marcados</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Guarde aqui os contatos e as informações de quem trabalha com você. Em cada parceiro: <b>📲 WhatsApp</b>, <b>✉ E-mail</b> e <b>📤 Enviar documentos</b> (projetos, plantas, orçamentos, fotos).</p>' +
       (P.S.semParceiros ? '<div class="aviso">Para guardar os parceiros, rode no Supabase o <b>supabase.sql</b> atualizado (tabela <b>parceiros</b>).</div>' : "") +
       '<div class="filtros"><input type="search" id="pa-busca" placeholder="🔍 Buscar nome, empresa, cidade ou telefone" value="' + esc(filtro.busca) + '"><select id="pa-tipo" aria-label="Tipo"></select></div><div id="pa-res"></div>';
     $("#pa-busca", c).oninput = function () { filtro.busca = this.value; listar(); };
     $("#pa-tipo", c).onchange = function () { filtro.tipo = this.value; listar(); };
     $("#pa-novo", c).onclick = function () { editar({ ativo: true }); };
+    $("#pa-cartao", c).onclick = function () { if (window.AGE_CARTAO) window.AGE_CARTAO.abrir(P, "parceiro"); };
     $("#pa-tipos", c).onclick = function () { editarTipos(listar); };
     $("#pa-env", c).onclick = function () {
       var ps = lista().filter(function (p) { return marcados[p.id]; });
