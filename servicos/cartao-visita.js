@@ -17,51 +17,99 @@
   var RE_EMP = /\b(ltda|eireli|epp|mei|s\.?\s?a\.?|me)\b\.?/i;
   var RE_END = /^(rua|r\.|av\.?|avenida|alameda|al\.|travessa|pra[cç]a|rodovia|estrada)\b/i;
 
-  // texto → { empresa, nome, cnpj, whatsapp, telefone, email, site, instagram, endereco, cidade, outros }
-  function lerTexto(t) {
+  // um texto → campos (empresa fica separada em "marca" + "ltda" para juntar as leituras)
+  function lerUm(t) {
     t = String(t || "").replace(/\r/g, "");
-    var r = { empresa: "", nome: "", cnpj: "", whatsapp: "", telefone: "", email: "", site: "", instagram: "", endereco: "", cidade: "", outros: [] };
+    var r = { marca: "", ltda: "", nome: "", cnpj: "", whatsapp: "", telefone: "", email: "", site: "", instagram: "", endereco: "", cidade: "", outros: [] };
     var linhas = t.split("\n").map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
 
     // CNPJ (com ou sem pontuação), só o que passa no dígito verificador
     var rc = /\d{2}\.?\d{3}\.?\d{3}\s?\/?\s?\d{4}\s?-?\s?\d{2}/g, m, texto = t;
     while ((m = rc.exec(t))) { var c = dig(m[0]); if (c.length === 14 && cnpjOk(c)) { r.cnpj = fmtCnpj(c); texto = t.replace(m[0], " "); break; } }
 
-    // e-mail, site, Instagram
+    var MAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
     m = t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/); if (m) r.email = m[0].toLowerCase();
-    var tSemMail = t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, " ");
+    var tSemMail = t.replace(MAIL, " ");
     m = tSemMail.match(/(?:https?:\/\/)?(?:www\.)[\w.-]+\.[a-z]{2,}(?:\/\S*)?/i); if (m) r.site = m[0];
     m = tSemMail.match(/(?:instagram\.com\/|insta[a-z]*\s*:?\s*|(?:^|\s))@([\w.]{3,30})/i); if (m) r.instagram = "@" + m[1];
 
-    // telefones: celular (9 dígitos) → WhatsApp; fixo → telefone
-    var rp = /(?:\+?55\s?)?\(?(\d{2})\)?[\s.-]?(9?\d{4})[\s.-]?(\d{4})/g, fones = [];
-    while ((m = rp.exec(texto.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, " ")))) {
+    // telefones: celular (9 dígitos) → WhatsApp; fixo → telefone. O ícone do WhatsApp costuma virar um "0" no fim: usa só os 11 dígitos.
+    var rp = /(?:\+?55\s?)?\(?(\d{2})\)?[\s.-]?(9?\d{4})[\s.-]?(\d{4})/g, fones = [], semMail = texto.replace(MAIL, " ");
+    while ((m = rp.exec(semMail))) {
       var d = m[1] + m[2] + m[3];
-      if (/^(0|1[0-9]|[2-9][0-9])/.test(d) && fones.indexOf(d) < 0 && (d.length === 10 || d.length === 11) && parseInt(m[1], 10) >= 11) fones.push(d);
+      if ((d.length === 10 || d.length === 11) && parseInt(m[1], 10) >= 11 && fones.indexOf(d) < 0) fones.push(d);
     }
     var cel = fones.filter(function (d) { return d.length === 11; }), fix = fones.filter(function (d) { return d.length === 10; });
     if (cel[0]) r.whatsapp = fmtFone(cel[0]);
     if (fix[0]) r.telefone = fmtFone(fix[0]); else if (cel[1]) r.telefone = fmtFone(cel[1]);
     r.outros = fones.filter(function (d) { return fmtFone(d) !== r.whatsapp && fmtFone(d) !== r.telefone; }).map(fmtFone);
 
-    // endereço e cidade
     linhas.forEach(function (l) { if (!r.endereco && RE_END.test(l)) r.endereco = l; });
     m = t.match(/([A-ZÀ-Ú][A-Za-zÀ-ú ]{2,30})\s*[-–/]\s*MG\b/); if (m) r.cidade = m[1].trim();
 
-    // empresa: linha com Ltda/ME/…; junta a linha de cima se for um nome curto em maiúsculas (ex.: "IMPÉRIO" + "Construções e Reformas Ltda")
-    var iE = -1; linhas.forEach(function (l, i) { if (iE < 0 && RE_EMP.test(l) && !/\d{3}/.test(l.replace(/\d{2}\.?\d{3}/, "")) && !/@/.test(l)) iE = i; });
-    if (iE >= 0) {
-      r.empresa = linhas[iE].replace(/^[^A-Za-zÀ-ú]+/, "");
-      var ant = linhas[iE - 1];
-      if (ant && ant.length <= 30 && !/\d|@/.test(ant) && ant === ant.toUpperCase() && !RE_END.test(ant)) r.empresa = ant + " – " + r.empresa;
-    } else if (linhas[0] && !/\d|@/.test(linhas[0])) r.empresa = linhas[0];
-    r.empresa = r.empresa.replace(/\s*[–-]\s*(construções|reformas)/i, " – $1").replace(/\s+/g, " ").trim();
+    // "Construções e Reformas Ltda"
+    linhas.forEach(function (l) { if (!r.ltda && RE_EMP.test(l) && !/@/.test(l) && !/\d{4}/.test(l)) r.ltda = l.replace(/^[^A-Za-zÀ-ú]+/, "").replace(/[^A-Za-zÀ-ú.]+$/, "").replace(/^(?:[A-Za-z]{1,2}[\s—–-]+)+(?=[A-Za-zÀ-ú]{3})/, ""); });
 
-    // nome do contato: linha curta (1–4 palavras), só letras, que não é a empresa, nem endereço, nem rótulo
+    // marca (ex.: IMPÉRIO) e nome do contato: linhas só de letras; o nome é a linha colada no telefone
     var RUIM = /cnpj|fone|tel\b|whats|insta|www|rua|avenida|ltda|constru|reforma|servi|el[eé]tric|pintur|orcament|or[cç]amento|manuten/i;
-    var cand = linhas.filter(function (l) { return l !== linhas[iE] && !/\d|@|\/|:/.test(l) && /^[A-Za-zÀ-ú' .-]{3,40}$/.test(l) && l.split(" ").length <= 4 && !RUIM.test(l) && l !== r.empresa && r.empresa.indexOf(l) < 0; });
-    if (cand[0]) r.nome = cand[0].replace(/\b([A-ZÀ-Ú])([A-ZÀ-Ú]+)\b/g, function (x, a, b) { return a + b.toLowerCase(); });
+    var iTel = -1; linhas.forEach(function (l, i) { if (iTel < 0 && /\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}/.test(l.replace(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/, ""))) iTel = i; });
+    var cands = [];
+    linhas.forEach(function (l, i) {
+      var x = l.replace(/^[^A-Za-zÀ-ú]+|[^A-Za-zÀ-ú]+$/g, "");
+      if (/^[A-Za-zÀ-ú' .-]{4,40}$/.test(x) && /[A-Za-zÀ-ú]{4}/.test(x) && x.split(" ").length <= 3 && !RUIM.test(x) && x !== r.ltda) cands.push({ i: i, x: x });
+    });
+    var nomeC = null;
+    if (iTel >= 0) nomeC = cands.filter(function (k) { return k.i === iTel + 1; })[0] || cands.filter(function (k) { return k.i === iTel - 1; })[0] || null;
+    var marcaC = cands.filter(function (k) { return k !== nomeC; })[0] || null;
+    if (!nomeC && marcaC && /\s/.test(marcaC.x)) { nomeC = marcaC; marcaC = cands.filter(function (k) { return k !== nomeC; })[0] || null; }   // "João da Silva" no alto: é pessoa, não marca
+    if (nomeC) r.nome = nomeC.x.toLowerCase().replace(/(^|\s)([a-zà-ú])/g, function (z, a, b) { return a + b.toUpperCase(); });
+    if (marcaC && (r.ltda || cands.length > 1 || !nomeC)) r.marca = marcaC.x;
     return r;
+  }
+  // um texto, ou várias leituras da mesma imagem: junta os campos (o primeiro que tiver valor vale)
+  function lerTexto(ts) {
+    ts = Array.isArray(ts) ? ts : [ts];
+    var rs = ts.map(lerUm), r = { empresa: "", nome: "", cnpj: "", whatsapp: "", telefone: "", email: "", site: "", instagram: "", endereco: "", cidade: "", outros: [] };
+    ["cnpj", "whatsapp", "telefone", "email", "site", "instagram", "endereco", "cidade"].forEach(function (k) { rs.some(function (x) { if (x[k]) { r[k] = x[k]; return true; } return false; }); });
+    var votos = {}; rs.forEach(function (x) { if (x.nome) { var k = x.nome.toLowerCase(); votos[k] = (votos[k] || 0) + 1; } });   // o nome que mais leituras acharam
+    rs.forEach(function (x) { if (x.nome && (!r.nome || votos[x.nome.toLowerCase()] > votos[r.nome.toLowerCase()])) r.nome = x.nome; });
+    var marca = "", ltda = "";
+    rs.forEach(function (x) { if (!marca && x.marca) marca = x.marca; if (!ltda && x.ltda) ltda = x.ltda; });
+    r.empresa = marca && ltda && ltda.toLowerCase().indexOf(marca.toLowerCase()) < 0 ? marca + " – " + ltda : (ltda || marca);
+    rs.forEach(function (x) { x.outros.forEach(function (o) { if (o !== r.whatsapp && o !== r.telefone && r.outros.indexOf(o) < 0) r.outros.push(o); }); });
+    return r;
+  }
+
+  // Cartão colorido (letra branca no dourado, azul no dourado...): o OCR comum lê quase nada. Faz 2 leituras extras
+  // em preto e branco: canal vermelho (acha o texto escuro/azul: CNPJ, marca, telefone) e canal verde com corte alto (acha o texto branco).
+  function variantes(arq) {
+    if (!/^image\//.test(arq.type || "") || !window.createImageBitmap) return Promise.resolve([arq]);
+    return createImageBitmap(arq).then(function (bmp) {
+      var k = Math.min(2, 2800 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+      var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      var cx = cv.getContext("2d"); cx.drawImage(bmp, 0, 0, w, h); if (bmp.close) bmp.close();
+      var src = cx.getImageData(0, 0, w, h).data;
+      function bw(canal, corte) {
+        var n = w * h, lo = 255, hi = 0, i, v;
+        for (i = 0; i < n; i++) { v = src[i * 4 + canal]; if (v < lo) lo = v; if (v > hi) hi = v; }
+        var esc = hi > lo ? 255 / (hi - lo) : 1, out = cx.createImageData(w, h), o = out.data;
+        for (i = 0; i < n; i++) { v = ((src[i * 4 + canal] - lo) * esc) > corte ? 255 : 0; o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = v; o[i * 4 + 3] = 255; }
+        cx.putImageData(out, 0, 0);
+        return new Promise(function (ok) { cv.toBlob(function (b) { ok(b ? new File([b], "cartao.png", { type: "image/png" }) : null); }, "image/png"); });
+      }
+      return bw(0, 110).then(function (a) { return bw(1, 190).then(function (b) { return [a, b].filter(Boolean); }); });
+    }).catch(function () { return []; }).then(function (extra) { return [arq].concat(extra); });
+  }
+  // lê o arquivo (PDF: texto; foto: leitura normal + as 2 em preto e branco) → lista de textos
+  function lerArquivoTodo(arq) {
+    var L = window.AGE_PAG.lerArquivo;
+    function tx(r) { return typeof r === "string" ? r : (r && r.texto) || ""; }
+    return variantes(arq).then(function (vs) {
+      var textos = [];
+      return vs.reduce(function (pr, v, i) {
+        return pr.then(function () { return L(v, i ? { psm: "6", giro: 0, cinza: true } : undefined).then(function (r) { textos.push(tx(r)); }, function (e) { if (!i) throw e; }); });
+      }, Promise.resolve()).then(function () { return textos; });
+    });
   }
 
   function abrir(ctx, quem) {
@@ -77,11 +125,11 @@
       $("#cv-st", el).textContent = "📖 Lendo o cartão (pode levar alguns segundos)...";
       Promise.resolve().then(function () {
         if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) throw new Error("O leitor de arquivos não está carregado. Abra a aba 💰 Pagamentos uma vez e tente de novo.");
-        return window.AGE_PAG.lerArquivo(arq);
-      }).then(function (r) {
+        return lerArquivoTodo(arq);
+      }).then(function (ts) {
         $("#cv-st", el).textContent = "";
-        var tx = typeof r === "string" ? r : (r && r.texto) || "", d = lerTexto(tx);
-        if (!tx.trim()) { A.avisar("Não consegui ler texto neste arquivo. Tente outra foto ou cole o texto.", "erro"); }
+        var d = lerTexto(ts);
+        if (!ts.join("").trim()) { A.avisar("Não consegui ler texto neste arquivo. Tente outra foto ou cole o texto.", "erro"); }
         conferir(j, d, quem);
       }).catch(function (e) { $("#cv-st", el).textContent = ""; A.avisar(String(e && e.message || e), "erro"); });
     };
@@ -128,5 +176,5 @@
     };
   }
 
-  window.AGE_CARTAO = { abrir: abrir, lerTexto: lerTexto };
+  window.AGE_CARTAO = { abrir: abrir, lerTexto: lerTexto, _lerArquivoTodo: lerArquivoTodo };
 })();
