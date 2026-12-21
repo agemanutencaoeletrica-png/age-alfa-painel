@@ -138,10 +138,19 @@
       var rep = cfg.itens.filter(function (x) { return (!it0 || x.id !== it0.id) && !x.quitado_em && norm(x.cliente) === norm(cli) && norm(x.servico) === norm(srv) && Math.abs(x.total - tot) < 0.01; })[0];
       if (rep) { A.avisar("Este serviço combinado já está cadastrado (" + rep.cliente + ", " + din(rep.total) + ").", "erro"); return; }
       var n = Object.assign({ pagamentos: [], gerados: {} }, it0 || {}, { id: (it0 && it0.id) || A.uuid(), cliente: cli, servico: srv, total: tot, pct_entrada: pc, partes: pts.map(function (x) { return { k: x.k, id: x.id, nome: x.nome, pct: Number(x.pct) }; }), obs: $("#cb-obs", el).value.trim(), criado_em: (it0 && it0.criado_em) || new Date().toISOString() });
+      registrarDivisao(P, n, it0 ? divTxt(it0) : "", it0 ? "alterada na edição" : "definida ao criar");
       var ant = cfg.itens.slice(); A.ocupado(b, true, "Salvando...");
       cfg.itens = it0 ? cfg.itens.map(function (x) { return x.id === n.id ? n : x; }) : [n].concat(cfg.itens);
       gravar().then(function () { if (!it0) gravarRasc(null); j.fechar(); A.avisar("📋 Serviço combinado salvo.", "ok"); if (depois) depois(n); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
     };
+  }
+
+  // divisão auditável: guarda no próprio serviço (só acrescenta) e no histórico geral (com e-mail)
+  function divTxt(n) { var t = r2((n.partes || []).reduce(function (a, x) { return a + (Number(x.pct) || 0); }, 0)); return "AGE " + String(r2(100 - t)).replace(".", ",") + "% (" + din(n.total * (100 - t) / 100) + ")" + (n.partes || []).map(function (x) { return " · " + x.nome + " " + String(x.pct).replace(".", ",") + "% (" + din(n.total * x.pct / 100) + ")"; }).join(""); }
+  function registrarDivisao(P, n, antes, motivo) {
+    var dep = divTxt(n); if (antes === dep) return;
+    n.divisao_hist = (n.divisao_hist || []).concat([{ em: new Date().toISOString(), motivo: motivo, antes: antes || "", depois: dep, total: n.total }]);
+    if (window.AGE_DEMO && window.AGE_DEMO.auditar) try { window.AGE_DEMO.auditar(P, { acao: "divisão do serviço combinado: " + motivo, tipo: "parc", id: n.id, nome: n.cliente, servico: n.servico, antes: antes || "", depois: dep }); } catch (e) { /* auditoria opcional */ }
   }
 
   // ---------- orçamento da AGE (PDF/foto) → serviço combinado ----------
@@ -190,14 +199,16 @@
           '<label>Cliente *</label><input data-oc-c="' + i + '" maxlength="160" value="' + esc(l.d.cliente) + '">' +
           '<label>Serviço combinado *</label><textarea data-oc-s="' + i + '" rows="2" maxlength="600">' + esc(l.d.servico) + "</textarea>" +
           '<div class="duas"><div><label>Valor total (R$) *</label><input data-oc-v="' + i + '" inputmode="decimal" value="' + (l.d.total ? String(l.d.total).replace(".", ",") : "") + '"></div><div><label>Entrada (%)</label><input data-oc-p="' + i + '" inputmode="decimal" value="' + esc(String(l.d.pct).replace(".", ",")) + '"></div></div>' +
-          '<label>Quem recebe parte (opcional)</label><div class="linha" style="gap:6px"><select data-oc-q="' + i + '" style="flex:1 1 55%">' + opcoesPessoa(l.d.pessoa || "") + '</select><input data-oc-r="' + i + '" inputmode="decimal" style="width:84px" placeholder="%" value="' + esc(l.d.pessoaPct ? String(l.d.pessoaPct).replace(".", ",") : "") + '"></div></div>';
+          '<label>Quem recebe parte (opcional)</label><div class="linha" style="gap:6px"><select data-oc-q="' + i + '" style="flex:1 1 55%">' + opcoesPessoa(l.d.pessoa || "") + '</select><input data-oc-r="' + i + '" inputmode="decimal" style="width:84px" placeholder="%" value="' + esc(l.d.pessoaPct ? String(l.d.pessoaPct).replace(".", ",") : "") + '"></div><div class="peq" data-oc-age="' + i + '" style="margin-top:4px"></div></div>';
       }).join("");
+      function linhaAge(i) { var l = linhas[i], e = $('[data-oc-age="' + i + '"]', el); if (!e) return; var pc = Number(l.d.pessoaPct) || 0, tot = Number(l.d.total) || 0; e.innerHTML = l.d.pessoa && pc > 0 && pc <= 100 ? "🏢 <b>AGE fica com " + String(r2(100 - pc)).replace(".", ",") + "%" + (tot > 0 ? " (" + din(tot * (100 - pc) / 100) + ")" : "") + "</b> · parte do outro: " + String(pc).replace(".", ",") + "%" + (tot > 0 ? " (" + din(tot * pc / 100) + ")" : "") + " · fica registrado com data e e-mail." : l.d.pessoa ? "Informe o % de quem recebe parte." : "Sem sócio/parceiro: todo o valor fica com a AGE."; }
+      linhas.forEach(function (l, i) { linhaAge(i); });
       var campo = { c: "cliente", s: "servico" };
       Object.keys(campo).forEach(function (k) { $$("[data-oc-" + k + "]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-" + k))].d[campo[k]] = inp.value; desenhar(); }; }); });
       $$("[data-oc-v]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-v"))].d.total = A.lerNumero(inp.value) || 0; desenhar(); }; });
       $$("[data-oc-p]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-p"))].d.pct = A.lerNumero(inp.value) || 50; }; });
-      $$("[data-oc-q]", el).forEach(function (sl) { sl.onchange = function () { var l = linhas[Number(sl.getAttribute("data-oc-q"))], v = sl.value.split(":"), p = pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0]; l.d.pessoa = sl.value; l.d.pessoaPct = p && p.k === "s" && p.pct ? p.pct : (sl.value ? l.d.pessoaPct : 0); desenhar(); }; });
-      $$("[data-oc-r]", el).forEach(function (inp) { inp.onchange = function () { linhas[Number(inp.getAttribute("data-oc-r"))].d.pessoaPct = A.lerNumero(inp.value) || 0; }; });
+      $$("[data-oc-q]", el).forEach(function (sl) { sl.onchange = function () { var l = linhas[Number(sl.getAttribute("data-oc-q"))], v = sl.value.split(":"), p = pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0]; l.d.pessoa = sl.value; l.d.pessoaPct = sl.value ? (p && p.k === "s" && p.pct ? p.pct : (Number(l.d.pessoaPct) > 0 ? l.d.pessoaPct : 50)) : 0; desenhar(); }; });
+      $$("[data-oc-r]", el).forEach(function (inp) { inp.oninput = function () { var k = Number(inp.getAttribute("data-oc-r")); linhas[k].d.pessoaPct = A.lerNumero(inp.value) || 0; linhaAge(k); }; });
       $$("[data-oc-m]", el).forEach(function (cb) { cb.onchange = function () { linhas[Number(cb.getAttribute("data-oc-m"))].marcado = cb.checked; }; });
     }
     carregar(P).then(function () {
@@ -217,9 +228,11 @@
       if (!sel.length) { A.avisar("Marque ao menos um orçamento.", "erro"); return; }
       var ruim = sel.filter(function (l) { var d = l.d; return status(l).rep || !String(d.cliente).trim() || !String(d.servico).trim() || !(Number(d.total) > 0) || !(Number(d.pct) > 0 && Number(d.pct) <= 100); });
       if (ruim.length) { A.avisar("Corrija ou desmarque: " + ruim.map(function (l) { return l.f.name; }).join(", ") + " (falta cliente, serviço ou valor, ou é repetido).", "erro"); return; }
+      sel.forEach(function (l) { if (l.d.pessoa && !(Number(l.d.pessoaPct) > 0)) l.d.pessoaPct = 50; });
       var semPct = sel.filter(function (l) { return l.d.pessoa && !(Number(l.d.pessoaPct) > 0 && Number(l.d.pessoaPct) <= 100); });
       if (semPct.length) { A.avisar("Informe o % de quem recebe parte (1 a 100) em: " + semPct.map(function (l) { return l.f.name; }).join(", ") + ".", "erro"); return; }
       var ant = cfg.itens.slice(), novos = sel.map(function (l) { var v = (l.d.pessoa || "").split(":"), pe = l.d.pessoa ? pessoas().filter(function (z) { return z.k === v[0] && z.id === v[1]; })[0] : null; return { id: A.uuid(), cliente: String(l.d.cliente).trim(), servico: String(l.d.servico).trim(), total: Number(l.d.total), pct_entrada: Number(l.d.pct), partes: pe ? [{ k: pe.k, id: pe.id, nome: pe.nome, pct: Number(l.d.pessoaPct) }] : [], pagamentos: [], gerados: {}, obs: l.d.data ? "Orçamento de " + A.dataSimples(l.d.data) : "", orc_arq: l.d.arq || "", orc_data: l.d.data || "", criado_em: new Date().toISOString() }; });
+      novos.forEach(function (n) { registrarDivisao(P, n, "", "definida ao criar (orçamento)"); });
       A.ocupado(b, true, "Salvando...");
       cfg.itens = novos.concat(cfg.itens);
       gravar().then(function () { j.fechar(); A.avisar("📋 " + novos.length + " serviço(s) combinado(s) criado(s). Agora escolha quem recebe parte em ✏️ Editar.", "ok"); desenharAtual(); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
