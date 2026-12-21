@@ -156,11 +156,11 @@
   // ---------- orçamento da AGE (PDF/foto) → serviço combinado ----------
   function lerOrcamentoTexto(t) {
     t = String(t || ""); var o = (window.AGE_ORCARQ && window.AGE_ORCARQ.lerTexto) ? window.AGE_ORCARQ.lerTexto(t) : { cliente: "", cnpj: "", data: "", valor: 0, descricao: "" };
-    var m = t.match(/objeto\s+do\s+or[çc]amento\s*\n+([\s\S]*?)(?:\n\s*\n|\n\s*\d\.\s)/i), srv = m ? m[1].replace(/\s+/g, " ").trim() : (o.descricao || "");
+    var m = t.match(/(?:OBJETO|Objeto|objeto)\s+(?:DO|Do|do)\s+(?:OR[ÇC]AMENTO|Or[çc]amento|or[çc]amento)\s*\n+([\s\S]*?)(?=\n[ \t]*(?:\d{1,2}\.\s|[A-ZÁÂÃÀÉÊÍÓÔÕÚÇ][A-ZÁÂÃÀÉÊÍÓÔÕÚÇ0-9 \/\-]{7,}[ \t]*(?:\n|$))|$)/), srv = m ? m[1].replace(/\s+/g, " ").trim() : (o.descricao || "");
     var cnpj = o.cnpj ? (window.AGE_ORCARQ.fmtCnpj ? window.AGE_ORCARQ.fmtCnpj(o.cnpj) : o.cnpj) : "";
     var mh = t.match(/(?:^|\n)[ \t]*CLIENTE[ \t]+DATA[^\n]*\n+[ \t]*([^\n]+)/i), cli = o.cliente || "";
     if (mh) { var nm = mh[1].replace(/\s*\d{1,2}\/\d{2}\/\d{4}\s*$/, "").replace(/\s{2,}.*$/, "").trim(); if (nm) cli = nm.slice(0, 120); }
-    return { cliente: cli, servico: srv.slice(0, 600), total: o.valor || 0, data: o.data || "", cnpj: cnpj, reconhecido: !!(window.AGE_ORCARQ && window.AGE_ORCARQ.reconhece && window.AGE_ORCARQ.reconhece(t)) };
+    return { cliente: cli, servico: srv.slice(0, 1500), total: o.valor || 0, data: o.data || "", cnpj: cnpj, reconhecido: !!(window.AGE_ORCARQ && window.AGE_ORCARQ.reconhece && window.AGE_ORCARQ.reconhece(t)) };
   }
   function repetido(d, exceto) {
     return cfg.itens.filter(function (x) {
