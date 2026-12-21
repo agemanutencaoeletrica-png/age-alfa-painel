@@ -925,6 +925,14 @@
       doc.text("Emitido em " + A.data(new Date()), R, y + 6, { align: "right" });
       y = Math.max(yi, y + 12) + 2; doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.8); doc.line(L, y, R, y); y += 8;
       f("normal", 11); doc.text(tx("Para: " + pt.nome + (pt.k === "s" ? " (socio)" : " (parceiro)") + " - " + its.length + " servico(s)"), L, y); y += 6;
+      var somaServ = r2(its.reduce(function (t, x) { return t + Number(x.total || 0); }, 0)), somaMo = r2(its.reduce(function (t, x) { return t + parteDe(x, pt).c.mo; }, 0)), somaImp = r2(its.reduce(function (t, x) { return t + parteDe(x, pt).c.imp; }, 0)), somaPartes = r2(its.reduce(function (t, x) { return t + parteDe(x, pt).c.parte; }, 0));
+      titulo("Resumo dos " + its.length + " servicos");
+      its.forEach(function (x, i) { linha((i + 1) + ". " + String(x.cliente).slice(0, 38) + " - " + String(x.servico).slice(0, 40), din(x.total)); });
+      linha("VALOR TOTAL DOS " + its.length + " SERVICOS", din(somaServ), true);
+      linha("Mao de obra de funcionarios", somaMo ? "- " + din(somaMo) : "nenhuma");
+      if (!somaMo) { f("normal", 9.5); doc.setTextColor(90, 90, 90); var nf = doc.splitTextToSize("Os servicos foram executados sem funcionarios: nao houve pagamento de mao de obra a descontar.", R - L - 2); doc.text(nf, L + 1, y); y += nf.length * 4.5 + 1; doc.setTextColor(20, 20, 20); }
+      if (somaImp) linha("Imposto descontado", "- " + din(somaImp));
+      linha("Sua parte (" + String(pt.pct).replace(".", ",") + "%) nos " + its.length + " servicos", din(somaPartes), true);
       its.forEach(function (it, i) {
         var pe = parteDe(it, pt), cc = pe.c; totalPartes = r2(totalPartes + cc.parte);
         titulo("Servico " + (i + 1) + " de " + its.length);
