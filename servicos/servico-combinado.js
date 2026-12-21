@@ -1080,6 +1080,7 @@
       titulo("O que foi combinado");
       linha("Cliente", it.cliente);
       f("normal", 10.5); var sv = doc.splitTextToSize(tx("Servico: " + it.servico), R - L - 2); esp(sv.length * 5 + 4); doc.text(sv, L + 1, y); y += sv.length * 5 + 2;
+      if (pt.k === "s") {
       linha("Valor combinado com o cliente", din(it.total), true);
       linha("Entrada combinada", Number(it.pct_entrada) > 0 ? String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) : "sem entrada");
       titulo("Forma de pagamento do cliente");
@@ -1087,6 +1088,7 @@
       (it.pagamentos || []).forEach(function (x) { linha(A.dataSimples(x.data) + " - " + (x.tipo === "entrada" ? "entrada" : x.tipo === "saldo" ? "saldo" : x.tipo === "total" ? "pagamento total" : "pagamento parcial") + (x.comp_id ? " (Pix)" : ""), din(x.valor)); });
       linha("Total recebido", din(recebido(it)), true);
       linha(it.quitado_em ? "Situacao" : "Saldo a receber do cliente", it.quitado_em ? "QUITADO em " + A.dataSimples(it.quitado_em) : din(saldo(it)));
+      }
       if ((rp.mo || []).length) {
         titulo("Mao de obra paga aos funcionarios neste servico");
         rp.mo.forEach(function (m) { linha(m.nome + " - " + A.dataSimples(m.data) + " - " + (m.forma || "") + (m.comp ? " (comprovante em anexo)" : ""), din(m.valor)); });
