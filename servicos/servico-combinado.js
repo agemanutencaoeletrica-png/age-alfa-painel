@@ -75,7 +75,7 @@
       '<div id="cb-partes"></div><div class="linha" style="justify-content:space-between"><button type="button" class="peq" id="cb-mais">➕ Sócio ou parceiro</button><span id="cb-soma" class="peq"></span></div>' +
       '<label for="cb-obs">Observação</label><input id="cb-obs" maxlength="300" value="' + esc(d.obs || "") + '">' +
       (it0 ? "" : '<p id="cb-rasc" class="peq mudo" style="margin:6px 0">' + (doRasc ? "📝 Voltei com o que você tinha digitado. " : "📝 O que você digita fica guardado até salvar. ") + '<a href="#" id="cb-limpa">🧹 Começar do zero</a></p>') +
-      '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: it0 ? "✏️ Serviço combinado" : "📋 Novo serviço combinado", larga: true });
+      '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: it0 ? "✏️ Serviço combinado" : "📋 Novo serviço combinado", larga: true, fixa: true });
     var el = j.el;
     function opcoes(sel) {
       var so = ps.filter(function (x) { return x.k === "s"; }), pa = ps.filter(function (x) { return x.k === "p"; });
@@ -160,7 +160,7 @@
     files = Array.prototype.slice.call(files || []); if (!files.length) return;
     if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) { A.avisar("Leitor de arquivos indisponível.", "erro"); return; }
     var linhas = [], j = A.janela('<p class="mudo peq" style="margin-top:0"><b>Confira antes de salvar.</b> O app leu o orçamento; o arquivo não é guardado, só os dados. Quem recebe parte (sócio/parceiro) você escolhe depois em ✏️ Editar.</p><div id="oc-st" class="peq mudo">Lendo ' + files.length + " arquivo(s)…</div><div id=\"oc-lista\"></div>" +
-      '<div class="acoes"><button class="prim" id="oc-ok">💾 Criar serviço(s) combinado(s)</button><button id="oc-x">Cancelar</button></div>', { titulo: "📄 Orçamento → serviço combinado", larga: true });
+      '<div class="acoes"><button class="prim" id="oc-ok">💾 Criar serviço(s) combinado(s)</button><button id="oc-x">Cancelar</button></div>', { titulo: "📄 Orçamento → serviço combinado", larga: true, fixa: true });
     var el = j.el;
     $("#oc-x", el).onclick = function () { j.fechar(); };
     function status(l) {
@@ -249,7 +249,7 @@
       '<div><label for="pg-data">Data *</label><input type="date" id="pg-data" value="' + esc(lido.data || hoje()) + '"></div></div>' +
       '<div id="pg-grupo"></div>' +
       '<div id="pg-info" class="aviso" style="margin:6px 0"></div>' + (lido.id ? '<p class="peq mudo">ID da transação: ' + esc(lido.id) + "</p>" : "") +
-      '<div class="acoes"><button class="prim" id="pg-ok">✔ Registrar pagamento</button>' + (aoOutro ? '<button id="pg-outro">Não é deste serviço</button>' : "") + '<button id="pg-x">Cancelar</button></div>', { titulo: "💰 Pagamento do cliente", larga: true });
+      '<div class="acoes"><button class="prim" id="pg-ok">✔ Registrar pagamento</button>' + (aoOutro ? '<button id="pg-outro">Não é deste serviço</button>' : "") + '<button id="pg-x">Cancelar</button></div>', { titulo: "💰 Pagamento do cliente", larga: true, fixa: true });
     var el = j.el, marcados = {}, valores = {}, tocou = false, ultimo = "";
     function atual() { return achar($("#pg-it", el).value); }
     // serviços que recebem o comprovante: o escolhido + os irmãos marcados
@@ -568,11 +568,20 @@
     var j = A.janela('<p class="mudo peq" style="margin-top:0">Escolha para quem é o relatório do serviço de <b>' + esc(it.cliente) + "</b>.</p>" + pts.map(function (pt, i) { return '<button class="prim" style="display:block;width:100%;margin:6px 0" data-rr="' + i + '">' + (pt.k === "s" ? "👔 " : "🤝 ") + esc(pt.nome) + " · " + din(parteValor(it, pt)) + "</button>"; }).join(""), { titulo: "📄 Relatório do repasse" });
     $$("[data-rr]", j.el).forEach(function (b) { b.onclick = function () { j.fechar(); janelaRelatorio(it, pts[Number(b.dataset.rr)]); }; });
   }
+  // repasses já feitos a esta pessoa em OUTROS serviços (mais recente primeiro)
+  function repassesDaPessoa(it, chave) {
+    var l = [];
+    cfg.itens.forEach(function (x) { var r = (x.repasses || {})[chave]; if (x.id !== it.id && r && r.valor) l.push({ it: x, r: r }); });
+    return l.sort(function (a, b) { return String(b.r.em || "").localeCompare(String(a.r.em || "")); });
+  }
   function janelaRelatorio(it, pt) {
-    var chave = pt.k + pt.id, rp = Object.assign({ valor: parteValor(it, pt), data: hoje(), forma: "Pix", comp_id: "", comp: "", recebedor: "" }, (it.repasses || {})[chave] || {}), nova = null, parte = parteValor(it, pt);
+    var chave = pt.k + pt.id, outros = repassesDaPessoa(it, chave), propio = (it.repasses || {})[chave], ultimo = outros[0];
+    var rp = Object.assign({ valor: parteValor(it, pt), data: hoje(), forma: ultimo ? ultimo.r.forma : "Pix", comp_id: "", comp: "", recebedor: ultimo ? ultimo.r.recebedor || "" : "" }, propio || {}), nova = null, parte = parteValor(it, pt);
     var j = A.janela(
       '<div class="cartao" style="margin:0 0 8px"><b>' + esc(pt.nome) + "</b> · " + (pt.k === "s" ? "👔 sócio" : "🤝 parceiro") + "<br>Cliente: " + esc(it.cliente) + "<br>Serviço: " + esc(it.servico) + "<br>Valor combinado: <b>" + din(it.total) + "</b> · entrada " + String(it.pct_entrada).replace(".", ",") + "% · recebido " + din(recebido(it)) + (it.quitado_em ? " (quitado)" : " · saldo " + din(saldo(it))) + "<br>Parte dele(a): <b>" + String(pt.pct).replace(".", ",") + "% = " + din(parte) + "</b></div>" +
       '<b>Transferência da AGE para ' + esc(primeiro(pt.nome)) + "</b>" +
+      (!propio && ultimo ? '<p class="peq mudo" style="margin:4px 0">↺ Forma e recebedor vieram do último repasse a ' + esc(primeiro(pt.nome)) + " (" + esc(ultimo.it.cliente) + "). Valor, data e comprovante são de cada transferência.</p>" : "") +
+      (outros.filter(function (o) { return o.r.comp_id || o.r.comp; }).length ? '<div class="acoes" style="margin:6px 0"><select id="rr-mesmo" style="flex:1 1 60%"><option value="">🔁 Mesmo comprovante de outro serviço (um Pix pagou vários)…</option>' + outros.filter(function (o) { return o.r.comp_id || o.r.comp; }).map(function (o, i) { return '<option value="' + i + '">' + esc(o.it.cliente) + " · " + A.dataSimples(o.r.data) + " · " + din(o.r.valor) + "</option>"; }).join("") + "</select></div>" : "") +
       '<div class="acoes" style="margin:6px 0"><label class="botao" style="cursor:pointer">📥 Ler comprovante da transferência (foto ou PDF)<input type="file" id="rr-arq" class="oculto" accept="image/*,.pdf,.docx,application/pdf"></label></div>' +
       '<div id="rr-st" class="peq mudo" aria-live="polite"></div>' +
       '<div class="duas"><div><label for="rr-val">Valor repassado (R$)</label><input id="rr-val" inputmode="decimal" value="' + String(rp.valor || "").replace(".", ",") + '"></div><div><label for="rr-data">Data</label><input id="rr-data" type="date" value="' + esc(rp.data || "") + '"></div></div>' +
@@ -581,7 +590,7 @@
       '<p class="peq mudo">⚠️ Confira antes de salvar: a leitura pode errar (principalmente em foto). O comprovante fica guardado e vai anexado no PDF.</p>' +
       '<div class="acoes"><button class="prim" id="rr-pdf">📄 Gerar relatório (PDF) · imprimir / assinar</button><button id="rr-sv">💾 Só guardar</button><button id="rr-x">Fechar</button></div>' +
       '<div class="cartao" style="margin:10px 0 0"><b>✍️ Documento assinado</b><p class="peq mudo" style="margin:4px 0">Imprima o PDF, colha a assinatura de ' + esc(primeiro(pt.nome)) + ', escaneie (ou fotografe) e anexe aqui. O arquivo fica guardado neste serviço.</p><div id="rr-ass" class="peq"></div>' +
-      '<div id="rr-dig" class="peq" style="margin:6px 0"></div><div class="acoes"><button id="rr-tela">✍️ Assinar na tela (dedo ou mouse)</button><label class="botao" style="cursor:pointer">📎 Anexar documento assinado (foto ou PDF)<input type="file" id="rr-assf" class="oculto" accept="image/*,.pdf,application/pdf"></label></div></div>', { titulo: "📄 Relatório para " + pt.nome, larga: true });
+      '<div id="rr-dig" class="peq" style="margin:6px 0"></div><div class="acoes"><button id="rr-tela">✍️ Assinar na tela (dedo ou mouse)</button><label class="botao" style="cursor:pointer">📎 Anexar documento assinado (foto ou PDF)<input type="file" id="rr-assf" class="oculto" accept="image/*,.pdf,application/pdf"></label></div></div>', { titulo: "📄 Relatório para " + pt.nome, larga: true, fixa: true });
     var el = j.el;
     function aviso() {
       var v = A.lerNumero($("#rr-val", el).value) || 0, t = [];
@@ -642,6 +651,14 @@
         });
       }).then(function () { $("#rr-st", el).textContent = ""; pintaAss(); A.avisar("Documento assinado guardado.", "ok"); }).catch(function (e) { $("#rr-st", el).textContent = ""; A.avisar("Não guardei: " + A.msgErro(e), "erro"); });
     };
+    var usaveis = outros.filter(function (o) { return o.r.comp_id || o.r.comp; });
+    if ($("#rr-mesmo", el)) $("#rr-mesmo", el).onchange = function () {
+      var o = usaveis[Number(this.value)]; if (!o) return;
+      rp.comp = o.r.comp || ""; rp.comp_id = o.r.comp_id || ""; rp.recebedor = o.r.recebedor || ""; rp.junto = true; nova = null;
+      $("#rr-id", el).value = rp.comp_id; $("#rr-data", el).value = o.r.data; $("#rr-forma", el).value = o.r.forma || "Pix";
+      $("#rr-val", el).value = String(parte).replace(".", ",");
+      aviso(); A.avisar("Usando o mesmo comprovante. O valor é a parte deste serviço (" + din(parte) + "): ajuste se precisar.", "ok");
+    };
     $("#rr-val", el).oninput = aviso; aviso();
     $("#rr-x", el).onclick = function () { j.fechar(); };
     $("#rr-arq", el).onchange = function () {
@@ -651,7 +668,7 @@
       window.AGE_PAG.lerArquivo(f).then(function (r) {
         var px = window.AGE_PAG.lerPix(r.texto || ""), id = px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : "";
         $("#rr-st", el).textContent = "";
-        var u = repasseUsado(id, it, chave); if (u) { A.avisar("Este comprovante já foi usado (" + u.it.cliente + ").", "erro"); return; }
+        rp.junto = false; var u = repasseUsado(id, it, chave); if (u) { A.avisar("Este comprovante já foi usado (" + u.it.cliente + ").", "erro"); return; }
         if (px.valor) $("#rr-val", el).value = String(px.valor).replace(".", ",");
         if (px.data) $("#rr-data", el).value = px.data;
         if (id) $("#rr-id", el).value = id;
@@ -664,14 +681,14 @@
       var v = A.lerNumero($("#rr-val", el).value) || 0, d = $("#rr-data", el).value, id = $("#rr-id", el).value.trim().toUpperCase();
       if (!(v > 0)) return Promise.reject(new Error("Informe o valor repassado."));
       if (!d) return Promise.reject(new Error("Informe a data da transferência."));
-      var u = repasseUsado(id, it, chave); if (u) return Promise.reject(new Error("Este ID de transação já foi usado."));
+      var u = rp.junto && id && id === rp.comp_id ? null : repasseUsado(id, it, chave); if (u) return Promise.reject(new Error("Este ID de transação já foi usado."));
       var enviar = !nova ? Promise.resolve(rp.comp || "") : A.prepararFoto(nova, [], 1600).then(function (bl) {
         var cam = "admin/combinado/" + it.id + "/" + chave + "-" + A.uuid() + ".jpg";
         return P.q(P.sb.storage.from("fotos").upload(cam, bl, { contentType: "image/jpeg" })).then(function () { return cam; });
       });
       return enviar.then(function (cam) {
         var ant = it.repasses; it.repasses = Object.assign({}, it.repasses || {});
-        it.repasses[chave] = { valor: v, data: d, forma: $("#rr-forma", el).value, comp_id: id, comp: cam, recebedor: rp.recebedor || "", assinado: rp.assinado || null, assin: rp.assin || null, em: new Date().toISOString() };
+        it.repasses[chave] = { valor: v, data: d, forma: $("#rr-forma", el).value, comp_id: id, comp: cam, recebedor: rp.recebedor || "", assinado: rp.assinado || null, assin: rp.assin || null, junto: !!rp.junto, em: new Date().toISOString() };
         return gravar().then(function () { rp = Object.assign({}, it.repasses[chave]); nova = null; }, function (e) { it.repasses = ant; throw e; });
       });
     }
