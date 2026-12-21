@@ -612,6 +612,7 @@
 
   // ---------- relatório do repasse (o que foi combinado + forma de pagamento + comprovante AGE → sócio/parceiro) ----------
   var FORMAS = ["Pix", "TED/transferência", "Dinheiro", "Outra"];
+  function fmForma(f) { return f === "Dinheiro" ? "Dinheiro (em especie)" : (f || "-"); }
   function urlComp(cam) { return cam ? P.q(P.sb.storage.from("fotos").createSignedUrls([cam], 600)).then(function (r) { var x = (r || [])[0]; return (x && x.signedUrl) || ""; }).catch(function () { return ""; }) : Promise.resolve(""); }
   function imagemUrl(url) {
     if (!url) return Promise.resolve(null);
@@ -680,7 +681,7 @@
       '<div id="rr-st" class="peq mudo" aria-live="polite"></div>' +
       '<div class="duas"><div><label for="rr-val">Valor repassado (R$) <span class="peq mudo" id="rr-val-n"></span></label><input id="rr-val" inputmode="decimal" value="' + String(rp.valor || "").replace(".", ",") + '"></div><div><label for="rr-data">Data</label><input id="rr-data" type="date" value="' + esc(rp.data || "") + '"></div></div>' +
       '<div class="duas"><div><label for="rr-forma">Forma</label><select id="rr-forma">' + FORMAS.map(function (f) { return "<option" + (f === rp.forma ? " selected" : "") + ">" + f + "</option>"; }).join("") + '</select></div><div><label for="rr-id">ID da transação</label><input id="rr-id" maxlength="60" value="' + esc(rp.comp_id || "") + '"></div></div>' +
-      '<div id="rr-ex"></div><div id="rr-av" class="peq" style="margin:6px 0"></div>' +
+      '<div id="rr-ex"></div><div class="acoes" style="margin:4px 0"><button id="rr-add">➕ Lançar outro pagamento à mão (sem arquivo)</button></div><p class="peq mudo" style="margin:2px 0">Pagou em <b>dinheiro (espécie)</b>? Escolha a forma <b>Dinheiro</b> e deixe o ID em branco: o relatório diz que foi pago em espécie. O ID é opcional.</p><div id="rr-av" class="peq" style="margin:6px 0"></div>' +
       '<p class="peq mudo">⚠️ Confira antes de salvar: a leitura pode errar (principalmente em foto). O comprovante fica guardado e vai anexado no PDF.</p>' +
       '<div class="acoes"><button class="prim" id="rr-pdf">📄 Gerar relatório (PDF) · imprimir / assinar</button><button id="rr-sv">💾 Só guardar</button>' + (propio ? '<button id="rr-del" style="color:#b91c1c">🗑 Apagar este relatório</button>' : "") + '<button id="rr-x">Fechar</button></div>' +
       '<div class="cartao" style="margin:10px 0 0"><b>✍️ Documento assinado</b><p class="peq mudo" style="margin:4px 0">Imprima o PDF, colha a assinatura de ' + esc(primeiro(pt.nome)) + ', escaneie (ou fotografe) e anexe aqui. O arquivo fica guardado neste serviço.</p><div id="rr-ass" class="peq"></div>' +
@@ -709,10 +710,24 @@
       if (extras.length) t.push("💰 " + (extras.length + 1) + " pagamentos: " + [v1].concat(extras.map(function (x) { return Number(x.valor) || 0; })).map(din).join(" + ") + " = " + din(v) + " (a receber: " + din(parte) + ").");
       if (v > 0 && Math.abs(v - parte) > 0.009) t.push("⚠️ O valor repassado (" + din(v) + ") é diferente da parte combinada (" + din(parte) + ").");
       if (rp.recebedor && !mesmoNome(rp.recebedor, pt.nome)) t.push("⚠️ O comprovante mostra o recebedor “" + rp.recebedor + "”, que não bate com " + pt.nome + ". Confirme que é a conta dele(a).");
+      if ($("#rr-forma", el).value === "Dinheiro" || extras.some(function (x) { return x.forma === "Dinheiro"; })) t.push("💵 Há pagamento em dinheiro (espécie): o relatório vai dizer isso. Sem comprovante, a assinatura de quem recebeu é a prova.");
       t.push((nova || rp.comp) ? "📎 Comprovante anexado." : "Sem comprovante anexado (o relatório sai sem a página do comprovante).");
       if ($("#rr-ex", el)) pintaEx0();
       $("#rr-av", el).innerHTML = t.map(function (x) { return '<div style="' + (x.indexOf("⚠️") === 0 ? "color:var(--critico)" : "") + '">' + esc(x) + "</div>"; }).join("");
     }
+    $("#rr-add", el).onclick = function () {
+      var jm = A.janela('<div class="duas"><div><label for="ex-v">Valor (R$)</label><input id="ex-v" inputmode="decimal"></div><div><label for="ex-d">Data</label><input id="ex-d" type="date" value="' + hoje() + '"></div></div><div class="duas"><div><label for="ex-f">Forma</label><select id="ex-f">' + FORMAS.map(function (f) { return "<option>" + f + "</option>"; }).join("") + '</select></div><div><label for="ex-i">ID da transação (opcional)</label><input id="ex-i" maxlength="60"></div></div><p class="peq mudo">À mão não tem comprovante anexado. Em dinheiro, o ID pode ficar em branco.</p><div class="acoes"><button class="prim" id="ex-ok">Adicionar</button><button id="ex-x">Cancelar</button></div>', { titulo: "➕ Outro pagamento", fixa: true });
+      $("#ex-x", jm.el).onclick = function () { jm.fechar(); };
+      $("#ex-ok", jm.el).onclick = function () {
+        var v = A.lerNumero($("#ex-v", jm.el).value) || 0, d = $("#ex-d", jm.el).value, f = $("#ex-f", jm.el).value, id = $("#ex-i", jm.el).value.trim().toUpperCase();
+        if (!(v > 0)) return A.avisar("Informe o valor.", "erro");
+        if (!d) return A.avisar("Informe a data.", "erro");
+        if (id && jaTem(id)) return A.avisar("Este ID de transação já está neste relatório.", "erro");
+        var u = id ? repasseUsado(id, it, chave) : null; if (u) return A.avisar("Este ID já foi usado em " + u.it.cliente + ".", "erro");
+        extras.push({ valor: v, data: d, forma: f, comp_id: id, comp: "", recebedor: "" });
+        jm.fechar(); pintaEx(); aviso();
+      };
+    };
     function pintaAss() {
       var a = rp.assinado; $("#rr-ass", el).innerHTML = a ? '✅ <b>Documento oficial = o assinado</b>, anexado em ' + esc(A.dataSimples(String(a.em || "").slice(0, 10))) + ' (' + esc(a.nome || "arquivo") + ') <button class="peq" id="rr-vass">👁 Ver</button> <button class="peq perigo" id="rr-xass">🗑 Remover</button>' : "Ainda sem o documento assinado.";
       if (a) {
@@ -1087,21 +1102,21 @@
       linha("Valor da sua parte", din(parte), true);
       if (pt.k === "p") { f("normal", 9.5); doc.setTextColor(60, 60, 60); var cl1 = doc.splitTextToSize(tx(CLAUSULA), R - L - 2); esp(cl1.length * 4.5 + 3); doc.text(cl1, L + 1, y + 1); y += cl1.length * 4.5 + 3; doc.setTextColor(0, 0, 0); }
       titulo("Repasse feito pela AGE");
-      var ex = rp.extras || [], v1 = r2((Number(rp.valor) || 0) - ex.reduce(function (q, x) { return q + (Number(x.valor) || 0); }, 0)), ultData = ex.reduce(function (d, x) { return String(x.data) > String(d) ? x.data : d; }, rp.data);
+      var ex = rp.extras || [], v1 = r2((Number(rp.valor) || 0) - ex.reduce(function (q, x) { return q + (Number(x.valor) || 0); }, 0)), ultData = ex.reduce(function (d, x) { return String(x.data) > String(d) ? x.data : d; }, rp.data); var priData = ex.reduce(function (d, x) { return String(x.data) < String(d) ? x.data : d; }, rp.data);
       if (ex.length) {
-        linha("Pagamento 1 - " + A.dataSimples(rp.data) + " - " + (rp.forma || "-"), din(v1));
+        linha("Pagamento 1 - " + A.dataSimples(rp.data) + " - " + fmForma(rp.forma), din(v1));
         if (rp.comp_id) { f("normal", 8.5); doc.setTextColor(90, 90, 90); doc.text(tx("ID da transacao: " + rp.comp_id), L + 4, y); y += 4.5; doc.setTextColor(20, 20, 20); }
-        ex.forEach(function (x, k) { linha("Pagamento " + (k + 2) + " - " + A.dataSimples(x.data) + " - " + (x.forma || "-"), din(x.valor)); if (x.comp_id) { f("normal", 8.5); doc.setTextColor(90, 90, 90); doc.text(tx("ID da transacao: " + x.comp_id), L + 4, y); y += 4.5; doc.setTextColor(20, 20, 20); } });
-        linha("Total transferido (" + (ex.length + 1) + " pagamentos)", din(rp.valor), true);
+        ex.forEach(function (x, k) { linha("Pagamento " + (k + 2) + " - " + A.dataSimples(x.data) + " - " + fmForma(x.forma), din(x.valor)); if (x.comp_id) { f("normal", 8.5); doc.setTextColor(90, 90, 90); doc.text(tx("ID da transacao: " + x.comp_id), L + 4, y); y += 4.5; doc.setTextColor(20, 20, 20); } });
+        linha("Total pago (" + (ex.length + 1) + " pagamentos)", din(rp.valor), true);
       } else {
         linha("Data da transferencia", A.dataSimples(rp.data));
-        linha("Forma", rp.forma || "-");
+        linha("Forma", fmForma(rp.forma));
         if (rp.comp_id) linha("ID da transacao", rp.comp_id);
-        linha("Valor transferido", din(rp.valor), true);
+        linha(rp.forma === "Dinheiro" ? "Valor pago em especie" : "Valor transferido", din(rp.valor), true);
       }
       var dif = r2(rp.valor - parte); if (Math.abs(dif) > 0.009) linha(dif < 0 ? "Falta repassar" : "Repassado a mais", din(Math.abs(dif)));
       else linha("Situacao", "Parte repassada integralmente");
-      esp(62); y += 4; f("normal", 10); var dec = doc.splitTextToSize(tx("Declaro que recebi da " + (E.nome || "AGE") + " a quantia de " + din(rp.valor) + ", em " + (ex.length ? "pagamentos de " + A.dataSimples(rp.data) + " a " + A.dataSimples(ultData) : A.dataSimples(rp.data)) + ", referente a minha parte do servico combinado com " + it.cliente + ", conforme este relatorio."), R - L - 2); doc.text(dec, L + 1, y); y += dec.length * 5 + 4;
+      esp(62); y += 4; f("normal", 10); var dec = doc.splitTextToSize(tx("Declaro que recebi da " + (E.nome || "AGE") + " a quantia de " + din(rp.valor) + ", em " + (ex.length ? "pagamentos de " + A.dataSimples(priData) + " a " + A.dataSimples(ultData) : A.dataSimples(rp.data)) + ", referente a minha parte do servico combinado com " + it.cliente + ", conforme este relatorio." + ((rp.forma === "Dinheiro" || ex.some(function (x) { return x.forma === "Dinheiro"; })) ? " Declaro ainda que " + (ex.length ? "parte do valor (ou todo ele)" : "o valor") + " foi pago em dinheiro (especie), sem comprovante bancario." : "")), R - L - 2); doc.text(dec, L + 1, y); y += dec.length * 5 + 4;
       f("normal", 10); doc.text("Local e data: ____________________, ____ / ____ / ________", L + 1, y); y += 24;
       if (ass) { var ka = Math.min(60 / ass.w, 22 / ass.h); doc.addImage(ass.data, "JPEG", R - 82 + (82 - ass.w * ka) / 2, y - ass.h * ka - 1, ass.w * ka, ass.h * ka, undefined, "FAST"); }
       doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(L, y, L + 82, y); doc.line(R - 82, y, R, y); y += 5; f("normal", 9);
