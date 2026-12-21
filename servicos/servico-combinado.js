@@ -222,6 +222,17 @@
       return { valor: px.valor || 0, data: px.data || "", id: px.id ? String(px.id).replace(/\s/g, "").toUpperCase() : "", pagador: px.pagador || "" };
     });
   }
+  // irmãos = outros serviços em aberto do mesmo cliente (podem receber parte do mesmo comprovante)
+  function irmaos(x) { return cfg.itens.filter(function (y) { return y.id !== x.id && !y.quitado_em && (norm(y.cliente) === norm(x.cliente) || mesmoNome(y.cliente, x.cliente)); }); }
+  // divisão sugerida do valor entre os serviços: pelas entradas combinadas (se somam o valor); senão proporcional ao saldo
+  function dividir(its, v) {
+    var ent = its.map(function (x) { return (x.pagamentos || []).length ? saldo(x) : r2(x.total * x.pct_entrada / 100); });
+    var soma = r2(ent.reduce(function (t, n) { return t + n; }, 0));
+    if (Math.abs(soma - v) < 0.01) return ent;
+    var base = its.map(saldo), tb = base.reduce(function (t, n) { return t + n; }, 0) || 1, out = [], acum = 0;
+    its.forEach(function (x, i) { var n = i === its.length - 1 ? r2(v - acum) : r2(v * base[i] / tb); acum = r2(acum + n); out.push(n); });
+    return out;
+  }
   // janela de conferência do pagamento (valor, data, ID); aoOutro = "não é deste serviço"
   function janelaPagamento(it, lido, aoOutro) {
     lido = lido || {};
@@ -232,16 +243,40 @@
       (lido.pagador ? '<p class="peq mudo">Pix de <b>' + esc(lido.pagador) + "</b></p>" : "") +
       '<div class="duas"><div><label for="pg-val">Valor recebido (R$) *</label><input id="pg-val" inputmode="decimal" value="' + (lido.valor ? String(lido.valor).replace(".", ",") : "") + '"></div>' +
       '<div><label for="pg-data">Data *</label><input type="date" id="pg-data" value="' + esc(lido.data || hoje()) + '"></div></div>' +
+      '<div id="pg-grupo"></div>' +
       '<div id="pg-info" class="aviso" style="margin:6px 0"></div>' + (lido.id ? '<p class="peq mudo">ID da transação: ' + esc(lido.id) + "</p>" : "") +
       '<div class="acoes"><button class="prim" id="pg-ok">✔ Registrar pagamento</button>' + (aoOutro ? '<button id="pg-outro">Não é deste serviço</button>' : "") + '<button id="pg-x">Cancelar</button></div>', { titulo: "💰 Pagamento do cliente", larga: true });
-    var el = j.el;
+    var el = j.el, marcados = {}, valores = {}, tocou = false, ultimo = "";
     function atual() { return achar($("#pg-it", el).value); }
+    // serviços que recebem o comprovante: o escolhido + os irmãos marcados
+    function grupo() { var x = atual(); if (!x) return []; return [x].concat(irmaos(x).filter(function (y) { return marcados[y.id] !== false; })); }
+    function desenharGrupo() {
+      var x = atual(), ir = x ? irmaos(x) : [], box = $("#pg-grupo", el);
+      if (!ir.length) { box.innerHTML = ""; return; }
+      var its = grupo(), v = A.lerNumero($("#pg-val", el).value) || 0;
+      if (!tocou && v > 0) { var d = dividir(its, v); its.forEach(function (y, i) { valores[y.id] = d[i]; }); }
+      box.innerHTML = '<div class="aviso" style="margin:6px 0"><b>🔗 Juntar com os outros serviços de ' + esc(x.cliente) + '</b><div class="peq mudo">Um comprovante só, dividido entre os serviços marcados, com <b>um recibo só</b>. Ajuste o valor de cada um se precisar; a soma tem que fechar com o valor recebido.</div>' +
+        '<div class="peq" style="margin-top:4px">✔ <b>' + esc(String(x.servico).slice(0, 60)) + '</b> (saldo ' + din(saldo(x)) + ') <input class="pg-v" data-pg-v="' + x.id + '" inputmode="decimal" style="width:110px" value="' + (valores[x.id] ? String(valores[x.id]).replace(".", ",") : "") + '"></div>' +
+        ir.map(function (y) { var on = marcados[y.id] !== false; return '<div class="peq" style="margin-top:4px"><label><input type="checkbox" data-pg-m="' + y.id + '"' + (on ? " checked" : "") + "> <b>" + esc(String(y.servico).slice(0, 60)) + "</b> (saldo " + din(saldo(y)) + ")</label> " + (on ? '<input class="pg-v" data-pg-v="' + y.id + '" inputmode="decimal" style="width:110px" value="' + (valores[y.id] ? String(valores[y.id]).replace(".", ",") : "") + '">' : "") + "</div>"; }).join("") +
+        '<div class="peq" id="pg-soma" style="margin-top:4px"></div></div>';
+      $$("[data-pg-m]", box).forEach(function (cb) { cb.onchange = function () { marcados[cb.dataset.pgM] = cb.checked; tocou = false; desenharGrupo(); info(); }; });
+      $$("[data-pg-v]", box).forEach(function (inp) { inp.oninput = function () { valores[inp.dataset.pgV] = A.lerNumero(inp.value) || 0; tocou = true; somaGrupo(); }; });
+      somaGrupo();
+    }
+    function somaGrupo() {
+      var its = grupo(), s = $("#pg-soma", el); if (!s || its.length < 2) { if (s) s.textContent = ""; return; }
+      var v = A.lerNumero($("#pg-val", el).value) || 0, t = r2(its.reduce(function (n, y) { return n + (valores[y.id] || 0); }, 0));
+      s.innerHTML = "Soma dos serviços <b>" + din(t) + "</b> · valor recebido <b>" + din(v) + "</b> · " + (Math.abs(t - v) < 0.01 ? '<span style="color:var(--ok,#15803d)">✔ fecha</span>' : '<b style="color:var(--critico)">diferença ' + din(v - t) + "</b>");
+    }
     function info() {
       var x = atual(), v = A.lerNumero($("#pg-val", el).value) || 0; if (!x) { $("#pg-info", el).textContent = "Sem serviço combinado em aberto."; return; }
+      if (grupo().length > 1) { $("#pg-info", el).innerHTML = "Pagamento dividido entre <b>" + grupo().length + " serviços</b> de " + esc(x.cliente) + " · um recibo só."; return; }
       var falta = r2(saldo(x) - v);
       $("#pg-info", el).innerHTML = "Combinado <b>" + din(x.total) + "</b> · já recebido <b>" + din(recebido(x)) + "</b> · este pagamento <b>" + din(v) + "</b> · " + (v > 0 && falta <= 0.004 ? "<b>QUITA o serviço</b>" + (falta < -0.004 ? " (passa " + din(-falta) + ")" : "") : "saldo depois: <b>" + din(Math.max(0, falta)) + "</b>");
     }
-    $("#pg-it", el).onchange = info; $("#pg-val", el).oninput = info; info();
+    $("#pg-it", el).onchange = function () { marcados = {}; valores = {}; tocou = false; desenharGrupo(); info(); };
+    $("#pg-val", el).oninput = function () { if (this.value !== ultimo) { ultimo = this.value; tocou = false; } desenharGrupo(); info(); };
+    desenharGrupo(); info();
     $("#pg-x", el).onclick = function () { j.fechar(); };
     if ($("#pg-outro", el)) $("#pg-outro", el).onclick = function () { j.fechar(); aoOutro(); };
     $("#pg-ok", el).onclick = function () {
@@ -250,6 +285,18 @@
       if (!(v > 0)) { A.avisar("Informe o valor recebido.", "erro"); return; }
       if (!dt) { A.avisar("Informe a data.", "erro"); return; }
       var u = compUsado(lido.id); if (u) { A.avisar("Este comprovante já foi lançado (" + u.it.cliente + ", " + din(u.p.valor) + ").", "erro"); return; }
+      var its = grupo();
+      if (its.length > 1) {
+        var partes = its.map(function (y) { return { it: y, v: r2(valores[y.id] || 0) }; });
+        if (partes.some(function (q) { return !(q.v > 0); })) { A.avisar("Informe o valor de cada serviço marcado (ou desmarque o que não recebeu).", "erro"); return; }
+        var tt = r2(partes.reduce(function (n, q) { return n + q.v; }, 0));
+        if (Math.abs(tt - v) >= 0.01) { A.avisar("A soma dos serviços (" + din(tt) + ") não fecha com o valor recebido (" + din(v) + ").", "erro"); return; }
+        var acima = partes.filter(function (q) { return q.v > saldo(q.it) + 0.004; });
+        if (acima.length && !A.confirmar("Passa do saldo em: " + acima.map(function (q) { return q.it.servico.slice(0, 30) + " (saldo " + din(saldo(q.it)) + ")"; }).join("; ") + ". Lançar mesmo assim?")) return;
+        A.ocupado(b, true, "Salvando...");
+        lancarGrupo(partes, { data: dt, comp_id: lido.id || null, pagador: lido.pagador || "" }).then(function (r) { j.fechar(); posGrupo(r); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+        return;
+      }
       var dupe = (x.pagamentos || []).filter(function (p) { return p.data === dt && Math.abs(p.valor - v) < 0.01; })[0];
       if (dupe && !lido.id && !A.confirmar("Já existe um pagamento de " + din(v) + " em " + A.dataSimples(dt) + " neste serviço. Lançar mesmo assim?")) return;
       if (v > saldo(x) + 0.004 && !A.confirmar("Este valor passa do saldo (" + din(saldo(x)) + "). Lançar mesmo assim?")) return;
@@ -257,13 +304,33 @@
       lancar(x, { valor: v, data: dt, comp_id: lido.id || null, pagador: lido.pagador || "" }).then(function (r) { j.fechar(); posPagamento(x, r); }).catch(function (e) { A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
     };
   }
-  function lancar(it, d) {
-    var ant = JSON.stringify(it), nPag = (it.pagamentos || []).length;
-    var tipo = nPag === 0 ? "entrada" : "parcial", p = { id: A.uuid(), tipo: tipo, valor: r2(d.valor), data: d.data, comp_id: d.comp_id || null, pagador: d.pagador || "", em: new Date().toISOString() };
+  // aplica um pagamento no serviço (sem gravar); devolve o registro e se quitou
+  function aplicar(it, d, grupoId, grupoTotal) {
+    var nPag = (it.pagamentos || []).length, p = { id: A.uuid(), tipo: nPag === 0 ? "entrada" : "parcial", valor: r2(d.valor), data: d.data, comp_id: d.comp_id || null, pagador: d.pagador || "", em: new Date().toISOString() };
+    if (grupoId) { p.grupo = grupoId; p.grupo_total = r2(grupoTotal); }
     it.pagamentos = (it.pagamentos || []).concat([p]);
     var quitou = saldo(it) <= 0.004;
     if (quitou) { p.tipo = nPag === 0 ? "total" : "saldo"; it.quitado_em = d.data; }
-    return gravar().then(function () { return { p: p, quitou: quitou }; }).catch(function (e) { Object.assign(it, JSON.parse(ant)); throw e; });
+    return { it: it, p: p, quitou: quitou };
+  }
+  function lancar(it, d) {
+    var ant = JSON.stringify(it), r = aplicar(it, d);
+    return gravar().then(function () { return { p: r.p, quitou: r.quitou }; }).catch(function (e) { Object.assign(it, JSON.parse(ant)); throw e; });
+  }
+  // um comprovante dividido entre vários serviços do mesmo cliente: grava tudo de uma vez (ou nada)
+  function lancarGrupo(partes, d) {
+    var gid = A.uuid(), total = r2(partes.reduce(function (n, q) { return n + q.v; }, 0)), antes = partes.map(function (q) { return JSON.stringify(q.it); });
+    var res = partes.map(function (q) { return aplicar(q.it, { valor: q.v, data: d.data, comp_id: d.comp_id, pagador: d.pagador }, gid, total); });
+    return gravar().then(function () { return res; }).catch(function (e) { partes.forEach(function (q, i) { Object.assign(q.it, JSON.parse(antes[i])); }); throw e; });
+  }
+  function posGrupo(res) {
+    var total = r2(res.reduce(function (n, r) { return n + r.p.valor; }, 0)), cli = res[0].it.cliente;
+    var j = A.janela(
+      '<p style="margin-top:0">✔ <b>' + din(total) + "</b> registrado em <b>" + res.length + " serviços</b> de <b>" + esc(cli) + "</b>.</p>" +
+      res.map(function (r) { return '<div class="peq">• ' + esc(String(r.it.servico).slice(0, 70)) + " — <b>" + din(r.p.valor) + "</b> (" + esc(r.p.tipo) + ") · " + (r.quitou ? "<b>QUITADO</b>" : "saldo " + din(saldo(r.it))) + "</div>"; }).join("") +
+      '<div class="acoes" style="margin-top:10px"><button class="prim" id="pp-rec">🧾 Recibo único em PDF</button><button id="pp-x">Fechar</button></div>', { titulo: "💰 Pagamento registrado (juntos)" });
+    $("#pp-rec", j.el).onclick = function () { reciboGrupo(res.map(function (r) { return { it: r.it, p: r.p }; })); };
+    $("#pp-x", j.el).onclick = function () { j.fechar(); if (location.hash === "#combinado") desenharAtual(); };
   }
   function posPagamento(it, r) {
     var p = r.p, falta = saldo(it);
@@ -346,14 +413,52 @@
       f("normal", 7.5); doc.setTextColor(110, 110, 110); doc.text(tx("Recibo de pagamento de serviço - documento de controle, não substitui nota fiscal."), L, 288);
       return doc.output("blob");
     }).then(function (blob) {
-      var nome = "Recibo-" + (norm(it.cliente).replace(/ /g, "-") || "cliente") + "-" + p.data + ".pdf";
-      var bx = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); };
-      var env = function () {
-        var arq = new File([blob], nome, { type: "application/pdf" }), pode = false; try { pode = !!(navigator.canShare && navigator.canShare({ files: [arq] })); } catch (e) { pode = false; }
-        if (!pode) { bx(); A.avisar("PDF baixado. Anexe no WhatsApp pelo clipe 📎 → Documento.", "ok"); return; }
-        navigator.share({ files: [arq], title: "Recibo", text: "Recibo de " + din(p.valor) + " - " + empresaNome() }).catch(function (e) { if (!e || e.name !== "AbortError") bx(); });
-      };
-      P.previaPdf(blob, "👁 Prévia — recibo de " + it.cliente, { enviar: env, baixar: bx });
+      entregarPdf(blob, "Recibo-" + (norm(it.cliente).replace(/ /g, "-") || "cliente") + "-" + p.data + ".pdf", "👁 Prévia — recibo de " + it.cliente, "Recibo de " + din(p.valor) + " - " + empresaNome());
+    }).catch(function (e) { A.avisar("Não consegui montar o PDF: " + A.msgErro(e), "erro"); });
+  }
+  function entregarPdf(blob, nome, titulo, texto) {
+    var bx = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); };
+    var env = function () {
+      var arq = new File([blob], nome, { type: "application/pdf" }), pode = false; try { pode = !!(navigator.canShare && navigator.canShare({ files: [arq] })); } catch (e) { pode = false; }
+      if (!pode) { bx(); A.avisar("PDF baixado. Anexe no WhatsApp pelo clipe 📎 → Documento.", "ok"); return; }
+      navigator.share({ files: [arq], title: "Recibo", text: texto }).catch(function (e) { if (!e || e.name !== "AbortError") bx(); });
+    };
+    P.previaPdf(blob, titulo, { enviar: env, baixar: bx });
+  }
+  // recibo ÚNICO de um comprovante dividido entre vários serviços do mesmo cliente: partes = [{it, p}]
+  function reciboGrupo(partes) {
+    var cli = partes[0].it.cliente, p0 = partes[0].p, total = r2(partes.reduce(function (n, q) { return n + q.p.valor; }, 0));
+    return P.carregarJsPdf().then(function (JsPDF) {
+      var E = A.CFG.EMPRESA || {}, doc = new JsPDF({ unit: "mm", format: "a4" }), L = 15, R = 195, y = 20;
+      var f = function (s, t) { doc.setFont("helvetica", s); doc.setFontSize(t); };
+      var nova = function (min) { if (y > 280 - min) { doc.addPage(); y = 20; } };
+      f("bold", 16); doc.setTextColor(20, 50, 92); doc.text(tx(E.nome || "AGE Elétrica e Pintura"), L, y);
+      f("bold", 14); doc.setTextColor(20, 20, 20); doc.text("RECIBO", R, y, { align: "right" });
+      f("normal", 9); var yi = y + 6; [E.documento, E.telefone, E.email, E.endereco, E.cidade].filter(Boolean).forEach(function (l) { doc.text(tx(l), L, yi); yi += 4.5; });
+      doc.text("Emitido em " + A.data(new Date()), R, y + 6, { align: "right" });
+      y = Math.max(yi, y + 12) + 2; doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.8); doc.line(L, y, R, y); y += 12;
+      f("normal", 12); doc.setTextColor(20, 20, 20);
+      var corpo = doc.splitTextToSize(tx("Recebemos de " + cli + " a quantia de " + din(total) + ", em " + A.dataSimples(p0.data) + ", referente aos " + partes.length + " serviços combinados abaixo (um único pagamento):"), R - L);
+      doc.text(corpo, L, y); y += corpo.length * 6 + 4;
+      partes.forEach(function (q, i) {
+        var it = q.it, p = q.p, ate = (it.pagamentos || []).filter(function (x) { return x.em <= p.em; }).reduce(function (t, x) { return t + x.valor; }, 0), sd = Math.max(0, r2(it.total - ate));
+        var sv = doc.splitTextToSize(tx((i + 1) + ") " + it.servico), R - L - 6); nova(sv.length * 6 + 40);
+        f("bold", 11.5); doc.setFillColor(243, 245, 248); doc.roundedRect(L, y - 5, R - L, sv.length * 6 + 4, 2, 2, "F"); doc.text(sv, L + 3, y); y += sv.length * 6 + 8;
+        var linha = function (r, v, forte) { f(forte ? "bold" : "normal", forte ? 12 : 10.5); doc.text(tx(r), L + 1, y); doc.text(tx(v), R - 1, y, { align: "right" }); y += forte ? 7 : 6; };
+        linha("Valor combinado do serviço", din(it.total));
+        linha("Recebido antes deste recibo", din(Math.max(0, ate - p.valor)));
+        linha("Valor deste serviço neste recibo", din(p.valor), true);
+        linha(sd > 0.004 ? "Saldo a pagar deste serviço" : "Situação", sd > 0.004 ? din(sd) : "QUITADO");
+        y += 5;
+      });
+      nova(50); doc.setDrawColor(20, 50, 92); doc.setLineWidth(0.5); doc.line(L, y, R, y); y += 8;
+      f("bold", 13); doc.text("TOTAL DESTE RECIBO", L + 1, y); doc.text(tx(din(total)), R - 1, y, { align: "right" }); y += 9;
+      if (p0.comp_id) { f("normal", 9); doc.setTextColor(90, 90, 90); doc.text(tx("ID da transação (Pix): " + p0.comp_id), L + 1, y); y += 6; doc.setTextColor(20, 20, 20); }
+      y += 18; doc.setDrawColor(120); doc.setLineWidth(0.3); doc.line(R - 85, y, R, y); y += 5; f("normal", 9); doc.text(tx(E.nome || "AGE"), R - 85, y);
+      f("normal", 7.5); doc.setTextColor(110, 110, 110); doc.text(tx("Recibo de pagamento de serviço - documento de controle, não substitui nota fiscal."), L, 288);
+      return doc.output("blob");
+    }).then(function (blob) {
+      entregarPdf(blob, "Recibo-" + (norm(cli).replace(/ /g, "-") || "cliente") + "-" + p0.data + "-" + partes.length + "-servicos.pdf", "👁 Prévia — recibo único de " + cli, "Recibo de " + din(total) + " - " + empresaNome());
     }).catch(function (e) { A.avisar("Não consegui montar o PDF: " + A.msgErro(e), "erro"); });
   }
 
@@ -460,7 +565,7 @@
       return '<div class="cartao" style="margin:8px 0"><div class="linha"><b>' + esc(x.cliente) + "</b> " + (x.quitado_em ? '<span class="selo bom">✔ quitado em ' + esc(A.dataSimples(x.quitado_em)) + "</span>" : '<span class="selo atencao">saldo ' + din(saldo(x)) + "</span>") + "</div>" +
         '<div class="peq">' + esc(x.servico) + "</div>" +
         '<div class="peq mudo">Combinado ' + din(x.total) + " · entrada " + String(x.pct_entrada).replace(".", ",") + "% (" + din(x.total * x.pct_entrada / 100) + ") · recebido " + din(rec) + "</div>" +
-        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo</button>'; }).join("<br>") + "</div>" : "") +
+        ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo' + (p.grupo ? " (único)" : "") + '</button>'; }).join("<br>") + "</div>" : "") +
         (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + String(pt.pct).replace(".", ",") + "% (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
         '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
         (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") + (pts.length ? '<button class="peq" data-cb-av="' + x.id + '">📲 Avisar sócio</button>' : "") +
@@ -481,7 +586,7 @@
     $$("[data-cb-cob]", c).forEach(function (b) { b.onclick = function () { cobranca(achar(b.dataset.cbCob)); }; });
     $$("[data-cb-av]", c).forEach(function (b) { b.onclick = function () { avisarSocios(achar(b.dataset.cbAv)); }; });
     $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
-    $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (x && p) recibo(x, p); }; });
+    $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (!x || !p) return; if (p.grupo) { var q = []; cfg.itens.forEach(function (z) { (z.pagamentos || []).forEach(function (pp) { if (pp.grupo === p.grupo) q.push({ it: z, p: pp }); }); }); if (q.length > 1) { reciboGrupo(q); return; } } recibo(x, p); }; });
     $$("[data-cb-ed]", c).forEach(function (b) { b.onclick = function () { form(achar(b.dataset.cbEd), rec); }; });
     $$("[data-cb-ap]", c).forEach(function (b) {
       b.onclick = function () {
