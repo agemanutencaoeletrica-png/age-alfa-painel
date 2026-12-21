@@ -112,7 +112,7 @@
     });
   }
 
-  function abrir(ctx, quem) {
+  function abrir(ctx, quem, depois, textoInicial) {
     P = ctx || P;
     var j = A.janela('<p class="peq mudo" style="margin-top:0">Envie a <b>foto ou o PDF do cartão de visita</b>. O app lê os dados e você confere e escolhe se é <b>🤝 parceiro</b> ou <b>👔 sócio</b>. O arquivo não é guardado. A leitura de foto depende da qualidade da imagem (boa luz, cartão reto).</p>' +
       '<div class="acoes"><button class="prim" id="cv-ar">📷 Escolher foto ou PDF</button><button id="cv-txt">✍️ Colar o texto</button></div>' +
@@ -120,8 +120,7 @@
       '<div id="cv-st" class="peq" aria-live="polite"></div><div id="cv-res"></div>', { titulo: "📇 Ler cartão de visita", larga: true, fixa: true });
     var el = j.el, f = $("#cv-f", el);
     $("#cv-ar", el).onclick = function () { f.value = ""; f.click(); };
-    f.onchange = function () {
-      var arq = f.files && f.files[0]; if (!arq) return;
+    function lerArq(arq) {
       $("#cv-st", el).textContent = "📖 Lendo o cartão (pode levar alguns segundos)...";
       Promise.resolve().then(function () {
         if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) throw new Error("O leitor de arquivos não está carregado. Abra a aba 💰 Pagamentos uma vez e tente de novo.");
@@ -130,16 +129,18 @@
         $("#cv-st", el).textContent = "";
         var d = lerTexto(ts);
         if (!ts.join("").trim()) { A.avisar("Não consegui ler texto neste arquivo. Tente outra foto ou cole o texto.", "erro"); }
-        conferir(j, d, quem);
+        conferir(j, d, quem, depois);
       }).catch(function (e) { $("#cv-st", el).textContent = ""; A.avisar(String(e && e.message || e), "erro"); });
-    };
+    }
+    f.onchange = function () { var arq = f.files && f.files[0]; if (arq) lerArq(arq); };
     $("#cv-txt", el).onclick = function () {
       var t = prompt("Cole aqui o texto do cartão:"); if (t == null) return;
-      conferir(j, lerTexto(t), quem);
+      conferir(j, lerTexto(t), quem, depois);
     };
+    if (textoInicial) { if (typeof textoInicial === "string") conferir(j, lerTexto(textoInicial), quem, depois); else lerArq(textoInicial); }
   }
 
-  function conferir(j, d, quem) {
+  function conferir(j, d, quem, depois) {
     var el = j.el, tipo = quem === "socio" ? "socio" : "parceiro";
     function c(id, rot, v, ph) { return '<div><label for="cv-' + id + '">' + rot + '</label><input id="cv-' + id + '" value="' + esc(v || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + "></div>"; }
     $("#cv-res", el).innerHTML = '<div class="aviso">⚠️ Confira antes de continuar: a leitura pode errar (principalmente em foto).</div>' +
@@ -167,14 +168,19 @@
       if (s) {
         if (P.S.semSocios) { A.avisar("Rode o supabase.sql atualizado no Supabase (tabela socios) primeiro.", "erro"); return; }
         var obs = ["Lido de cartão de visita.", v("emp") && "Empresa: " + v("emp"), cn && "CNPJ: " + fmtCnpj(cn), v("zap") && "WhatsApp: " + v("zap"), v("tel") && "Telefone: " + v("tel"), v("mail") && "E-mail: " + v("mail"), v("end") && "Endereço: " + v("end") + (v("cid") ? " - " + v("cid") : "")].concat(extras).filter(Boolean).join("\n");
-        j.fechar(); window.AGE_SOC.novo(P, null, { nome: v("nome"), obs: obs });
+        j.fechar(); window.AGE_SOC.novo(P, depois || null, { nome: v("nome"), obs: obs });
       } else {
         if (P.S.semParceiros) { A.avisar("Rode o supabase.sql atualizado no Supabase (tabela parceiros) primeiro.", "erro"); return; }
         j.fechar();
-        window.AGE_PARC.novo(P, null, { nome: v("nome"), empresa: v("emp"), cnpj: cn ? fmtCnpj(cn) : "", whatsapp: v("zap"), telefone: v("tel"), email: v("mail"), endereco: v("end"), cidade: v("cid"), obs: extras.join("\n") });
+        window.AGE_PARC.novo(P, depois || null, { nome: v("nome"), empresa: v("emp"), cnpj: cn ? fmtCnpj(cn) : "", whatsapp: v("zap"), telefone: v("tel"), email: v("mail"), endereco: v("end"), cidade: v("cid"), obs: extras.join("\n") });
       }
     };
   }
 
-  window.AGE_CARTAO = { abrir: abrir, lerTexto: lerTexto, _lerArquivoTodo: lerArquivoTodo };
+  // parece cartão de visita: tem contato (CNPJ, telefone, e-mail) e nenhum valor em reais
+  function pareceCartao(texto) {
+    var t = String(texto || ""); if (!t.trim() || t.length > 700 || /R\$\s*\d/.test(t)) return false;
+    var d = lerTexto(t); return !!(d.cnpj || d.whatsapp || d.telefone || d.email) && !/or[çc]amento|comprovante|pix|valor/i.test(t);
+  }
+  window.AGE_CARTAO = { pareceCartao: pareceCartao, abrir: abrir, lerTexto: lerTexto, _lerArquivoTodo: lerArquivoTodo };
 })();
