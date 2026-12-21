@@ -34,6 +34,7 @@
     var d = Number(dd), m = Number(mm), a = aa ? Number(aa) : new Date().getFullYear();
     if (aa && String(aa).length === 2) a += 2000;
     if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return "";
+    if (!aa) { var hj = new Date(), lim = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate() - 60), c = new Date(a, m - 1, d); if (c < lim) a += 1; }   // "04/01" lido em dezembro = janeiro do ano que vem
     return a + "-" + (m < 10 ? "0" : "") + m + "-" + (d < 10 ? "0" : "") + d;
   }
   // separa uma linha em células (tabulação, | ou 2+ espaços)
@@ -141,6 +142,31 @@
   }
   function chaveDe(r) { return [r.tipo, r.vcto, r.valor, numNota(r.nota), r.loja || "", sa(r.fornecedor).replace(/[^A-Z0-9]/g, "").slice(0, 30)].join("|"); }
 
+  // ---------------- comunicados (avisos sem valor/nota: horário de Natal, recesso...) somem depois da data ----------------
+  function ehComunicado(it) { return !!it && it.tipo === "nota" && !it.valor && !it.nota && !it.doc && !it.loja && !it.codForn && !(it.chamados || []).length; }
+  function somaDias(iso, n) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return A.isoLocal(d); }
+  function dataDe(it) {   // data do comunicado; "04/01" guardado em dezembro (sem ano) é janeiro do ano seguinte
+    if (!it.vcto) return "";
+    if (it.em && it.vcto < somaDias(it.em, -30) && !/\b20\d\d\b/.test(String(it.texto || ""))) return (Number(it.vcto.slice(0, 4)) + 1) + it.vcto.slice(4);
+    return it.vcto;
+  }
+  function grupoDe(it) { return it.lote || it.em || ""; }
+  function expiraEm(it, lista) {   // último dia em que o comunicado ainda vale ("" = não é comunicado)
+    if (!ehComunicado(it)) return "";
+    var v = dataDe(it); if (v) return v;
+    var mx = "", g = grupoDe(it);   // sem data própria: vale até a última data da mesma colagem
+    (lista || []).forEach(function (x) { if (ehComunicado(x) && grupoDe(x) === g) { var y = dataDe(x); if (y > mx) mx = y; } });
+    return mx || somaDias(it.em || hoje(), 7);
+  }
+  function limpar() {   // apaga os comunicados cujo prazo já passou; devolve quantos saíram
+    if (!itens) return 0;
+    var h = hoje(), lista = itens, antes = lista.length;
+    itens = lista.filter(function (i) { var e = expiraEm(i, lista); return !(e && e < h); });
+    var n = antes - itens.length;
+    if (n > 0) gravar().catch(function () { /* fica só neste aparelho */ });
+    return n;
+  }
+
   // ---------------- guardar / carregar ----------------
   function carregar(depois) {
     if (carregando) return; carregando = true;
@@ -150,7 +176,7 @@
       itens = c && c.valor && Array.isArray(c.valor.itens) ? c.valor.itens : null;
       if (!itens) { try { itens = JSON.parse(localStorage.getItem(LOCAL) || "[]"); } catch (e) { itens = []; } }
     }).catch(function () { try { itens = JSON.parse(localStorage.getItem(LOCAL) || "[]"); } catch (e) { itens = []; } })
-      .then(function () { carregando = false; depois(); menu(); });
+      .then(function () { carregando = false; limpar(); depois(); menu(); });
   }
   function menu() { if (window.AGE_REDESENHAR_ABAS) window.AGE_REDESENHAR_ABAS(); }
   function gravar() {
@@ -183,7 +209,8 @@
   function aviso(el, ctx) {
     if (!el) return; P = ctx;
     var mostrar = function () {
-      var ab = (itens || []).filter(function (i) { return !i.visto; });
+      limpar();
+      var ab = (itens || []).filter(function (i) { return !i.visto && !ehComunicado(i); });
       if (!ab.length) { el.innerHTML = ""; return; }
       var h = hoje(), np = ab.filter(function (i) { return i.tipo === "nota"; }), pg = ab.filter(function (i) { return i.tipo === "pag"; });
       var hojeP = pg.filter(function (i) { return i.vcto && i.vcto <= h; }), tot = 0; hojeP.forEach(function (i) { tot += i.valor; });
@@ -201,12 +228,13 @@
   function ver(c, ctx) {
     P = ctx;
     if (itens === null) { c.innerHTML = '<div class="cartao vazio">Carregando os avisos...</div>'; carregar(function () { ver(c, P); }); return; }
+    limpar();
     var h = hoje(), lista = itens.slice().sort(function (a, b) { return (a.vcto || "9999") < (b.vcto || "9999") ? -1 : 1; });
     var f = filtro;
-    lista = lista.filter(function (i) { return f === "todos" || (f === "abertos" ? !i.visto : f === "pag" ? i.tipo === "pag" : f === "nota" ? i.tipo === "nota" : i.visto); });
-    var nAb = itens.filter(function (i) { return !i.visto; }).length;
+    lista = lista.filter(function (i) { return f === "todos" || (f === "abertos" ? !i.visto : f === "pag" ? i.tipo === "pag" : f === "nota" ? i.tipo === "nota" && !ehComunicado(i) : f === "com" ? ehComunicado(i) : i.visto); });
+    var nAb = itens.filter(function (i) { return !i.visto; }).length, nCom = itens.filter(ehComunicado).length;
     var linhas = lista.map(function (i) {
-      var s = situacao(i), nf = notaDe(i), ob = obraDe(i);
+      var com = ehComunicado(i), s = com ? { t: "📢 comunicado · some após " + dataBr(expiraEm(i, itens)).slice(0, 5), c: "atencao" } : situacao(i), nf = notaDe(i), ob = obraDe(i);
       var det = [];
       if (i.loja) det.push("loja " + esc(i.loja));
       if (i.doc) det.push("Núm. Doc " + esc(i.doc)); else if (i.nota) det.push("NF " + esc(i.nota));
@@ -220,14 +248,14 @@
       if (i.tipo === "pag" && i.nota) cruz = nf ? (nf.recebido ? '<span class="selo bom">nota ' + esc(nf.numero_nota) + " já marcada como recebida</span>" : '<button class="peq" data-av-rec="' + esc(i.id) + '">✅ Marcar a nota ' + esc(nf.numero_nota) + " como recebida</button>") : '<span class="selo atencao">nota ' + esc(i.nota) + " não encontrada em 💼 Notas</span>";
       if (i.tipo === "nota" && ob) cruz = '<span class="peq mudo">serviço lançado em Serviços BH</span>';
       else if (i.tipo === "nota" && i.nota && nf) cruz = '<span class="selo bom">nota ' + esc(nf.numero_nota) + " já lançada em 💼 Notas e resultado</span>";
-      return '<div class="cartao" style="margin:6px 0"><div class="linha" style="justify-content:space-between;gap:8px"><b>' + (i.tipo === "pag" ? "💰 " : "🧾 ") + esc(i.fornecedor || "(sem nome)") + '</b><span class="selo ' + s.c + '">' + s.t + "</span></div>" +
-        '<div class="peq">' + (i.vcto ? "Vcto <b>" + dataBr(i.vcto) + "</b> · " : "") + (i.valor ? "<b>" + din(i.valor) + "</b> · " : "") + det.join(" · ") + "</div>" +
+      return '<div class="cartao" style="margin:6px 0"><div class="linha" style="justify-content:space-between;gap:8px"><b>' + (i.tipo === "pag" ? "💰 " : com ? "📢 " : "🧾 ") + esc(i.fornecedor || "(sem nome)") + '</b><span class="selo ' + s.c + '">' + s.t + "</span></div>" +
+        '<div class="peq">' + (i.vcto ? (com ? "Data <b>" : "Vcto <b>") + dataBr(com ? dataDe(i) : i.vcto) + "</b> · " : "") + (i.valor ? "<b>" + din(i.valor) + "</b> · " : "") + det.join(" · ") + "</div>" +
         (cruz ? '<div style="margin-top:4px">' + cruz + "</div>" : "") +
-        '<div class="linha" style="gap:6px;margin-top:6px"><button class="peq" data-av-ok="' + esc(i.id) + '">' + (i.visto ? "↩ Reabrir" : i.tipo === "nota" ? "✔ Já emiti" : "✔ Conferido") + '</button><button class="peq" data-av-det="' + esc(i.id) + '">🔎 Texto original</button><button class="peq perigo" data-av-del="' + esc(i.id) + '">🗑</button></div></div>';
+        '<div class="linha" style="gap:6px;margin-top:6px"><button class="peq" data-av-ok="' + esc(i.id) + '">' + (i.visto ? "↩ Reabrir" : com ? "✔ Li" : i.tipo === "nota" ? "✔ Já emiti" : "✔ Conferido") + '</button><button class="peq" data-av-det="' + esc(i.id) + '">🔎 Texto original</button><button class="peq perigo" data-av-del="' + esc(i.id) + '">🗑</button></div></div>';
     }).join("");
     c.innerHTML = '<div class="cab-secao"><h2>📬 Avisos do BH</h2><span><button class="prim" id="av-novo">➕ Colar / enviar aviso</button></span></div>' +
       '<p class="mudo peq" style="margin-top:-4px">Cole aqui o texto da tabela que o BH envia (pagamentos, depósitos, PIX, pedidos de nota) ou envie o print/PDF. O app separa as linhas da AGE, guarda os detalhes e avisa na tela <b>Hoje</b>.</p>' +
-      '<div class="linha" style="gap:6px;flex-wrap:wrap;margin:6px 0">' + [["abertos", "Em aberto (" + nAb + ")"], ["pag", "💰 Pagamentos"], ["nota", "🧾 Pedidos de nota"], ["feitos", "Conferidos"], ["todos", "Todos"]].map(function (x) { return '<button class="peq' + (f === x[0] ? " prim" : "") + '" data-av-f="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="linha" style="gap:6px;flex-wrap:wrap;margin:6px 0">' + [["abertos", "Em aberto (" + nAb + ")"], ["pag", "💰 Pagamentos"], ["nota", "🧾 Pedidos de nota"], ["com", "📢 Comunicados (" + nCom + ")"], ["feitos", "Conferidos"], ["todos", "Todos"]].map(function (x) { return '<button class="peq' + (f === x[0] ? " prim" : "") + '" data-av-f="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       (linhas || '<div class="cartao vazio">Nada por aqui' + (itens.length ? " neste filtro" : " ainda: toque em “Colar / enviar aviso”") + ".</div>");
     $("#av-novo", c).onclick = function () { novo(c); };
     $$("[data-av-f]", c).forEach(function (b) { b.onclick = function () { filtro = b.dataset.avF; ver(c, P); }; });
@@ -283,9 +311,10 @@
         var sel = $$("[data-av-sel]", el).filter(function (x) { return x.checked; }).map(function (x) { return rs[Number(x.dataset.avSel)]; });
         if (!sel.length) { A.avisar("Marque ao menos uma linha.", "erro"); return; }
         var b = this; A.ocupado(b, true, "Salvando...");
+        var lote = "l" + Date.now().toString(36);
         sel.forEach(function (r) {
           var k = chaveDe(r); if (itens.some(function (i) { return chaveDe(i) === k; })) return;
-          r.id = "av" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); r.em = hoje(); r.visto = false; delete r.age; delete r.semVcto; delete r.confira;
+          r.id = "av" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); r.em = hoje(); r.lote = lote; r.visto = false; delete r.age; delete r.semVcto; delete r.confira;
           itens.push(r);
         });
         gravar().then(function () { A.avisar(sel.length + " aviso(s) guardado(s)", "ok"); }, function () { A.avisar("Guardado só neste aparelho (rode o SQL das Configurações para a tabela app_config).", "erro"); })
@@ -295,5 +324,5 @@
     if (inicial) { $("#av-txt", el).value = inicial; ler(); }
   }
 
-  window.AGE_BH = { abertos: function () { return (itens || []).filter(function (i) { return !i.visto; }).length; }, reconhece: function (t) { return lerDespesa(t).length > 0 || /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
+  window.AGE_BH = { abertos: function () { return (itens || []).filter(function (i) { return !i.visto && !ehComunicado(i); }).length; }, _comunicado: ehComunicado, _expira: expiraEm, _limpar: limpar, reconhece: function (t) { return lerDespesa(t).length > 0 || /PROTOCOLO|DEPOSITOS? ?\/? ?PIX|ENTREGUES? AO SETOR|PRESTADORES? N[AÃ]O LAN|PEDIDOS? DE NOTA|\bVCTO\b/.test(sa(t)) && lerTexto(t).length > 0; }, abrir: function (ctx, texto) { P = ctx; var abre = function () { novo($("#conteudo"), texto); }; if (itens === null) carregar(abre); else abre(); }, ver: ver, aviso: aviso, lerTexto: lerTexto, recarregar: function () { itens = null; } };
 })();
