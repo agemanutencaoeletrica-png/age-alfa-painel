@@ -380,6 +380,28 @@
     var pe = pessoaDe(pt);
     return "Olá, " + primeiro(pt.nome) + "! O cliente " + it.cliente + " pagou o serviço (" + it.servico + "), total de " + din(it.total) + ".\nSua parte (" + String(pt.pct).replace(".", ",") + "%) é de " + din(parteValor(it, pt)) + ". Vou fazer o repasse e te aviso com o comprovante.\n" + empresaNome();
   }
+  // acompanhamento ao sócio/parceiro em qualquer fase (WhatsApp): serviço, valores, o que já entrou e a parte dele
+  function msgAcompanha(it, pt) {
+    var rec = recebido(it), sd = saldo(it), parte = parteValor(it, pt);
+    return "Olá, " + primeiro(pt.nome) + "! Segue o andamento do serviço combinado:\n\n" +
+      "Cliente: " + it.cliente + "\nServiço: " + it.servico + "\n" +
+      "Valor combinado: " + din(it.total) + " (entrada " + String(it.pct_entrada).replace(".", ",") + "% = " + din(it.total * it.pct_entrada / 100) + ")\n" +
+      ((it.pagamentos || []).length ? "Já recebido: " + din(rec) + "\n" + it.pagamentos.map(function (x) { return "• " + A.dataSimples(x.data) + " — " + din(x.valor) + " (" + x.tipo + ")"; }).join("\n") + "\n" : "Ainda não houve pagamento do cliente.\n") +
+      (it.quitado_em ? "Situação: QUITADO\n" : "Saldo a receber: " + din(sd) + "\n") +
+      "\nSua parte: " + String(pt.pct).replace(".", ",") + "% do total = " + din(parte) + (it.quitado_em ? "" : " (a acertar quando o cliente quitar)") + ".\n" + empresaNome();
+  }
+  function avisarSocios(it) {
+    var pts = it.partes || [];
+    if (!pts.length) { A.avisar("Este serviço não tem sócio nem parceiro. Escolha em ✏️ Editar.", "erro"); return; }
+    var j = A.janela('<p class="mudo peq" style="margin-top:0">Escolha quem vai receber o resumo do serviço de <b>' + esc(it.cliente) + "</b>. A mensagem abre no WhatsApp para você revisar e tocar em enviar (o app não envia sozinho).</p><div id=\"as-l\"></div>", { titulo: "📲 Avisar sócio no WhatsApp", larga: true });
+    $("#as-l", j.el).innerHTML = pts.map(function (pt, i) { var pe = pessoaDe(pt); return '<div class="cartao" style="margin:6px 0"><div class="linha"><b>' + esc(pt.nome) + "</b> · " + (pt.k === "s" ? "👔 sócio" : "🤝 parceiro") + ' <span class="dir">' + String(pt.pct).replace(".", ",") + "% = " + din(parteValor(it, pt)) + '</span></div><button class="peq prim" data-as="' + i + '">📲 ' + (pe.fone ? "WhatsApp de " + esc(primeiro(pt.nome)) : "Mensagem") + "</button>" + (pe.fone ? "" : ' <span class="peq mudo">Sem telefone cadastrado: abre sem destinatário.</span>') + "</div>"; }).join("");
+    $$("[data-as]", j.el).forEach(function (b) { b.onclick = function () {
+      var pt = pts[Number(b.dataset.as)], pe = pessoaDe(pt);
+      var jm = A.janela('<textarea id="am-t" rows="13" style="width:100%">' + esc(msgAcompanha(it, pt)) + '</textarea><div class="acoes"><button class="prim" id="am-sh">📲 ' + (pe.fone ? "Enviar para " + esc(primeiro(pt.nome)) : "Enviar") + '</button><button id="am-cp">📋 Copiar</button></div>', { titulo: "📲 Mensagem para " + pt.nome });
+      $("#am-cp", jm.el).onclick = function () { copiar($("#am-t", jm.el).value, "Mensagem copiada"); };
+      $("#am-sh", jm.el).onclick = function () { compartilhar($("#am-t", jm.el).value, pe.fone); };
+    }; });
+  }
   function repasses(it) {
     var pts = it.partes || [];
     if (!pts.length) { A.avisar("Este serviço não tem sócio nem parceiro com parte.", "erro"); return; }
@@ -441,7 +463,7 @@
         ((x.pagamentos || []).length ? '<div class="peq" style="margin-top:4px">' + x.pagamentos.map(function (p) { return "• " + esc(A.dataSimples(p.data)) + " — " + din(p.valor) + " (" + esc(p.tipo) + ') <button class="peq" data-cb-rec="' + x.id + "|" + p.id + '">🧾 Recibo</button>'; }).join("<br>") + "</div>" : "") +
         (pts.length ? '<div class="peq mudo" style="margin-top:4px">Partes: ' + pts.map(function (pt) { return esc(primeiro(pt.nome)) + " " + String(pt.pct).replace(".", ",") + "% (" + din(parteValor(x, pt)) + ")"; }).join(" · ") + (x.quitado_em ? (pend ? ' · <b style="color:var(--critico)">' + pend + " repasse(s) a lançar</b>" : " · ✔ repasses lançados") : "") + "</div>" : "") +
         '<div class="acoes" style="margin-top:6px">' + (x.quitado_em ? "" : '<label class="botao peq prim" style="cursor:pointer">📥 Comprovante<input type="file" class="oculto" accept="image/*,.pdf,.docx,application/pdf" data-cb-arq="' + x.id + '"></label><button class="peq" data-cb-pag="' + x.id + '">✍️ Lançar pagamento</button>') +
-        (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") +
+        (!x.quitado_em && (x.pagamentos || []).length ? '<button class="peq" data-cb-cob="' + x.id + '">📋 Cobrar saldo</button>' : "") + (x.quitado_em && pts.length ? '<button class="peq' + (pend ? " prim" : "") + '" data-cb-rep="' + x.id + '">💸 Repasses</button>' : "") + (pts.length ? '<button class="peq" data-cb-av="' + x.id + '">📲 Avisar sócio</button>' : "") +
         '<button class="peq" data-cb-ed="' + x.id + '">✏️ Editar</button><button class="peq perigo" data-cb-ap="' + x.id + '">Apagar</button></div></div>';
     }
     c.innerHTML = '<div class="cab-secao"><h2>📋 Serviço combinado</h2></div>' +
@@ -457,6 +479,7 @@
     $$("[data-cb-arq]", c).forEach(function (i) { i.onchange = function () { var f = this.files && this.files[0]; this.value = ""; if (f) porArquivo(f, achar(i.dataset.cbArq)); }; });
     $$("[data-cb-pag]", c).forEach(function (b) { b.onclick = function () { janelaPagamento(achar(b.dataset.cbPag), {}, null); }; });
     $$("[data-cb-cob]", c).forEach(function (b) { b.onclick = function () { cobranca(achar(b.dataset.cbCob)); }; });
+    $$("[data-cb-av]", c).forEach(function (b) { b.onclick = function () { avisarSocios(achar(b.dataset.cbAv)); }; });
     $$("[data-cb-rep]", c).forEach(function (b) { b.onclick = function () { repasses(achar(b.dataset.cbRep)); }; });
     $$("[data-cb-rec]", c).forEach(function (b) { b.onclick = function () { var v = b.dataset.cbRec.split("|"), x = achar(v[0]), p = (x.pagamentos || []).filter(function (z) { return z.id === v[1]; })[0]; if (x && p) recibo(x, p); }; });
     $$("[data-cb-ed]", c).forEach(function (b) { b.onclick = function () { form(achar(b.dataset.cbEd), rec); }; });
