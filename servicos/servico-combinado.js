@@ -1103,7 +1103,7 @@
         linha("Total de mao de obra", din(cc.mo), true);
       }
       titulo("Calculo da sua parte");
-      linha("Valor do servico", din(cc.bruto));
+      if (!(pt.k === "p" && cc.fixo)) linha("Valor do servico", din(cc.bruto));   // parceiro com valor fixo: nao ve o valor total do servico (so a parte dele)
       if (cc.mo) linha("(-) Mao de obra paga", din(cc.mo));
       if (cc.imp) linha("(-) Imposto (" + String(cc.pcImp).replace(".", ",") + "% do servico)", din(cc.imp));
       if (cc.mo || cc.imp) linha("Valor liquido", din(cc.liq), true);
