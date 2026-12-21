@@ -51,12 +51,22 @@
   function parteValor(it, pt) { return r2(it.total * (Number(pt.pct) || 0) / 100); }
 
   // ---------- formulário do serviço combinado ----------
+  // rascunho do formulário NOVO: guarda sozinho o que foi digitado (neste aparelho) e volta na próxima abertura
+  var RASC = "age_combinado_rascunho";
+  function lerRasc() { try { var r = JSON.parse(localStorage.getItem(RASC) || "null"); return r && typeof r === "object" ? r : null; } catch (e) { return null; } }
+  function gravarRasc(r) { try { if (r) localStorage.setItem(RASC, JSON.stringify(r)); else localStorage.removeItem(RASC); } catch (e) { /* sem armazenamento */ } }
+  function ultimoDoCliente(nome) { var n = norm(nome); if (!n) return null; return cfg.itens.filter(function (x) { return norm(x.cliente) === n; }).sort(function (a, b) { return String(b.criado_em || "").localeCompare(String(a.criado_em || "")); })[0] || null; }
+
   function form(it0, depois) {
+    var rasc = it0 ? null : lerRasc(), doRasc = !!(rasc && (rasc.cliente || rasc.servico || rasc.total || rasc.obs || (rasc.partes || []).length));
     var d = Object.assign({ pct_entrada: 50, partes: [] }, it0 || {}), partes = (d.partes || []).map(function (x) { return Object.assign({}, x); });
+    if (doRasc) { d = Object.assign(d, { cliente: rasc.cliente || "", servico: rasc.servico || "", total: A.lerNumero(rasc.total) || 0, pct_entrada: A.lerNumero(rasc.pct) || 50, obs: rasc.obs || "" }); partes = (rasc.partes || []).map(function (x) { return Object.assign({}, x); }); }
+    var clientes = [], servicosAnt = [];
+    cfg.itens.forEach(function (x) { if (x.cliente && clientes.indexOf(x.cliente) < 0) clientes.push(x.cliente); if (x.servico && servicosAnt.indexOf(x.servico) < 0) servicosAnt.push(x.servico); });
     var ps = pessoas();
     var j = A.janela(
       '<p class="mudo peq" style="margin-top:0">O que foi combinado com o cliente. Cada pagamento que ele fizer entra aqui, gera o recibo e, quando quitar, a parte de cada pessoa abaixo é lançada. <b>Não é nota fiscal.</b></p>' +
-      '<label for="cb-cli">Cliente *</label><input id="cb-cli" maxlength="160" value="' + esc(d.cliente || "") + '">' +
+      '<label for="cb-cli">Cliente *</label><input id="cb-cli" maxlength="160" list="cb-clis" autocomplete="off" value="' + esc(d.cliente || "") + '"><datalist id="cb-clis">' + clientes.map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>" +
       '<label for="cb-srv">Serviço combinado * (ex.: pintura, lavagem…)</label><textarea id="cb-srv" rows="2" maxlength="600">' + esc(d.servico || "") + "</textarea>" +
       '<div class="duas"><div><label for="cb-tot">Valor total (R$) *</label><input id="cb-tot" inputmode="decimal" value="' + (d.total ? String(d.total).replace(".", ",") : "") + '"></div>' +
       '<div><label for="cb-pct">Entrada combinada (%)</label><input id="cb-pct" inputmode="decimal" value="' + esc(String(d.pct_entrada || 50).replace(".", ",")) + '"></div></div>' +
@@ -64,6 +74,7 @@
       "<b>Quem recebe parte quando o cliente quitar (% do valor total)</b>" +
       '<div id="cb-partes"></div><div class="linha" style="justify-content:space-between"><button type="button" class="peq" id="cb-mais">➕ Sócio ou parceiro</button><span id="cb-soma" class="peq"></span></div>' +
       '<label for="cb-obs">Observação</label><input id="cb-obs" maxlength="300" value="' + esc(d.obs || "") + '">' +
+      (it0 ? "" : '<p id="cb-rasc" class="peq mudo" style="margin:6px 0">' + (doRasc ? "📝 Voltei com o que você tinha digitado. " : "📝 O que você digita fica guardado até salvar. ") + '<a href="#" id="cb-limpa">🧹 Começar do zero</a></p>') +
       '<div class="acoes"><button class="prim" id="cb-ok">💾 Salvar</button><button id="cb-x">Cancelar</button></div>', { titulo: it0 ? "✏️ Serviço combinado" : "📋 Novo serviço combinado", larga: true });
     var el = j.el;
     function opcoes(sel) {
@@ -87,9 +98,28 @@
       var t = r2(partes.reduce(function (s, x) { return s + (Number(x.pct) || 0); }, 0)), v = A.lerNumero($("#cb-tot", el).value) || 0;
       $("#cb-soma", el).innerHTML = "Soma: <b>" + String(t).replace(".", ",") + "%</b>" + (v > 0 ? " · fica com a AGE: <b>" + din(v * Math.max(0, 100 - t) / 100) + "</b>" : "") + (t > 100 ? ' <span style="color:var(--critico)">passa de 100%</span>' : "");
       var pc = A.lerNumero($("#cb-pct", el).value) || 0;
+      guardarRasc();
       $("#cb-ent", el).textContent = v > 0 && pc > 0 ? "Entrada de " + din(v * pc / 100) + " · saldo de " + din(v - r2(v * pc / 100)) : "";
     }
     ["#cb-tot", "#cb-pct"].forEach(function (s) { $(s, el).oninput = soma; });
+    function guardarRasc() {
+      if (it0) return;
+      gravarRasc({ cliente: $("#cb-cli", el).value, servico: $("#cb-srv", el).value, total: $("#cb-tot", el).value, pct: $("#cb-pct", el).value, obs: $("#cb-obs", el).value, partes: partes.filter(function (x) { return x.k && x.id; }) });
+    }
+    if (!it0) {
+      ["#cb-cli", "#cb-srv", "#cb-tot", "#cb-pct", "#cb-obs"].forEach(function (s) { $(s, el).addEventListener("input", guardarRasc); });
+      el.addEventListener("change", guardarRasc);
+      // cliente já conhecido: repete a entrada, o serviço e quem recebe parte do último serviço dele (só se ainda estiver em branco)
+      $("#cb-cli", el).addEventListener("change", function () {
+        var u = ultimoDoCliente(this.value); if (!u) return;
+        var srv = $("#cb-srv", el), semPartes = !partes.length, usou = [];
+        if (!srv.value.trim() && u.servico) { srv.value = u.servico; usou.push("serviço"); }
+        if (semPartes && (u.partes || []).length) { partes = u.partes.map(function (x) { return Object.assign({}, x); }); desenharPartes(); usou.push("quem recebe parte"); }
+        if (u.pct_entrada && A.lerNumero($("#cb-pct", el).value) === 50 && Number(u.pct_entrada) !== 50) { $("#cb-pct", el).value = String(u.pct_entrada).replace(".", ","); usou.push("entrada"); }
+        if (usou.length) { A.avisar("Repeti do último serviço de " + u.cliente + ": " + usou.join(", ") + ". Confira e mude o que precisar.", "ok"); soma(); guardarRasc(); }
+      });
+      $("#cb-limpa", el).onclick = function (ev) { ev.preventDefault(); gravarRasc(null); j.fechar(); form(null, depois); };
+    }
     $("#cb-mais", el).onclick = function () { if (!ps.length) { A.avisar("Cadastre antes o sócio (👔 Sócios) ou o parceiro (🤝 Parceiros).", "erro"); return; } partes.push({ k: "", id: "", nome: "", pct: 0 }); desenharPartes(); };
     desenharPartes();
     $("#cb-x", el).onclick = function () { j.fechar(); };
@@ -110,7 +140,7 @@
       var n = Object.assign({ pagamentos: [], gerados: {} }, it0 || {}, { id: (it0 && it0.id) || A.uuid(), cliente: cli, servico: srv, total: tot, pct_entrada: pc, partes: pts.map(function (x) { return { k: x.k, id: x.id, nome: x.nome, pct: Number(x.pct) }; }), obs: $("#cb-obs", el).value.trim(), criado_em: (it0 && it0.criado_em) || new Date().toISOString() });
       var ant = cfg.itens.slice(); A.ocupado(b, true, "Salvando...");
       cfg.itens = it0 ? cfg.itens.map(function (x) { return x.id === n.id ? n : x; }) : [n].concat(cfg.itens);
-      gravar().then(function () { j.fechar(); A.avisar("📋 Serviço combinado salvo.", "ok"); if (depois) depois(n); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
+      gravar().then(function () { if (!it0) gravarRasc(null); j.fechar(); A.avisar("📋 Serviço combinado salvo.", "ok"); if (depois) depois(n); }).catch(function (e) { cfg.itens = ant; A.ocupado(b, false); A.avisar(A.msgErro(e), "erro"); });
     };
   }
 
