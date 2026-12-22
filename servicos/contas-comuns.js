@@ -101,7 +101,7 @@
   }
   function desenhar(c) {
     var tt = somaPartes(lista, false), pg = somaPartes(lista.filter(function (x) { return x.pago_em; }), true), ab = lista.filter(function (x) { return !x.pago_em; }), ap = somaPartes(ab, false), at = somaPartes(atrasadas, false);
-    c.innerHTML = '<div class="' + (embutido ? "acoes" : "cab-secao") + '">' + (embutido ? "" : "<h2>🏡 Contas comuns</h2>") + '<span><button class="prim" id="cm-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta comum</button> <button class="peq" id="cm-pct">⚙ Divisão padrão (' + pctPadrao + "% / " + (100 - pctPadrao) + "%)</button></span></div>" +
+    c.innerHTML = '<div class="' + (embutido ? "acoes" : "cab-secao") + '">' + (embutido ? "" : "<h2>🏡 Contas comuns</h2>") + '<span><button class="prim" id="cm-nova"' + (semTab ? " disabled" : "") + '>+ Lançar conta comum</button> <button class="peq" id="cm-braga">🧱 Compras de material (Braga)</button> <button class="peq" id="cm-pct">⚙ Divisão padrão (' + pctPadrao + "% / " + (100 - pctPadrao) + "%)</button></span></div>" +
       (semTab ? '<div class="aviso">Para usar, rode no Supabase o <b>contas-casa.sql</b> (se ainda não rodou) e o <b>contas-comuns.sql</b>, e atualize o app.</div>' : "") +
       '<p class="mudo peq" style="margin-top:-4px">Água, luz, internet, aluguel e outras contas da casa dos dois, <b>separadas das contas pessoais</b>. Cada conta pode ter <b>outro titular</b> (nome e CPF/CNPJ). O que você lançar aqui <b>entra sozinho</b> nas contas de Antônio e de Elaine (em 🏠 Contas de casa), na divisão escolhida.</p>' +
       (atrasadas.length ? '<div class="aviso" style="border-left:4px solid #c0392b"><b>⚠ ' + atrasadas.length + " conta(s) comum(ns) atrasada(s) — " + din(at.tot) + "</b>" + atrasadas.slice(0, 8).map(function (x) { var d = -dias(hoje(), x.vencimento); return '<div class="peq" style="margin-top:3px">' + esc(x.nome) + " — " + din(x.valor) + " — venceu em " + esc(dataBr(x.vencimento)) + " (há " + d + " dia" + (d === 1 ? "" : "s") + ') <button class="peq prim" data-cm-pg="' + esc(x.id) + '">✔ Paguei</button></div>'; }).join("") + "</div>" : "") +
@@ -116,6 +116,7 @@
           '<button class="peq" data-cm-mod="' + esc(m.id) + '">' + (m.ativo ? "🛑 Parar" : "▶ Retomar") + "</button></div>";
       }).join("") + "</details>" : "");
     $("#cm-nova", c).onclick = function () { lancar(null, c); };
+    if ($("#cm-braga", c)) $("#cm-braga", c).onclick = function () { if (!window.AGE_BRAGA) { A.avisar("Recarregue o app (Ctrl+Shift+R).", "erro"); return; } window.AGE_BRAGA.abrir(P, function () { recarregar(c); }); };
     $("#cm-pct", c).onclick = function () { divisaoPadrao(c); };
     if ($("#cm-mes", c)) $("#cm-mes", c).onchange = function () { if (this.value) { mes = this.value; recarregar(c); } };
     $("#cm-cp", c).onclick = function () { var t = resumoTexto(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { A.avisar("Resumo copiado", "ok"); }, function () { window.prompt("Copie:", t); }); else window.prompt("Copie:", t); };
