@@ -89,6 +89,33 @@
   function contar(x) { return x.antes.length + x.servico.length + x.orc.length; }
   function nomeArq(x) { return sa((x.o.chamado ? "chamado-" + x.o.chamado + "-" : "") + (x.o.cliente || "servico") + "-" + dataDe(x.quando)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70); }
 
+  // 📱 fotos da galeria (qualquer tamanho) → JPEG de até 1600 px, que o portal 360 aceita (200 a 2000 px). Não guarda nada; só prepara para baixar/compartilhar.
+  function prepararParaPortal() {
+    var j = A.janela('<p class="mudo peq" style="margin-top:0">Escolha as fotos do celular (pode marcar várias). O app deixa cada uma com <b>no máximo 1600 px</b>, que o portal 360 aceita. O carimbo que já estiver na foto fica; nada é guardado no app.</p>' +
+      '<input type="file" id="pp-arq" accept="image/*" multiple><div id="pp-res" style="margin-top:10px"></div>', { titulo: "📱 Fotos para o portal 360" });
+    var prontos = [];
+    $("#pp-arq", j.el).onchange = function () {
+      var fs = Array.prototype.slice.call(this.files || []), res = $("#pp-res", j.el);
+      if (!fs.length) return;
+      res.innerHTML = '<p class="mudo peq">Preparando ' + fs.length + " foto(s)...</p>"; prontos = [];
+      fs.reduce(function (seq, f, i) {
+        return seq.then(function () {
+          return A.prepararFoto(f, [], 1600).then(function (b) {
+            var nome = (String(f.name || "foto").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 40) || "foto") + "-portal.jpg";
+            prontos.push(new File([b], nome, { type: "image/jpeg" }));
+          }).catch(function () { prontos.push(null); });
+        });
+      }, Promise.resolve()).then(function () {
+        var ok = prontos.filter(Boolean), falhas = prontos.length - ok.length;
+        res.innerHTML = '<p>✅ <b>' + ok.length + "</b> foto(s) pronta(s) para o portal." + (falhas ? ' <span class="aviso erro peq">' + falhas + " não abriu(ram).</span>" : "") + "</p>" +
+          "<ul class='peq'>" + ok.map(function (f) { return "<li>" + esc(f.name) + " · " + Math.round(f.size / 1024) + " KB</li>"; }).join("") + "</ul>" +
+          '<div class="acoes"><button class="prim" id="pp-comp">📤 Compartilhar / salvar na galeria</button><button id="pp-baixar">⬇️ Baixar</button></div>' +
+          '<p class="mudo peq">No celular, "Compartilhar" permite salvar na Galeria; depois escolha as fotos no portal 360.</p>';
+        $("#pp-baixar", res).onclick = function () { ok.forEach(function (f, i) { setTimeout(function () { P.baixar(f, f.name); }, i * 400); }); };
+        $("#pp-comp", res).onclick = function () { A.compartilhar({ titulo: "Fotos para o portal 360", texto: "", arquivos: ok }); };
+      });
+    };
+  }
   function ver(c, ctx) {
     P = ctx; CONT = c;
     c.innerHTML = '<div class="cab-secao"><h2>🖼 Arquivo de fotos</h2></div>' +
@@ -96,7 +123,9 @@
       '<div class="filtros"><select id="af-dias" aria-label="Período"><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option><option value="">Tudo</option></select>' +
       '<select id="af-tipo" aria-label="Tipo de foto"><option value="">Todas as fotos</option><option value="antes">Só ANTES</option><option value="servico">Só serviço realizado</option><option value="orcamento">Só orçamento</option></select>' +
       '<select id="af-portal" aria-label="Lançamento no portal 360"><option value="">Portal 360: todos</option><option value="falta">⏳ Falta lançar no portal 360</option><option value="ok">✅ Já lançados no portal 360</option></select>' +
-      '<input id="af-busca" type="search" placeholder="Buscar loja, nº do chamado, endereço ou serviço"></div><div id="af-res"></div><div id="af-aud"></div>';
+      '<input id="af-busca" type="search" placeholder="Buscar loja, nº do chamado, endereço ou serviço"></div>' +
+      '<div class="acoes" style="margin:6px 0"><button id="af-prep" title="Pega fotos do celular/computador e deixa no tamanho que o portal 360 aceita (200 a 2000 px)">📱 Preparar fotos do celular para o portal 360</button></div><div id="af-res"></div><div id="af-aud"></div>';
+    $("#af-prep", c).onclick = prepararParaPortal;
     $("#af-dias", c).value = F.dias; $("#af-tipo", c).value = F.tipo; $("#af-busca", c).value = F.busca; $("#af-portal", c).value = F.portal;
     $("#af-portal", c).onchange = function () { F.portal = this.value; F.lim = 30; lista(c); };
     $("#af-dias", c).onchange = function () { F.dias = this.value; F.lim = 30; lista(c); };
