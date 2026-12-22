@@ -369,11 +369,22 @@
   }
   // ---------- tirar as fotos do app: compartilhar (WhatsApp...) ou baixar ----------
   function nomeArq(t) { return semAcento(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "foto"; }
+  // o portal 360 só aceita imagem de 200 a 2000 px: foto maior é reduzida (o carimbo já faz parte da imagem); as demais saem iguais
+  function limitarParaPortal(b) {
+    if (!/^image\/(jpeg|png|webp)/.test(b.type) || !window.createImageBitmap) return b;
+    return createImageBitmap(b, { imageOrientation: "from-image" }).then(function (img) {
+      var w = img.width, h = img.height, m = Math.max(w, h);
+      if (m <= 2000) { if (img.close) img.close(); return b; }
+      var k = 1900 / m, cv = document.createElement("canvas"); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); if (img.close) img.close();
+      return new Promise(function (ok) { cv.toBlob(function (n) { ok(n || b); }, "image/jpeg", 0.92); });
+    }).catch(function () { return b; });
+  }
   function arquivosDasFotos(caminhos, prefixo) {
     return q(sb.storage.from("fotos").createSignedUrls(caminhos, 600)).then(function (lista) {
       return Promise.all((lista || []).map(function (x, i) {
         if (!x.signedUrl) return null;
-        return fetch(x.signedUrl).then(function (r) { return r.blob(); }).then(function (b) {
+        return fetch(x.signedUrl).then(function (r) { return r.blob(); }).then(limitarParaPortal).then(function (b) {
           return new File([b], nomeArq(prefixo) + "-" + (i + 1) + ".jpg", { type: /^image\//.test(b.type) ? b.type : "image/jpeg" });
         }).catch(function () { return null; });
       }));
@@ -2584,16 +2595,25 @@
       return levarChamadosDaLoja(serv.filter(function (x) { return x.funcionario_id && x.status === "aberto"; })).catch(function () { return null; }).then(function () { return serv; });
     }).then(function (serv) {
       var feitos = {}; sel.forEach(function (c) { feitos[c.numero] = 1; });
+      // resumo do que foi lançado: data de abertura, nº do chamado e loja (para conferir)
+      var resumo = serv.map(function (x) {
+        var ob = porId(S.obras, x.obra_id) || {}, c = sel.filter(function (y) { return String(y.numero) === String(ob.chamado); })[0] || {};
+        return { data: c.data || "", num: ob.chamado || c.numero || "", loja: ob.cliente || "" };
+      });
+      var resumoTxt = resumo.map(function (r) { return (r.data || "sem data") + " · chamado " + r.num + " · " + r.loja; }).join("\n");
+      var resumoHtml = '<div class="cartao tabela-caixa" style="margin:8px 0"><table><thead><tr><th>Data</th><th>Chamado</th><th>Loja</th></tr></thead><tbody>' +
+        resumo.map(function (r) { return "<tr><td>" + (r.data ? esc(r.data) : '<span class="mudo">sem data</span>') + "</td><td><b>" + esc(r.num) + "</b></td><td>" + esc(r.loja) + "</td></tr>"; }).join("") + "</tbody></table></div>";
       gravarCaixa(lerCaixa().filter(function (c) { return !feitos[c.numero]; }));
       if (historico && auto) { auto(true, serv.length); return; }   // registro automático ao colar: fica na caixa, sem trocar de tela
       if (historico) {
         janela.fechar(); filtroExec.dias = ""; filtroExec.portal = "fin"; location.hash = "#executados"; rota();
         A.avisar("✅ " + serv.length + " finalizado" + (serv.length > 1 ? "s registrados" : " registrado") + " no histórico (aba Executados).", "ok");
+        A.janela("<p><b>" + serv.length + " finalizado" + (serv.length > 1 ? "s registrados" : " registrado") + " no histórico.</b></p>" + resumoHtml, { titulo: "Chamados registrados" });
         return;
       }
       janela.fechar(); filtroServ.func = "-";
       location.hash = "#servicos"; rota();
-      var jr = A.janela("<p><b>" + serv.length + " chamado" + (serv.length > 1 ? "s" : "") + " lançado" + (serv.length > 1 ? "s" : "") + ".</b></p><p>Agora direcione cada um a um funcionário (lista filtrada em “Sem funcionário”) ou monte a rota do dia com as lojas mais próximas umas das outras.</p>" +
+      var jr = A.janela("<p><b>" + serv.length + " chamado" + (serv.length > 1 ? "s" : "") + " lançado" + (serv.length > 1 ? "s" : "") + ".</b></p>" + resumoHtml + "<p>Agora direcione cada um a um funcionário (lista filtrada em “Sem funcionário”) ou monte a rota do dia com as lojas mais próximas umas das outras.</p>" +
         (Object.keys(mesmoFunc).length ? '<div class="aviso ok peq">👷 Já direcionados ao funcionário que atende a loja: ' + Object.keys(mesmoFunc).map(function (k) { return mesmoFunc[k] + " para " + esc(nomeFunc(k)); }).join(", ") + ". Troque na lista se precisar.</div>" : "") +
         '<div class="acoes"><button class="prim" id="cl-rota">🧭 Montar rota com as lojas</button><button id="cl-dir">Direcionar agora</button></div>', { titulo: "Chamados lançados" });
       $("#cl-dir", jr.el).onclick = function () { jr.fechar(); };
