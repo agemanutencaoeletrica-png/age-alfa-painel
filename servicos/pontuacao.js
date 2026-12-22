@@ -92,7 +92,7 @@
     c.innerHTML = CSS + '<div class="linha"><h2 style="margin:0">🏆 Pontuação dos chamados</h2><span class="dir mudo peq">só chamados finalizados</span></div>' +
       '<div class="sc-sel" id="sc-per">' + [["tudo", "Tudo"], ["365", "12 meses"], ["90", "90 dias"], ["30", "30 dias"]].map(function (x) { return '<button data-per="' + x[0] + '" class="' + (periodo === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       (!todos.length ? '<div class="aviso">Nenhum chamado finalizado no período. Envie os PDFs em <b>📥 Ler arquivo</b>: os finalizados entram no histórico e aparecem aqui.</div>' :
-      '<div class="sc"><div class="sc-hero"><div style="text-align:center">' + anel(geral, 190, 14, "geral") + '<div style="margin-top:4px;font-weight:800;letter-spacing:.2em;color:' + cor(geral) + '">' + rotulo(geral) + '</div><div class="peq mudo">ÍNDICE GERAL AGE</div></div>' +
+      '<div class="sc">' + (todos.filter(function (x) { return x.sv && !x.func; }).length ? '<div class="sc-ch" style="margin:0 0 10px">👷 <b>' + todos.filter(function (x) { return x.sv && !x.func; }).length + ' chamado(s) sem funcionário.</b> Quem fez todos? <select id="sc-todos">' + opcoes("") + '</select> <button id="sc-todos-ok" class="btn peq">Atribuir a todos</button></div>' : '') + '<div class="sc-hero"><div style="text-align:center">' + anel(geral, 190, 14, "geral") + '<div style="margin-top:4px;font-weight:800;letter-spacing:.2em;color:' + cor(geral) + '">' + rotulo(geral) + '</div><div class="peq mudo">ÍNDICE GERAL AGE</div></div>' +
       '<div class="sc-kpis"><div class="sc-kpi"><b>' + todos.length + '</b><span>chamados finalizados</span></div><div class="sc-kpi"><b>' + esc(A.dinheiro(valor)) + '</b><span>valor das ordens</span></div>' +
       '<div class="sc-kpi"><b>' + L.length + '</b><span>lojas atendidas</span></div><div class="sc-kpi"><b>' + (notas.length ? r1(notas.reduce(function (t, x) { return t + Number(x.pt.nota); }, 0) / notas.length) + " ⭐" : "—") + '</b><span>nota média (' + notas.length + ' com nota)</span></div>' +
       '<div class="sc-kpi"><b>' + (prazos.length ? Math.round(prazos.reduce(function (t, x) { return t + x.pt.dias; }, 0) / prazos.length) + " dias" : "—") + '</b><span>prazo médio até encerrar</span></div><div class="sc-kpi"><b>' + Math.round(semProb / todos.length * 100) + '%</b><span>sem reprovação/reclamação</span></div></div></div>' +
@@ -111,6 +111,16 @@
     setTimeout(function () { $$(".sc-arco", c).forEach(function (a) { a.setAttribute("stroke-dashoffset", a.dataset.off); }); $$(".sc-barra", c).forEach(function (b) { b.style.width = b.dataset.w + "%"; }); }, 60);
     $$("#sc-per button", c).forEach(function (b) { b.onclick = function () { periodo = b.dataset.per; ver(c, P); }; });
     $$("details.sc-loja", c).forEach(function (d) { d.addEventListener("toggle", function () { if (d.open) aberta = d.dataset.loja; else if (aberta === d.dataset.loja) aberta = ""; }); });
+    var bt = $("#sc-todos-ok", c);
+    if (bt) bt.onclick = function () {
+      var fid = $("#sc-todos", c).value; if (!fid) return A.avisar("Escolha quem fez.");
+      var ids = coletar().filter(function (x) { return x.sv && !x.func; }).map(function (x) { return x.sv.id; });
+      if (!ids.length) return;
+      (function (ok) {
+        if (!ok) return;
+        P.q(P.sb.from("servicos").update({ funcionario_id: fid }).in("id", ids).select()).then(function (rs) { (rs || []).forEach(function (n) { P.trocar(P.S.serv, n); }); A.avisar(ids.length + " chamados atualizados."); ver(c, P); }).catch(P.falhou);
+      })(A.confirmar("Registrar " + P.nomeFunc(fid) + " como quem fez os " + ids.length + " chamados que estão sem funcionário?"));
+    };
     $$("[data-sc-func]", c).forEach(function (s) {
       s.onchange = function () {
         if (!s.value) return;
