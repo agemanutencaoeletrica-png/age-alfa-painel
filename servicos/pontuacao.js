@@ -19,7 +19,9 @@
   function pontuar(o, svs) {
     var p = o.portal || {}, partes = [], dias = null;
     if (p.avaliacao && p.avaliacao.nota !== null && p.avaliacao.nota !== undefined) partes.push({ k: "nota", v: Math.max(0, Math.min(5, Number(p.avaliacao.nota))) / 5 * 100, w: 50 });
-    var a = iso2d(p.aberto_em), f = iso2d(p.finalizado_em);
+    // abertura/encerramento: do portal; se o chamado foi registrado por lista (sem esses campos), usa a abertura da obra e a conclusão do serviço
+    var cs = svs.filter(function (x) { return x.status === "concluido" && x.concluido_em; }).map(function (x) { return String(x.concluido_em).slice(0, 10); }).sort().pop();
+    var a = iso2d(p.aberto_em || o.chamado_aberto), f = iso2d(p.finalizado_em || cs);
     if (a && f && f >= a) { dias = Math.round((f - a) / 86400000); partes.push({ k: "prazo", v: pontosPrazo(dias), w: 30 }); }
     var retorno = svs.some(function (s) { return /^🔁 RETORNO/.test(String(s.descricao || "")); });
     partes.push({ k: "qual", v: p.reprovado || p.reclamacao ? 0 : retorno ? 40 : 100, w: 20 });
@@ -36,7 +38,7 @@
       if (!ehFin(o)) return;
       if (/reprov|cancel/i.test(o.portal.osSit || "")) { fora.push(o); return; }   // OS reprovada/cancelada: a AGE não executou/recebeu, fica fora da conta
       var svs = S.serv.filter(function (s) { return s.obra_id === o.id && s.status !== "cancelado"; });
-      var dt = iso2d(o.portal.finalizado_em) || iso2d(o.portal.aberto_em);
+      var dt = iso2d(o.portal.finalizado_em) || iso2d(o.portal.aberto_em) || iso2d(o.chamado_aberto);
       if (lim && dt && dt < lim) return;
       var com = svs.filter(function (s) { return s.funcionario_id; })[0], sv = com || svs[0] || null;
       var pt = pontuar(o, svs);
