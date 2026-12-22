@@ -7,6 +7,7 @@
   var CH = "testes_app", LOCAL = "age_testes_app";
   // [id, grupo, título, como testar, aba do painel (opcional), PR]
   var ITENS = [
+    ["p-dados-portal", "🖥️ Painel do dono", "Dados do chamado no portal", "Ler o PDF de um chamado finalizado (📥 Ler arquivo) e abrir o serviço: o quadro \"📋 Dados do chamado no portal\" deve mostrar encerramento, árvore, atendente, totais, requisição e avaliação."],
     ["p-resumo-chamados", "🖥️ Painel do dono", "Resumo ao lançar chamados", "Colar a lista de chamados do BH na caixa e tocar em Lançar: a janela \"Chamados lançados\" deve mostrar data, nº do chamado e loja de cada um."],
     ["p-braga-casa", "🖥️ Painel do dono", "Compras de material da casa (Braga)", "🏠 Contas de casa → 🏡 Contas comuns → 🧱 Compras de material (Braga): lançar uma nota (ler ou digitar), conferir que vira conta comum 50/50 com vencimento dia 5 do mês seguinte; 💸 Paguei o fiado: ler o Pix, marcar as notas (a soma tem que fechar) e dar baixa; conferir que NADA aparece em 🧾 Compras nem nas somas da firma."],
     ["p-mascara-dinheiro", "🖥️ Painel do dono", "Campos de valor em R$ com máscara", "Em Notas e resultado → ➕ Lançar à mão: digitar 173460 no valor bruto deve mostrar R$ 1.734,60; apagar com a tecla volta um dígito; campos de % e quantidade ficam como eram. Conferir também no celular (teclado) e em Impostos, Pagamentos e Serviço combinado."],

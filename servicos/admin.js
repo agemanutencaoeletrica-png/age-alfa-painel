@@ -771,7 +771,7 @@
   // menu = abas do app (menos as que você escondeu) + abas personalizadas + ⚙ Configurações (configuracoes.js)
   function abasMenu() { return window.AGE_CONF ? window.AGE_CONF.menu(ABAS) : ABAS; }
   window.AGE_ABAS_BASE = ABAS;
-  window.AGE_BH_HOOKS = { chamados: function (ini) { importarChamado(ini); }, lojas: function (f) { importarLojas(f); }, reconheceChamados: function (t) { var c = lerChamado(t); return !!(c.numero && c.detalhes) || lerListaChamados(t).length > 0; } };
+  window.AGE_BH_HOOKS = { ler: function (t) { return lerChamado(t); }, chamados: function (ini) { importarChamado(ini); }, lojas: function (f) { importarLojas(f); }, reconheceChamados: function (t) { var c = lerChamado(t); return !!(c.numero && c.detalhes) || lerListaChamados(t).length > 0; } };
   window.AGE_REDESENHAR_ABAS = function () { desenharAbas(location.hash.slice(1) || "hoje"); };
   // ☰ menu recolhido: só aparece ao tocar em Menu (ou fica sempre à mostra se você tocar em 📌 Fixar menu; vale neste aparelho)
   var CHAVE_MENU = "age_menu_fixo";
@@ -1613,12 +1613,30 @@
     var iH = -1; for (i = 0; i < ls.length; i++) if (semAcento(ls[i]) === "historico") { iH = i; break; }
     var regs = [], buf = [];
     if (iH >= 0) ls.slice(iH + 1).forEach(function (x) {
-      var mt = x.match(/^(\d{2}\/\d{2}\/\d{4})\s+\d{1,2}:\d{2}(?::\d{2})?\s*-\s*(.*)$/);
-      if (mt) { regs.push({ txt: buf.join(" ").trim(), data: mt[1], autor: mt[2] }); buf = []; }
+      var mt = x.match(/^(\d{2}\/\d{2}\/\d{4})\s+(\d{1,2}:\d{2})(?::\d{2})?\s*-\s*(.*)$/);
+      if (mt) { regs.push({ txt: buf.join(" ").trim(), data: mt[1], hora: mt[2], autor: mt[3] }); buf = []; }
       else if (!/^(ordens de servi[cç]o|requisi[cç][oõ]es de compra|visualizar|descri[cç][aã]o|enviar|com)$/i.test(x)) buf.push(x);
     });
+    // 2º formato do portal: "autor / texto / dd/mm/aaaa hh:mm:ss" (a data vem DEPOIS do texto); o último registro pode vir sem data
+    if (!regs.length && iH >= 0) {
+      var bf = [];
+      ls.slice(iH + 1).forEach(function (x) {
+        var md = x.match(/^(\d{2}\/\d{2}\/\d{4})\s+(\d{1,2}:\d{2})(?::\d{2})?$/);
+        if (md) { var tx = bf.filter(function (y) { return !/^(visualizar|ordens de servi[cç]o|requisi[cç][oõ]es de compra|hist[oó]rico|com)$/i.test(y); }); if (tx.length >= 2) regs.push({ txt: tx.slice(1).join(" ").trim(), data: md[1], hora: md[2], autor: tx[0] }); bf = []; }
+        else bf.push(x.replace(/Detalhes$/, "").trim());
+      });
+      var rest = bf.filter(function (y) { return y && !/^(visualizar|detalhes)$/i.test(y); });
+      if (rest.length >= 2 && /chamado aprovado|status foi alterado/i.test(rest[1])) regs.push({ txt: rest.slice(1).join(" ").trim(), data: "", hora: "", autor: rest[0] });
+    }
     if (regs.length) {
       var auto = /^(status |a? ?ordem de servi|requisi|a requisi|foi gerada|pedido criado|chamado reprovado)/i;
+      // avaliação da loja ao finalizar: "Chamado aprovado. Status foi alterado para 'Finalizado'. Nota:4. comentário"
+      regs.forEach(function (r) {
+        var ma = /chamado aprovado[^\n]*?nota:?\s*(\d+)\.?\s*(.*)$/i.exec(r.txt);
+        if (ma) p.avaliacao = { nota: Number(ma[1]), por: r.autor, data: r.data, hora: r.hora || "", comentario: String(ma[2] || "").replace(/^[.\s]+/, "").slice(0, 300) };
+      });
+      // linha do tempo (sem repetir a avaliação), para ver no serviço
+      p.hist = regs.map(function (r) { return { d: r.data, h: r.hora || "", a: String(r.autor || "").slice(0, 40), t: String(r.txt || "").slice(0, 240) }; }).slice(-60);
       p.comentarios = regs.filter(function (r) { return r.txt && !auto.test(r.txt); }).map(function (r) { return r.txt; });
       // reprovado pela loja e ainda não concluído de novo
       var ir = -1; regs.forEach(function (r, k) { if (/chamado reprovado/i.test(r.txt)) ir = k; });
@@ -1838,6 +1856,7 @@
     (novo.req || []).forEach(function (x) { var e = req.filter(function (y) { return y.n === x.n; })[0]; if (e) { if (x.sit) e.sit = x.sit; } else req.push(Object.assign({}, x)); });
     if (req.length) r.req = req;
     r.outros = (r.outros || []).concat((novo.outros || []).filter(function (x) { return (r.outros || []).indexOf(x) < 0; }));
+    if (novo.hist && novo.hist.length) r.hist = novo.hist;
     return r;
   }
   // prestador da AGE no portal do BH: CNPJ, "AGE SOLUCOES..." ou o nome do Antônio
@@ -1859,19 +1878,33 @@
     function achar(rot, a) { for (var i = a || 0; i < ls.length; i++) { var c = cels(ls[i]); if (c.length && semAcento(c[0]).replace(/\s+/g, " ") === rot) return i; } return -1; }
     var SIT = /^(Pendente|Aprovada|Or[cç]ada|Reprovada|Finalizada|Executada|Conclu[ií]da|Cancelada|Em atendimento|Em execu[cç][aã]o)$/i, DIN = /^\d{1,3}(\.\d{3})*,\d{2}$/;
     var p = { outros: [], comentarios: [] }, iC = achar("centro"), iS = achar("solicitante"), iD = achar("descricao"), cC = iC >= 0 ? cels(ls[iC + 1]) : [], cS = iS >= 0 ? cels(ls[iS + 1]) : [];
+    // linha do centro: "centro+local | árvore de serviços | prioridade" (3 células) ou com o local separado (4)
+    var PRIO = /^(Normal|Alta|Urgente|Baixa|Emergencial|Cr[ií]tica)$/i, prioPdf = cC.filter(function (x) { return PRIO.test(x); })[0] || "";
+    var arvPdf = cC.filter(function (x) { return x.indexOf("|") >= 0; })[0] || "", cCl = cC.filter(function (x, k) { return k === 0 || (x !== arvPdf && !PRIO.test(x)); });
     // nome do solicitante cortado cola no do coordenador ("Erica de Jesus Francisca R Gustavo Moreira"): vêm só 3 células; o status é sempre a última
     var cS4 = cS.length >= 4, status = cS4 ? (cS[3] || "") : (cS.length && /^(Em atendimento|Em andamento|Aguardando|Aberto|Novo|Pendente|Finalizado|Cancelado)/i.test(cS[cS.length - 1]) ? cS[cS.length - 1] : "");
     if (iS >= 0 && ls[iS + 2] && /^[a-zà-ú]{3,20}$/.test(ls[iS + 2].trim())) status += " " + ls[iS + 2].trim();   // "Em" + "atendimento" em duas linhas
-    // descrição: da linha abaixo do rótulo até a linha da data de abertura; o que vem antes de "R$" é o texto
-    var dsc = [], abertura = "", i;
-    for (i = iD + 1; iD >= 0 && i < ls.length && i < iD + 6; i++) {
-      var cd = cels(ls[i]), ix = cd.findIndex(function (x) { return /^R\$/.test(x); });
-      dsc = dsc.concat(ix >= 0 ? cd.slice(0, ix) : cd);
+    // descrição: da linha abaixo do rótulo até "Ordens de serviço"; só a 1ª coluna (as de baixo são totais e datas). A 1ª data é a abertura.
+    var dsc = [], abertura = "", i, iO0 = achar("ordens de servico", iD + 1), fimD = iO0 > iD ? Math.min(iO0, iD + 8) : iD + 6;
+    for (i = iD + 1; iD >= 0 && i < ls.length && i < fimD; i++) {
+      var cd = cels(ls[i]), ix = cd.findIndex(function (x) { return /^(R\$|total |encerramento|\d{2}\/\d{2}\/\d{4}$|\d{1,3}(\.\d{3})*,\d{2}$)/i.test(x); });
+      dsc = dsc.concat((ix >= 0 ? cd.slice(0, ix) : cd).filter(function (x) { return !/^[-–]$/.test(x); }));
       var md = ls[i].match(/(\d{2}\/\d{2}\/\d{4})/);
-      if (md) { abertura = md[1]; break; }
+      if (md && !abertura) abertura = md[1];
     }
-    var iT = ls.findIndex(function (x) { return /^total geral/i.test(x.trim()); }), enc = "";
-    if (iT >= 0) { var me = (ls[iT + 1] || "").match(/(\d{2}\/\d{2}\/\d{4})/); if (me) enc = me[1]; }
+    var enc = "", iE = ls.findIndex(function (x) { return /encerramento/i.test(x); });
+    for (i = iE; iE >= 0 && i < ls.length && i < iE + 3; i++) { var me = ls[i].match(/(\d{2}\/\d{2}\/\d{4})/); if (me && me[1] !== abertura) { enc = me[1]; break; } }
+    // totais (R$) e quem avaliou
+    var tot = []; for (i = iD + 1; iD >= 0 && i < ls.length && i < iD + 6; i++) { var rr = /R\$\s*(-|\d{1,3}(?:\.\d{3})*,\d{2})/g, mr; while ((mr = rr.exec(ls[i]))) tot.push(mr[1] === "-" ? 0 : A.lerNumero(mr[1])); if (tot.length >= 2) break; }
+    if (tot.length) { p.totalOS = tot[0]; if (tot.length > 1) p.totalMat = tot[1]; }
+    if (enc) p.finalizado_em = isoDeBR(enc);
+    var mAv = /Avaliado por:\s*(.+?)\s+em\s+(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{1,2}:\d{2}))?/i.exec(t);
+    if (mAv) p.avaliacao = { nota: null, por: mAv[1].trim(), data: mAv[2], hora: mAv[3] || "", comentario: "" };
+    if (arvPdf) p.arvore = arvPdf.replace(/\s*\|\s*/g, " | ");
+    if (cS4 && cS[2]) p.atendente = cS[2];
+    if (cS4 && cS[1]) p.coordenador = cS[1];
+    if (cS[0]) p.solicitante = cS[0];
+    if (abertura) p.aberto_em = isoDeBR(abertura);
     // ordens de serviço
     var iO = achar("ordens de servico"), osAge = {}, prest = {}, sitOS = {}, ordem = {};
     for (i = iO + 1; iO >= 0 && i < ls.length; i++) {
@@ -1880,6 +1913,7 @@
       if (!cl.length || !/^\d{3,8}$/.test(cl[0]) || cl.length < 3) continue;
       var n = cl[0], pr = cl[2] + " " + (/^\(?\d{2}\.\d{3}/.test((ls[i + 1] || "").trim()) ? ls[i + 1].trim() : ""), so = cl.filter(function (x) { return SIT.test(x); }).pop() || "", vs = cl.filter(function (x) { return DIN.test(x); });
       ordem[n] = Number(n); if (so) sitOS[n] = so;
+      if (EH_AGE.test(pr) && cl[3] && /^(Avulso|Contrato|Or[cç]amento|Emergencial|Preventiv\w*|Corretiv\w*)$/i.test(cl[3])) p.osTipo = cl[3];
       if (EH_AGE.test(pr)) { osAge[n] = 1; p.os = n; if (vs.length) p.valor = A.lerNumero(vs[vs.length - 1]); }
       else { prest[n] = cl[2]; if (p.outros.indexOf(n) < 0) p.outros.push(n); }
     }
@@ -1895,7 +1929,7 @@
       if (cr.length && /^gerado/i.test(cr[0])) break;
       if (cr.length >= 2 && /^\d{2,8}$/.test(cr[0]) && /^\d{2}\/\d{2}\/\d{4}$/.test(cr[1])) {
         var blocoR = ls.slice(i, i + 3).join(" ");
-        if (EH_AGE.test(blocoR)) reqs.push({ n: cr[0], sit: (blocoR.match(/\b(Finalizada|Pendente|Aprovada|Cancelada|Em atendimento)\b/i) || [])[1] || "" });
+        if (EH_AGE.test(blocoR)) reqs.push({ n: cr[0], sit: (blocoR.match(/\b(Finalizada|Pendente|Aprovada|Cancelada|Em atendimento)\b/i) || [])[1] || "", emissao: cr[1], qtde: /^\d{1,5}$/.test(cr[cr.length - 1]) ? Number(cr[cr.length - 1]) : undefined });
       }
     }
     if (reqs.length) p.req = reqs;
@@ -1904,8 +1938,8 @@
     var cod = (String(cC[0] || "").match(/^\s*([LP]?\s*\d{1,5})\b/i) || [])[1] || cC[0] || "", nomeLoja = String(cC[0] || "").replace(/^\s*[LP]?\s*\d{1,5}\s*-?\s*/i, "").trim();
     var sit = p.osSit || "";
     if (/finaliz|cancel/i.test(status)) sit = status;
-    var sa = semAcento(dsc.join(" ")), local = cC[1] || "";
-    return { numero: mN[1], data: abertura, loja: String(cod).replace(/\s+/g, ""), prioridade: cC[3] || "",
+    var sa = semAcento(dsc.join(" ")), local = cCl[1] || "";
+    return { numero: mN[1], data: abertura, loja: String(cod).replace(/\s+/g, ""), prioridade: prioPdf || cC[3] || "",
       desc: [dsc.join(" "), nomeLoja ? "Loja: " + nomeLoja : "", local ? "Local: " + local : "", cS[0] ? "Solicitante: " + cS[0] : "", cS4 && cS[1] ? "Coordenador: " + cS[1] : "", p.os ? "OS da AGE: " + p.os : ""].filter(Boolean).join(" · "),
       situacao: sit, outro: !!p.outroPrest, detalhes: true, portal: p, encerramento: enc,
       cat: /pintura|pintar|parede|piso|alvenaria/.test(sa) && !/tomada|eletric|ilumina|lumin|quadro|disjuntor|cabo|fio/.test(sa) ? "pintura" : "eletrica" };
@@ -1957,6 +1991,12 @@
       if (/finaliz|cancel/i.test(stCh)) sitOS = stCh;
       if (problemaPortal(p)) sitOS = "";   // reprovado ou reclamação: tem que voltar lá, não é "já executado"
       delete p.comentarios;
+      if (campo("atendente")) p.atendente = campo("atendente");
+      if (campo("coordenador")) p.coordenador = campo("coordenador");
+      if (campo("solicitante")) p.solicitante = campo("solicitante");
+      if (campo("arvore")) p.arvore = campo("arvore");
+      if (isoDeBR(campo("abertura"))) p.aberto_em = isoDeBR(campo("abertura"));
+      if (/finaliz/i.test(stCh) && !p.finalizado_em) { var dUlt = p.avaliacao && p.avaliacao.data ? p.avaliacao.data : ((p.hist || []).filter(function (x) { return x.d; }).pop() || {}).d; if (dUlt) p.finalizado_em = isoDeBR(dUlt); }
       return { numero: campo("numero").replace(/\D/g, ""), data: campo("abertura"), loja: campo("centro"), prioridade: campo("prioridade"), desc: desc,
         situacao: sitOS, outro: !!p.outroPrest, detalhes: true, portal: p,
         cat: /pintura|pintar|parede|piso|alvenaria/.test(sa) && !/tomada|eletric|ilumina|lumin|quadro|disjuntor|cabo|fio/.test(sa) ? "pintura" : "eletrica" };
@@ -2726,6 +2766,31 @@
     };
     if (o.telefone) $("#tl-limpar", el).onclick = function () { if (A.confirmar("Tirar o telefone desta loja?")) salvar(null, this); };
   }
+  // quadro "Dados do chamado no portal" na janela do serviço: tudo que o portal do BH informa sobre o chamado (lido do PDF ou dos Detalhes)
+  function htmlDadosPortal(o) {
+    var p = o && o.portal; if (!p) return "";
+    var L = [], d = function (iso) { return iso ? A.dataSimples(iso) : ""; };
+    function lin(rot, v) { if (v !== undefined && v !== null && v !== "") L.push("<tr><td class=\"mudo\" style=\"white-space:nowrap;padding-right:10px\">" + rot + "</td><td>" + v + "</td></tr>"); }
+    lin("Situação do chamado", p.status ? esc(p.status) : "");
+    lin("Aberto em", esc(d(p.aberto_em)));
+    lin(/cancel/i.test(String(p.status || "")) ? "Cancelado em" : "Encerrado em", esc(d(p.finalizado_em)));
+    lin("Serviço (árvore)", esc(p.arvore || ""));
+    lin("Solicitante", esc(p.solicitante || ""));
+    lin("Coordenador", esc(p.coordenador || ""));
+    lin("Atendente", esc(p.atendente || ""));
+    if (p.os) lin("Ordem de serviço", "<b>" + esc(p.os) + "</b>" + (p.osTipo ? " · " + esc(p.osTipo) : "") + (p.osSit ? " · " + esc(p.osSit) : "") + (p.valor ? " · " + esc(A.dinheiro(p.valor)) : ""));
+    if (p.totalOS !== undefined) lin("Total das ordens", esc(A.dinheiro(p.totalOS)));
+    if (p.totalMat !== undefined) lin("Total de materiais", esc(A.dinheiro(p.totalMat)));
+    (p.req || []).forEach(function (r) { lin("Requisição de compra", "<b>" + esc(r.n) + "</b>" + (r.emissao ? " · emitida " + esc(r.emissao) : "") + (r.sit ? " · " + esc(r.sit) : "") + (r.qtde !== undefined ? " · " + r.qtde + " material(is)" : "")); });
+    if (p.outroPrest) lin("Outro prestador", esc(p.outroPrest));
+    var av = p.avaliacao;
+    if (av) lin("Avaliação da loja", (av.nota !== null && av.nota !== undefined ? "<b>nota " + esc(av.nota) + "</b> · " : "") + "por " + esc(av.por || "") + (av.data ? " em " + esc(av.data) + (av.hora ? " " + esc(av.hora) : "") : "") + (av.comentario ? ": “" + esc(av.comentario) + "”" : ""));
+    var h = (p.hist || []).map(function (x) { return "<li><span class=\"mudo\">" + esc(x.d || "") + (x.h ? " " + esc(x.h) : "") + "</span> <b>" + esc(x.a || "") + "</b>: " + esc(x.t || "") + "</li>"; }).join("");
+    if (!L.length && !h) return "";
+    return '<details class="cartao" style="margin:6px 0;padding:8px 10px"><summary style="cursor:pointer"><b>📋 Dados do chamado no portal</b>' + (p.lido_em ? ' <span class="peq mudo">lido em ' + esc(A.data(p.lido_em)) + "</span>" : "") + "</summary>" +
+      '<table class="peq" style="margin-top:6px;border-collapse:collapse">' + L.join("") + "</table>" +
+      (h ? '<details style="margin-top:6px"><summary class="peq" style="cursor:pointer">Histórico do portal (' + (p.hist || []).length + ")</summary><ul class=\"peq\" style=\"margin:4px 0 0 16px;padding:0\">" + h + "</ul></details>" : "") + "</details>";
+  }
   function abrirServico(id) {
     var s = porId(S.serv, id), o = porId(S.obras, s.obra_id);
     var j = A.janela(
@@ -2733,6 +2798,7 @@
       (s.criado_pelo_funcionario ? '<span class="selo atencao">criado pela equipe' + (s.funcionario_id ? " (" + esc(nomeFunc(s.funcionario_id)) + ")" : "") + "</span>" : "") +
       '<span class="dir mudo peq">criado ' + A.data(s.criado_em) + "</span></div>" +
       "<h3 style=\"margin-top:8px\">" + esc(o.cliente) + "</h3>" + seloOS(o) + seloChamado(o) + seloFeriado(o) +
+      htmlDadosPortal(o) +
       (window.AGE_COLETA ? window.AGE_COLETA.htmlServico(P, s) : "") +
       (pendenciaChamado(o) ? '<div class="aviso" style="margin:6px 0">📌 <b>Pendente:</b> ' + esc(pendenciaChamado(o).txt) + "</div>" : "") +
       (o.portal && o.portal.reprovado ? '<div class="aviso erro" style="margin:6px 0">⚠️ <b>A loja reprovou a execução</b> em ' + esc(o.portal.reprovado.data || "") +
