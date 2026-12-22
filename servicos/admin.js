@@ -369,11 +369,22 @@
   }
   // ---------- tirar as fotos do app: compartilhar (WhatsApp...) ou baixar ----------
   function nomeArq(t) { return semAcento(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "foto"; }
+  // o portal 360 só aceita imagem de 200 a 2000 px: foto maior é reduzida (o carimbo já faz parte da imagem); as demais saem iguais
+  function limitarParaPortal(b) {
+    if (!/^image\/(jpeg|png|webp)/.test(b.type) || !window.createImageBitmap) return b;
+    return createImageBitmap(b, { imageOrientation: "from-image" }).then(function (img) {
+      var w = img.width, h = img.height, m = Math.max(w, h);
+      if (m <= 2000) { if (img.close) img.close(); return b; }
+      var k = 1900 / m, cv = document.createElement("canvas"); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); if (img.close) img.close();
+      return new Promise(function (ok) { cv.toBlob(function (n) { ok(n || b); }, "image/jpeg", 0.92); });
+    }).catch(function () { return b; });
+  }
   function arquivosDasFotos(caminhos, prefixo) {
     return q(sb.storage.from("fotos").createSignedUrls(caminhos, 600)).then(function (lista) {
       return Promise.all((lista || []).map(function (x, i) {
         if (!x.signedUrl) return null;
-        return fetch(x.signedUrl).then(function (r) { return r.blob(); }).then(function (b) {
+        return fetch(x.signedUrl).then(function (r) { return r.blob(); }).then(limitarParaPortal).then(function (b) {
           return new File([b], nomeArq(prefixo) + "-" + (i + 1) + ".jpg", { type: /^image\//.test(b.type) ? b.type : "image/jpeg" });
         }).catch(function () { return null; });
       }));
