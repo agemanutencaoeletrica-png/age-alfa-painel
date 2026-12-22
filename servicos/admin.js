@@ -1911,9 +1911,10 @@
       var cl = cels(ls[i]).reduce(function (o, x) { var m = /^(\d{1,3}(?:\.\d{3})*,\d{2})\s+(Pendente|Aprovada|Or[cç]ada|Reprovada|Finalizada|Executada|Conclu[ií]da|Cancelada)$/i.exec(x); return o.concat(m ? [m[1], m[2]] : [x]); }, []);   // "1.500,00 Aprovada" numa célula só
       if (cl.length && /^(total|requisi)/i.test(semAcento(cl[0]))) break;
       if (!cl.length || !/^\d{3,8}$/.test(cl[0]) || cl.length < 3) continue;
-      var n = cl[0], pr = cl[2] + " " + (/^\(?\d{2}\.\d{3}/.test((ls[i + 1] || "").trim()) ? ls[i + 1].trim() : ""), so = cl.filter(function (x) { return SIT.test(x); }).pop() || "", vs = cl.filter(function (x) { return DIN.test(x); });
+      var TIPO_OS = /^(Avulso|Contrato|Or[cç]amento|Emergencial|Preventiv\w*|Corretiv\w*)$/i, junto = /\b(age\s+solu|age\s+manut|17\.134\.491)/i.test(cl[1] || ""),   // usuário e prestador na mesma célula ("Nayara ... R Age Solucoes e Manut Elet e C - (")
+        n = cl[0], pr = (junto ? cl[1] : cl[2]) + " " + (/^\(?\d{2}\.\d{3}/.test((ls[i + 1] || "").trim()) ? ls[i + 1].trim() : ""), so = cl.filter(function (x) { return SIT.test(x); }).pop() || "", vs = cl.filter(function (x) { return DIN.test(x); });
       ordem[n] = Number(n); if (so) sitOS[n] = so;
-      if (EH_AGE.test(pr) && cl[3] && /^(Avulso|Contrato|Or[cç]amento|Emergencial|Preventiv\w*|Corretiv\w*)$/i.test(cl[3])) p.osTipo = cl[3];
+      if (EH_AGE.test(pr) || junto) { var tp = cl.filter(function (x) { return TIPO_OS.test(x); })[0] || ((/\b(Avulso|Contrato|Or[cç]amento|Emergencial|Preventiv\w*|Corretiv\w*)\s*$/i.exec(cl[1] || "") || [])[1]); if (tp) p.osTipo = tp; }
       if (EH_AGE.test(pr)) { osAge[n] = 1; p.os = n; if (vs.length) p.valor = A.lerNumero(vs[vs.length - 1]); }
       else { prest[n] = cl[2]; if (p.outros.indexOf(n) < 0) p.outros.push(n); }
     }

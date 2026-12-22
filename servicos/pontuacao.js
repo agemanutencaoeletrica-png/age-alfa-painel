@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var A = window.AGE, esc = A.esc, $ = A.$, $$ = A.$$;
-  var P = null, periodo = "tudo", aberta = "";
+  var P = null, periodo = "tudo", aberta = "", fora = [];
 
   function r1(n) { return Math.round(n * 10) / 10; }
   function iso2d(iso) { var a = String(iso || "").split("-"); return a.length === 3 ? new Date(+a[0], +a[1] - 1, +a[2]) : null; }
@@ -31,9 +31,10 @@
   function coletar() {
     var S = P.S, lim = null;
     if (periodo !== "tudo") { lim = new Date(); lim.setDate(lim.getDate() - Number(periodo)); }
-    var lista = [];
+    var lista = []; fora = [];
     S.obras.forEach(function (o) {
       if (!ehFin(o)) return;
+      if (/reprov|cancel/i.test(o.portal.osSit || "")) { fora.push(o); return; }   // OS reprovada/cancelada: a AGE não executou/recebeu, fica fora da conta
       var svs = S.serv.filter(function (s) { return s.obra_id === o.id && s.status !== "cancelado"; });
       var dt = iso2d(o.portal.finalizado_em) || iso2d(o.portal.aberto_em);
       if (lim && dt && dt < lim) return;
@@ -104,6 +105,7 @@
         return '<div class="sc-card">' + anel(g.m, 74, 7, "f" + g.id) + '<div><div style="font-weight:700">' + esc(g.id === "-" ? "Sem funcionário" : P.nomeFunc(g.id)) + '</div><div class="peq mudo">' + g.l.length + " chamado" + (g.l.length > 1 ? "s" : "") + " · " + esc(A.dinheiro(g.valor)) + "</div>" +
           '<div class="peq" style="color:' + cor(g.m) + '">' + rotulo(g.m) + "</div>" + (g.id === "-" ? '<div class="peq mudo">abra uma loja e escolha quem fez</div>' : "") + "</div></div>";
       }).join("") + "</div>" +
+      (fora.length ? '<div class="peq mudo" style="margin-top:10px">⚠️ Fora da pontuação (OS reprovada ou cancelada no portal, sem execução paga): ' + fora.map(function (o) { return esc(o.chamado) + " (OS " + esc(o.portal.os || "") + " " + esc(o.portal.osSit) + ")"; }).join(", ") + ".</div>" : "") +
       '<details style="margin-top:14px"><summary class="peq" style="cursor:pointer;color:#94a3b8">Como o índice é calculado</summary><div class="peq mudo" style="margin-top:6px">Cada chamado vale de 0 a 100: <b>nota da loja</b> (1–5, 50%; só existe quando a tela Detalhes do portal é colada, o PDF traz só quem avaliou), <b>prazo</b> da abertura ao encerramento (30%: até 10 dias = 100; 20 = 85; 30 = 70; 45 = 55; 60 = 40; mais = 25) e <b>sem reprovação, reclamação ou retorno</b> (20%). O que não existe sai da conta e os pesos restantes são refeitos. A loja e o funcionário recebem a média dos seus chamados. É um índice interno do app, não a pontuação oficial do portal do BH. O prazo inclui o tempo de aprovação e avaliação da própria loja.</div></details></div>');
     // animação e ações
     setTimeout(function () { $$(".sc-arco", c).forEach(function (a) { a.setAttribute("stroke-dashoffset", a.dataset.off); }); $$(".sc-barra", c).forEach(function (b) { b.style.width = b.dataset.w + "%"; }); }, 60);
