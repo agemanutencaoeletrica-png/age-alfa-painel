@@ -2584,16 +2584,25 @@
       return levarChamadosDaLoja(serv.filter(function (x) { return x.funcionario_id && x.status === "aberto"; })).catch(function () { return null; }).then(function () { return serv; });
     }).then(function (serv) {
       var feitos = {}; sel.forEach(function (c) { feitos[c.numero] = 1; });
+      // resumo do que foi lançado: data de abertura, nº do chamado e loja (para conferir)
+      var resumo = serv.map(function (x) {
+        var ob = porId(S.obras, x.obra_id) || {}, c = sel.filter(function (y) { return String(y.numero) === String(ob.chamado); })[0] || {};
+        return { data: c.data || "", num: ob.chamado || c.numero || "", loja: ob.cliente || "" };
+      });
+      var resumoTxt = resumo.map(function (r) { return (r.data || "sem data") + " · chamado " + r.num + " · " + r.loja; }).join("\n");
+      var resumoHtml = '<div class="cartao tabela-caixa" style="margin:8px 0"><table><thead><tr><th>Data</th><th>Chamado</th><th>Loja</th></tr></thead><tbody>' +
+        resumo.map(function (r) { return "<tr><td>" + (r.data ? esc(r.data) : '<span class="mudo">sem data</span>') + "</td><td><b>" + esc(r.num) + "</b></td><td>" + esc(r.loja) + "</td></tr>"; }).join("") + "</tbody></table></div>";
       gravarCaixa(lerCaixa().filter(function (c) { return !feitos[c.numero]; }));
       if (historico && auto) { auto(true, serv.length); return; }   // registro automático ao colar: fica na caixa, sem trocar de tela
       if (historico) {
         janela.fechar(); filtroExec.dias = ""; filtroExec.portal = "fin"; location.hash = "#executados"; rota();
         A.avisar("✅ " + serv.length + " finalizado" + (serv.length > 1 ? "s registrados" : " registrado") + " no histórico (aba Executados).", "ok");
+        A.janela("<p><b>" + serv.length + " finalizado" + (serv.length > 1 ? "s registrados" : " registrado") + " no histórico.</b></p>" + resumoHtml, { titulo: "Chamados registrados" });
         return;
       }
       janela.fechar(); filtroServ.func = "-";
       location.hash = "#servicos"; rota();
-      var jr = A.janela("<p><b>" + serv.length + " chamado" + (serv.length > 1 ? "s" : "") + " lançado" + (serv.length > 1 ? "s" : "") + ".</b></p><p>Agora direcione cada um a um funcionário (lista filtrada em “Sem funcionário”) ou monte a rota do dia com as lojas mais próximas umas das outras.</p>" +
+      var jr = A.janela("<p><b>" + serv.length + " chamado" + (serv.length > 1 ? "s" : "") + " lançado" + (serv.length > 1 ? "s" : "") + ".</b></p>" + resumoHtml + "<p>Agora direcione cada um a um funcionário (lista filtrada em “Sem funcionário”) ou monte a rota do dia com as lojas mais próximas umas das outras.</p>" +
         (Object.keys(mesmoFunc).length ? '<div class="aviso ok peq">👷 Já direcionados ao funcionário que atende a loja: ' + Object.keys(mesmoFunc).map(function (k) { return mesmoFunc[k] + " para " + esc(nomeFunc(k)); }).join(", ") + ". Troque na lista se precisar.</div>" : "") +
         '<div class="acoes"><button class="prim" id="cl-rota">🧭 Montar rota com as lojas</button><button id="cl-dir">Direcionar agora</button></div>', { titulo: "Chamados lançados" });
       $("#cl-dir", jr.el).onclick = function () { jr.fechar(); };
