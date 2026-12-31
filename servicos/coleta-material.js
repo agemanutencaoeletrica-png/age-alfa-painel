@@ -40,6 +40,17 @@
       add({ origem: "separacao", requisitante: "", loja: m[4], chamado: m[3], pedido: m[5], nf: m[5], prestador: m[1].trim(), itens: [], marca: true, emissao: ano(m[2]),
         recolhido: rd ? { data: ano(rd[1]), nome: (rd[2] || "").trim() } : null });
     });
+    // OCR em "texto solto" (uma palavra por linha): junta tudo e procura "<prestador> <data> <chamado> <loja> <NF>" em sequência
+    if (!out.length && /\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{4,6}\s+\d{1,4}\s+\d{3,9}/.test(t.replace(/\s*\n\s*/g, " "))) {
+      var j = t.replace(/\s*\n\s*/g, " "), re = /([A-Za-zÀ-ú.&]+(?: [A-Za-zÀ-ú.&]+)?) (\d{1,2}\/\d{1,2}\/\d{2,4}) (\d{4,6}) 0*(\d{1,4}) (\d{3,9})(?!\d)(?: (\d{1,2}\/\d{1,2}\/\d{2,4})(?: ([^\d]{3,80}))?)?/g, mm;
+      while ((mm = re.exec(j))) {
+        var pr = mm[1], ult = pr.split(" ").pop();
+        if (!ehAgeTxt(pr)) { if (ehAgeTxt(ult)) pr = ult; else continue; }
+        var an = function (d) { var q = d.split("/"); return q[0].padStart(2, "0") + "/" + q[1].padStart(2, "0") + "/" + (q[2].length === 2 ? "20" + q[2] : q[2]); };
+        add({ origem: "separacao", requisitante: "", loja: mm[4], chamado: mm[3], pedido: mm[5], nf: mm[5], prestador: pr.trim(), itens: [], marca: true, emissao: an(mm[2]),
+          recolhido: mm[6] ? { data: an(mm[6]), nome: (mm[7] || "").trim() } : null });
+      }
+    }
     // (1) folha do pedido
     var ped = t.match(/PEDIDO\s*N[º°o.]*\s*[:\-]?\s*(\d{4,9})/i);
     if (ped && /Dados\s*Chamado|N[º°o.]*\s*Chamado/i.test(t) && /Material/i.test(t) && /Qtde|Qtd/i.test(t)) {
