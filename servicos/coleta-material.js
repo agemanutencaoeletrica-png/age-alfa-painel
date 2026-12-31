@@ -30,6 +30,16 @@
       if (!m || !ehAgeTxt(m[5])) return;
       add({ origem: "planilha", requisitante: m[1].trim(), loja: m[2], chamado: m[3], pedido: m[4], prestador: m[5].trim(), itens: [], marca: true });
     });
+    // (3) planilha de separação do BH: PRESTADORES | DATA SEPARAÇÃO | Nº CHAMADO | LOJA | NF | DATA RECOLHIMENTO | NOME de quem retira
+    //     (a NF é o número que identifica a separação; "data de recolhimento" + nome preenchidos = já foi retirado)
+    t.split("\n").forEach(function (l) {
+      var m = l.replace(/[\t|]+/g, " ").match(/^\s*([A-Za-zÀ-ú][A-Za-zÀ-ú.& ]{1,40}?)\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\s+(\d{4,6})\s+0*(\d{1,4})\s+(\d{3,9})\b(.*)$/);
+      if (!m || !ehAgeTxt(m[1])) return;
+      var resto = (m[6] || "").trim(), rd = resto.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})\s*(.*)$/);
+      var ano = function (d) { var p = d.split("/"); return p[0].padStart(2, "0") + "/" + p[1].padStart(2, "0") + "/" + (p[2].length === 2 ? "20" + p[2] : p[2]); };
+      add({ origem: "separacao", requisitante: "", loja: m[4], chamado: m[3], pedido: m[5], nf: m[5], prestador: m[1].trim(), itens: [], marca: true, emissao: ano(m[2]),
+        recolhido: rd ? { data: ano(rd[1]), nome: (rd[2] || "").trim() } : null });
+    });
     // (1) folha do pedido
     var ped = t.match(/PEDIDO\s*N[º°o.]*\s*[:\-]?\s*(\d{4,9})/i);
     if (ped && /Dados\s*Chamado|N[º°o.]*\s*Chamado/i.test(t) && /Material/i.test(t) && /Qtde|Qtd/i.test(t)) {
@@ -105,10 +115,11 @@
       if (dup) avisos.push("este aviso já foi registrado");
       if (outro) avisos.push("prestador “" + r.prestador + "” não é a AGE");
       if (ac && ac.serv && !lojaConfere(ac.obra, r.loja)) avisos.push("loja " + r.loja + " do aviso não bate com “" + ac.obra.cliente + "” — confira");
+      if (r.recolhido) avisos.push("a planilha já tem recolhimento em " + r.recolhido.data + (r.recolhido.nome ? " por " + r.recolhido.nome : "") + ": será registrado como já coletado");
       if (r.origem === "pedido" && !r.marca) avisos.push("não li a marca “Coleta AGE” (é manuscrita; confira na folha)");
       var fn = ac && ac.serv && ac.serv.funcionario_id ? "👷 " + esc(P.nomeFunc(ac.serv.funcionario_id)) : (ac && ac.serv ? '<span class="selo atencao">sem funcionário: escolha na janela do serviço</span>' : "");
       return '<div class="cartao" style="margin:6px 0"><label class="linha" style="gap:8px;align-items:flex-start"><input type="checkbox" data-cl="' + n + '"' + (ok ? " checked" : "") + (ac && ac.serv && !dup ? "" : " disabled") + '>' +
-        "<span><b>Chamado " + esc(r.chamado) + "</b> · loja " + esc(r.loja || "?") + " · pedido " + esc(r.pedido) + (r.requisitante ? " · " + esc(r.requisitante) : "") +
+        "<span><b>Chamado " + esc(r.chamado) + "</b> · loja " + esc(r.loja || "?") + " · " + (r.origem === "separacao" ? "NF " : "pedido ") + esc(r.pedido) + (r.requisitante ? " · " + esc(r.requisitante) : "") +
         (ac ? "<br>" + esc(ac.obra.cliente) + " " + fn : "") + "</span></label>" +
         (avisos.length ? '<div class="aviso" style="margin:6px 0 0">⚠️ ' + avisos.map(esc).join("<br>⚠️ ") + "</div>" : "") +
         (r.itens && r.itens.length ? '<details style="margin-top:6px"><summary class="peq">' + r.itens.length + " material(is) do pedido</summary><div class=\"peq\">" + r.itens.map(function (i) { return esc(i.qtd + "x " + i.desc); }).join("<br>") + "</div></details>" : "") + "</div>";
@@ -124,9 +135,9 @@
       sel.reduce(function (pr, r) {
         return pr.then(function () {
           var ac = acharServico(P, r); if (!ac || !ac.serv) return null;
-          var linha = "📦 MATERIAL LIBERADO PARA COLETA — pedido " + r.pedido + " (aviso de " + (r.emissao || hojeBr) + ")";
+          var linha = "📦 MATERIAL LIBERADO PARA COLETA — pedido " + r.pedido + " (" + (r.origem === "separacao" ? "NF, separado em " : "aviso de ") + (r.emissao || hojeBr) + ")";
           var d = String(ac.serv.descricao || "").replace(/\s+$/, "");
-          return P.q(P.sb.from("servicos").update({ descricao: d ? d + "\n" + linha : linha }).eq("id", ac.serv.id).select().single()).then(function (n) {
+          return P.q(P.sb.from("servicos").update({ descricao: (d ? d + "\n" + linha : linha) + (r.recolhido ? "\n✔ Material coletado em " + r.recolhido.data + " — pedido " + r.pedido + (r.recolhido.nome ? " (retirado por " + r.recolhido.nome + ")" : "") : "") }).eq("id", ac.serv.id).select().single()).then(function (n) {
             P.trocar(P.S.serv, n); cont++;
             itens.push({ id: "co" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), chamado: r.chamado, loja: r.loja, pedido: r.pedido, requisitante: r.requisitante || "", em: hojeBr, serv: ac.serv.id, func: ac.serv.funcionario_id || null, itens: (r.itens || []).slice(0, 40) });
           });

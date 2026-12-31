@@ -385,7 +385,7 @@
       else if (b[0] === 0x89 && h.slice(1, 4) === "PNG") { tipo = "image/png"; ext = ".png"; }
       else if (h.slice(0, 4) === "RIFF") { tipo = "image/webp"; ext = ".webp"; }
       else if (/^<\?xml|^<\w/.test(h)) { tipo = "text/xml"; ext = ".xml"; }
-      else if (b[0] === 0x50 && b[1] === 0x4B) return f.arrayBuffer().then(function (ab) { return ehDocx(new Uint8Array(ab)) ? new File([f], nome.replace(/\.(zip|docx?)$/i, "") + ".docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }) : f; }, function () { return f; });
+      else if (b[0] === 0x50 && b[1] === 0x4B) return f.arrayBuffer().then(function (ab) { if (ehXlsx(new Uint8Array(ab))) return new File([f], nome.replace(/\.(zip|xlsx?)$/i, "") + ".xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }); return ehDocx(new Uint8Array(ab)) ? new File([f], nome.replace(/\.(zip|docx?)$/i, "") + ".docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }) : f; }, function () { return f; });
       if (!tipo) return f;
       return new File([f], (/\.[A-Za-z0-9]{1,5}$/.test(nome) && /\.(pdf|jpe?g|png|webp|xml)$/i.test(nome) ? nome.replace(/\.[A-Za-z0-9]+$/, "") : nome) + ext, { type: tipo });
     }, function () { return f; });
@@ -430,9 +430,47 @@
       return Promise.all(nomes.map(function (k) { return zipLer(bytes, e[k]).then(function (b) { return xmlParaTexto(new TextDecoder().decode(b)); }); }));
     }).then(function (partes) { return { texto: partes.join("\n").trim() }; });
   }
+  // ---- Excel (.xlsx): zip com xl/sharedStrings.xml + xl/worksheets/sheet*.xml; vira texto com colunas separadas por tabulação (uma linha por linha da planilha) ----
+  function ehXlsx(bytes) {
+    try { var e = zipEntradas(bytes); return !!e["xl/workbook.xml"]; } catch (x) { return false; }
+  }
+  function xmlTxt(x) { return String(x || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(Number(d)); }).replace(/&amp;/g, "&"); }
+  function colNum(ref) { var l = String(ref).replace(/\d/g, ""), n = 0; for (var i = 0; i < l.length; i++) n = n * 26 + (l.charCodeAt(i) - 64); return n - 1; }
+  function lerXlsx(f) {
+    return f.arrayBuffer().then(function (ab) {
+      var bytes = new Uint8Array(ab), e = zipEntradas(bytes);
+      if (!e["xl/workbook.xml"]) throw new Error("não é uma planilha do Excel (.xlsx)");
+      var ler = function (k) { return e[k] ? zipLer(bytes, e[k]).then(function (b) { return new TextDecoder().decode(b); }) : Promise.resolve(""); };
+      var folhas = Object.keys(e).filter(function (k) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(k); }).sort(function (a, b) { return parseInt(a.match(/(\d+)\.xml/)[1], 10) - parseInt(b.match(/(\d+)\.xml/)[1], 10); }).slice(0, 3);
+      return Promise.all([ler("xl/sharedStrings.xml"), ler("xl/styles.xml")].concat(folhas.map(ler))).then(function (r) {
+        var ss = (r[0].match(/<si\b[\s\S]*?<\/si>/g) || []).map(function (x) { return xmlTxt((x.match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).join("")); });
+        // quais estilos são de data (formatos 14–22, 45–47 ou personalizado com d/m/a)
+        var custom = {}; (r[1].match(/<numFmt\b[^>]*>/g) || []).forEach(function (n) { var id = n.match(/numFmtId="(\d+)"/), fc = n.match(/formatCode="([^"]*)"/); if (id && fc && /[dmy]/i.test(fc[1].replace(/"[^"]*"|\[[^\]]*\]/g, ""))) custom[id[1]] = 1; });
+        var xfs = ((r[1].match(/<cellXfs\b[\s\S]*?<\/cellXfs>/) || [""])[0].match(/<xf\b[^>]*>/g) || []).map(function (x) { var m = x.match(/numFmtId="(\d+)"/); var id = m ? parseInt(m[1], 10) : 0; return (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || !!custom[id]; });
+        var dataBr = function (n) { var d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5); return ("0" + d.getUTCDate()).slice(-2) + "/" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "/" + d.getUTCFullYear(); };
+        var linhas = [];
+        r.slice(2).forEach(function (xml) {
+          (xml.match(/<row\b[\s\S]*?<\/row>/g) || []).forEach(function (row) {
+            var cels = [];
+            (row.match(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g) || []).forEach(function (c) {
+              var ref = c.match(/\br="([A-Z]+\d+)"/), t = c.match(/\bt="(\w+)"/), st = c.match(/\bs="(\d+)"/), v = c.match(/<v>([\s\S]*?)<\/v>/), val = "";
+              if (t && t[1] === "s" && v) val = ss[parseInt(v[1], 10)] || "";
+              else if (t && t[1] === "inlineStr") val = xmlTxt(c);
+              else if (v) val = (!t || t[1] === "n") && st && xfs[parseInt(st[1], 10)] && isFinite(Number(v[1])) ? dataBr(Number(v[1])) : xmlTxt(v[1]);
+              if (ref) cels[colNum(ref[1])] = val;
+            });
+            for (var i = 0; i < cels.length; i++) if (cels[i] == null) cels[i] = "";
+            if (cels.some(function (x) { return String(x).trim(); })) linhas.push(cels.join("\t"));
+          });
+        });
+        return { texto: linhas.join("\n") };
+      });
+    });
+  }
   function textoDoArquivo(f, op) {
     if (/\.docx$/i.test(f.name || "") || /wordprocessingml/i.test(f.type || "")) return lerDocx(f);
-    if (!(/pdf|image\//.test(f.type) || /\.(pdf|jpe?g|png|webp|heic|xml|txt|csv)$/i.test(f.name || ""))) return tipoReal(f).then(function (g) { return g === f ? (/\.(xlsx?|doc|zip|rar|7z)$/i.test(f.name || "") ? Promise.reject(new Error("não sei ler este tipo de arquivo: use PDF, foto, Word (.docx) ou texto")) : f.text().then(function (t) { return { texto: t }; })) : textoDoArquivo(g, op); });
+    if (/\.xlsx$/i.test(f.name || "") || /spreadsheetml/i.test(f.type || "")) return lerXlsx(f);
+    if (!(/pdf|image\//.test(f.type) || /\.(pdf|jpe?g|png|webp|heic|xml|txt|csv)$/i.test(f.name || ""))) return tipoReal(f).then(function (g) { return g === f ? (/\.(xls|doc|zip|rar|7z)$/i.test(f.name || "") ? Promise.reject(new Error("não sei ler este tipo de arquivo: use PDF, foto, Word (.docx), Excel (.xlsx) ou texto")) : f.text().then(function (t) { return { texto: t }; })) : textoDoArquivo(g, op); });
     if (/pdf/.test(f.type) || /\.pdf$/i.test(f.name || "")) return lerPdf(f);
     if (/^image\//.test(f.type)) return ocr(f, op).then(function (o) { return { texto: o.texto, imagem: f, giro: o.giro }; });
     return f.text().then(function (t) { return { texto: t, xml: /xml/i.test(f.type) || /\.xml$/i.test(f.name || "") || /<infNFe/i.test(t) }; });

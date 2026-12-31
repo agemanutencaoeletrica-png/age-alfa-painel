@@ -77,8 +77,15 @@
   function classificar2(f) {
     var e = ext(f), r = { f: f, nome: f.name || "arquivo", dest: "", texto: "" };
     if (e === "xlsx" || e === "xls") {
-      if (!window.AGE_FER) return Promise.resolve(r);
-      return window.AGE_FER.ehPlanilha(f).then(function (ok) { r.dest = ok ? "feriados" : ""; return r; }, function () { return r; });
+      var feriados = function () { if (!window.AGE_FER) return Promise.resolve(r); return window.AGE_FER.ehPlanilha(f).then(function (ok) { r.dest = ok ? "feriados" : ""; return r; }, function () { return r; }); };
+      // .xlsx: primeiro vê se é o aviso de coleta de material (planilha de separação do BH); senão segue como planilha de feriados
+      if (e === "xlsx" && window.AGE_PAG && window.AGE_PAG.lerArquivo && window.AGE_COLETA) {
+        return window.AGE_PAG.lerArquivo(f).then(function (x) {
+          if (window.AGE_COLETA.reconhece(x.texto || "")) { r.texto = x.texto; r.dest = "coleta"; return r; }
+          return feriados();
+        }, feriados);
+      }
+      return feriados();
     }
     if (e === "docx" && window.AGE_PAG && window.AGE_PAG.lerArquivo) {
       // Word: lê o texto; nota fiscal, comprovante, conta etc. seguem o caminho certo. O que não for reconhecido continua sendo o documento das lojas (como antes)
