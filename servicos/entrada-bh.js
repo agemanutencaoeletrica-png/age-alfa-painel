@@ -63,7 +63,15 @@
     }
     if (ehImg(f)) {
       if (!window.AGE_PAG || !window.AGE_PAG.lerArquivo) return Promise.reject(new Error("Leitor de arquivos indisponível. Atualize o app."));
-      return window.AGE_PAG.lerArquivo(f, { psm: "6" }).then(function (r) { return r.texto || ""; });
+      var L = function (op) { return window.AGE_PAG.lerArquivo(f, op).then(function (r) { return r.texto || ""; }); };
+      // print de planilha/tabela (colunas): se a leitura comum não for reconhecida, tenta os modos "colunas" e "texto solto" (cinza) e fica com o que for reconhecido
+      return L({ psm: "6" }).then(function (t) {
+        if (porTextoGeral(t) || porTexto(t)) return t;
+        return L({ psm: "4", cinza: true }).then(function (t2) {
+          if (porTextoGeral(t2) || porTexto(t2)) return t2;
+          return L({ psm: "11", cinza: true }).then(function (t3) { return porTextoGeral(t3) || porTexto(t3) ? t3 : t; }, function () { return t; });
+        }, function () { return t; });
+      });
     }
     return f.text();
   }
